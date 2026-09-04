@@ -1,0 +1,61 @@
+//! LMBrain Lite core: filesystem-backed project state for a single lead agent.
+//!
+//! Markdown under `.lmbrain-lite/` is the source of truth. Every function here
+//! reads or mutates those files directly; the desktop app and the MCP sidecar
+//! are thin callers.
+pub mod diagnostics;
+pub mod dream;
+pub mod error;
+pub mod frontmatter;
+pub mod harness_environment;
+pub mod harness_manifest;
+pub mod kit_feedback;
+pub mod lite;
+pub mod markdown;
+mod mutation_lock;
+pub mod path;
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+pub use error::{CoreError, ErrorCode};
+pub use mutation_lock::WorkspaceLock;
+
+/// Outcome of a governed file mutation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MutationResult {
+    pub id: String,
+    pub status: String,
+    pub path: PathBuf,
+    pub forced: bool,
+}
+
+pub use diagnostics::{
+    build_diagnostics, Diagnostic, DiagnosticFixability, DiagnosticSeverity,
+    DIAGNOSTIC_SCHEMA_VERSION,
+};
+pub use dream::{
+    capture_dream, list_dreams, Dream, DreamCreateInput, DreamError, DREAM_EVENT_SCHEMA_VERSION,
+};
+pub use harness_manifest::{
+    canonical_manifest_digest, content_digest, load_harness_manifest, parse_harness_manifest,
+    set_harness_manifest, validate_harness_manifest, workspace_identity, BrowserMcpCapability,
+    BrowserMcpMode, BrowserMcpProvider, CapabilityState, HarnessHost, HarnessManifest,
+    HarnessManifestError, HarnessManifestMutation, HarnessValidationIssue, HostConfiguration,
+    LspRequirement, WorkspaceIdentity,
+};
+pub use kit_feedback::{
+    read_kit_feedback, record_kit_feedback, record_kit_feedback_resolution, KitFeedbackError,
+    KitFeedbackInput, KitFeedbackMutation, KitFeedbackNote, KitFeedbackNoteStatus,
+    KitFeedbackReport, KitFeedbackResolution, KitFeedbackResolutionInput,
+    KitFeedbackResolutionMutation, KIT_FEEDBACK_REPORT_PATH, KIT_FEEDBACK_SCHEMA_VERSION,
+};
+pub use lite::{
+    build_digest, log_append, log_read, milestone_create, milestone_set_status,
+    milestones_reorder, note_read, note_set, read_roadmap, render_roadmap_index, task_add,
+    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note,
+    ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
+    MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
+};
+pub use path::{read_artifact, ArtifactReadError};

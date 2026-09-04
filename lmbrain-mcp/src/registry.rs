@@ -1,0 +1,686 @@
+//! Tool registry for the LMBrain Lite MCP sidecar.
+//!
+//! Files under `.lmbrain-lite/` stay the source of truth. Every `lite_*` tool
+//! is a thin wrapper that keeps the milestone file, the log, and the generated
+//! roadmap index aligned in one write.
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use lmbrain_core::harness_environment::{
+    apply_approved_harness_configuration, approve_harness_manifest,
+    default_harness_approval_store_path, harness_approval_status, plan_harness_configuration,
+    revoke_harness_approval,
+};
+use lmbrain_core::{
+    build_digest, canonical_manifest_digest, capture_dream, load_harness_manifest, log_append,
+    log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
+    parse_harness_manifest, read_kit_feedback, read_roadmap, record_kit_feedback,
+    record_kit_feedback_resolution, set_harness_manifest, task_add, task_set, DreamCreateInput,
+    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, MilestoneCreate,
+    TaskState, MILESTONE_STATUSES,
+};
+
+pub struct ToolSpec {
+    pub name: &'static str,
+    pub category: &'static str,
+    pub description: &'static str,
+    pub schema_fn: fn() -> Value,
+    pub handler: fn(&Path, &Value) -> Result<Value, String>,
+}
+
+// ─── Parameter helpers ────────────────────────────────────────────
+
+pub fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("{key} missing"))
+}
+
+pub fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+}
+
+pub fn opt_u64(args: &Value, key: &str) -> Option<u64> {
+    args.get(key).and_then(Value::as_u64)
+}
+
+pub fn req_str_vec(args: &Value, key: &str) -> Result<Vec<String>, String> {
+    serde_json::from_value(
+        args.get(key)
+            .cloned()
+            .ok_or_else(|| format!("{key} missing"))?,
+    )
+    .map_err(|error| format!("{key} must be an array of strings: {error}"))
+}
+
+/// The `by` field names who acts: `lead`, `sub:<name>`, or `operator`.
+fn by(args: &Value) -> &str {
+    opt_str(args, "by").unwrap_or("lead")
+}
+
+pub fn text(value: Value) -> Value {
+    json!({"content":[{"type":"text","text":value.to_string()}]})
+}
+
+fn candidate_manifest(args: &Value) -> Result<lmbrain_core::HarnessManifest, String> {
+    let candidate = args.get("manifest").ok_or("manifest missing")?;
+    parse_harness_manifest(&candidate.to_string()).map_err(|error| error.to_string())
+}
+
+fn mcp_server_command() -> Result<String, String> {
+    std::env::current_exe()
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| format!("cannot resolve the MCP server executable: {error}"))
+}
+
+fn by_property() -> Value {
+    json!({
+        "type": "string",
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`.",
+        "default": "lead"
+    })
+}
+
+fn empty_schema() -> Value {
+    json!({"type":"object","properties":{},"additionalProperties":false})
+}
+
+// ─── Tools ────────────────────────────────────────────────────────
+
+pub static TOOLS: &[ToolSpec] = &[
+    // Orientation
+    ToolSpec {
+        name: "lite_digest",
+        category: "Lite",
+        description: "Read this first. One compact view of the project: milestones with progress, the active milestone with its tasks, open and blocked tasks, the latest log lines, the agent note, and diagnostics. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| Ok(text(json!(build_digest(root)))),
+    },
+    ToolSpec {
+        name: "lite_roadmap",
+        category: "Lite",
+        description: "Read every milestone with its full task list and any parse diagnostics. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| Ok(text(json!(read_roadmap(root)))),
+    },
+    ToolSpec {
+        name: "lite_log_read",
+        category: "Lite",
+        description: "Read the newest log lines (default 20). Read-only.",
+        schema_fn: || json!({
+            "type":"object",
+            "properties":{"limit":{"type":"integer","minimum":1,"maximum":500,"default":20}},
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let limit = opt_u64(args, "limit").map(|value| value as usize);
+            Ok(text(json!(log_read(root, limit))))
+        },
+    },
+    // Milestones
+    ToolSpec {
+        name: "lite_milestone_create",
+        category: "Lite",
+        description: "Create a milestone in status `proposed` with its task list, then regenerate ROADMAP.md and log the action. The operator must approve it in the app before work starts.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["title","outcome","tasks"],
+            "properties":{
+                "title":{"type":"string"},
+                "outcome":{"type":"string","description":"The user or business outcome this milestone delivers."},
+                "tasks":{"type":"array","items":{"type":"string"},"minItems":1,"description":"Short task titles; ids T-01, T-02, ... are assigned in order."},
+                "priority":{"type":"integer","minimum":1,"description":"1 = first. Defaults to last."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input = MilestoneCreate {
+                title: req_str(args, "title")?.to_string(),
+                outcome: opt_str(args, "outcome").unwrap_or_default().to_string(),
+                priority: opt_u64(args, "priority").map(|value| value as u32),
+                tasks: req_str_vec(args, "tasks")?,
+                by: by(args).to_string(),
+            };
+            milestone_create(root, input)
+                .map(|milestone| text(json!(milestone)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_milestone_status",
+        category: "Lite",
+        description: "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","status"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "status":{"enum": MILESTONE_STATUSES},
+                "reason":{"type":"string"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            milestone_set_status(
+                root,
+                req_str(args, "milestone_id")?,
+                req_str(args, "status")?,
+                by(args),
+                opt_str(args, "reason"),
+            )
+            .map(|milestone| text(json!(milestone)))
+            .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_milestones_reorder",
+        category: "Lite",
+        description: "Set milestone priorities: the listed ids come first in the given order, the rest keep their relative order after them.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_ids"],
+            "properties":{
+                "milestone_ids":{"type":"array","items":{"type":"string"},"minItems":1},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            milestones_reorder(root, &req_str_vec(args, "milestone_ids")?, by(args))
+                .map(|order| text(json!(order)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    // Tasks
+    ToolSpec {
+        name: "lite_task_add",
+        category: "Lite",
+        description: "Append one task to a milestone. Returns the new task with its id.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","title"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "title":{"type":"string"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            task_add(
+                root,
+                req_str(args, "milestone_id")?,
+                req_str(args, "title")?,
+                by(args),
+            )
+            .map(|task| text(json!(task)))
+            .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_task_set",
+        category: "Lite",
+        description: "Set a task to `open`, `done`, or `blocked` (blocked needs a reason). Writes the milestone file and one log line together.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","task_id","state"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "task_id":{"type":"string","description":"T-NN"},
+                "state":{"enum":["open","done","blocked"]},
+                "reason":{"type":"string","description":"Required when state is blocked; optional otherwise."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let state = TaskState::parse(req_str(args, "state")?)
+                .ok_or("state must be open, done, or blocked")?;
+            task_set(
+                root,
+                req_str(args, "milestone_id")?,
+                req_str(args, "task_id")?,
+                state,
+                opt_str(args, "reason"),
+                by(args),
+            )
+            .map(|task| text(json!(task)))
+            .map_err(|error| error.to_string())
+        },
+    },
+    // Log and note
+    ToolSpec {
+        name: "lite_log",
+        category: "Lite",
+        description: "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["message"],
+            "properties":{
+                "message":{"type":"string"},
+                "target":{"type":"string","description":"Optional M-NN or M-NN/T-NN the line is about."},
+                "kind":{"type":"string","description":"note (default), decision, finding, commit, test, ...","default":"note"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            log_append(
+                root,
+                by(args),
+                opt_str(args, "target"),
+                opt_str(args, "kind").unwrap_or("note"),
+                req_str(args, "message")?,
+            )
+            .map(|entry| text(json!(entry)))
+            .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_note_set",
+        category: "Lite",
+        description: "Replace the short agent note shown on the Pulse page (max 2000 characters). Use it for one thing the operator should know right now. Empty text clears it.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["text"],
+            "properties":{
+                "text":{"type":"string"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let text_value = args.get("text").and_then(Value::as_str).unwrap_or_default();
+            note_set(root, text_value, by(args))
+                .map(|note| text(json!({"note": note})))
+                .map_err(|error| error.to_string())
+        },
+    },
+    // Dream journal
+    ToolSpec {
+        name: "dream_capture",
+        category: "Dream",
+        description: "Only after an explicit operator invitation to a bounded dreaming session: capture one grounded, tentative technical- or design-debt observation. It never creates a milestone or task.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["title","classification","confidence","related_artifacts","context_digest","rationale","suggested_disposition","actor"],
+            "properties":{
+                "title":{"type":"string"},
+                "classification":{"enum":["technical-debt","design-debt"]},
+                "confidence":{"enum":["low","medium","high"]},
+                "area":{"type":["string","null"]},
+                "related_artifacts":{"type":"array","items":{"type":"string"},"minItems":1,"description":"Milestone/task ids or file paths the observation is grounded in."},
+                "context_digest":{"type":"string","description":"Digest/timestamp of the bounded project context examined."},
+                "rationale":{"type":"string"},
+                "suggested_disposition":{"type":"string"},
+                "actor":{"type":"string"}
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: DreamCreateInput =
+                serde_json::from_value(args.clone()).map_err(|error| error.to_string())?;
+            capture_dream(root, input)
+                .map(|result| text(json!(result)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    // Kit feedback
+    ToolSpec {
+        name: "lmbrain_feedback_record",
+        category: "Feedback",
+        description: "Append one evidence-backed observation about LMBrain Lite itself (kit, app, or MCP) to the portable kit feedback report. Never changes project state.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["category","severity","summary","observed_behavior","expected_behavior","impact","evidence","actor"],
+            "properties":{
+                "category":{"enum":["bug","usability","workflow","documentation","compatibility","performance","improvement"]},
+                "severity":{"enum":["blocking","high","medium","low","info"]},
+                "summary":{"type":"string"},
+                "observed_behavior":{"type":"string"},
+                "expected_behavior":{"type":"string"},
+                "impact":{"type":"string"},
+                "evidence":{"type":"string"},
+                "workaround":{"type":["string","null"]},
+                "suggested_improvement":{"type":["string","null"]},
+                "related_note":{"type":["string","null"]},
+                "actor":{"type":"string","description":"Normally `lead`."}
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: KitFeedbackInput =
+                serde_json::from_value(args.clone()).map_err(|error| error.to_string())?;
+            record_kit_feedback(root, input)
+                .map(|result| text(json!(result)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lmbrain_feedback_report",
+        category: "Feedback",
+        description: "Read-only parsed kit feedback report with typed notes, resolution events, and counts.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            read_kit_feedback(root)
+                .map(|result| text(json!(result)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lmbrain_feedback_resolve",
+        category: "Feedback",
+        description: "Append one lifecycle event to an existing kit feedback note: kind=resolved retires it against a release; kind=reconfirmed records it still reproduces.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["note_id","kind","version","actor"],
+            "properties":{
+                "note_id":{"type":"string","description":"Existing KIT-NOTE-* ID."},
+                "kind":{"enum":["resolved","reconfirmed"]},
+                "version":{"type":"string"},
+                "reference":{"type":["string","null"]},
+                "actor":{"type":"string"}
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: KitFeedbackResolutionInput =
+                serde_json::from_value(args.clone()).map_err(|error| error.to_string())?;
+            record_kit_feedback_resolution(root, input)
+                .map(|result| text(json!(result)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    // Harness environment
+    ToolSpec {
+        name: "harness_config_get",
+        category: "Environment",
+        description: "Read and validate project harness intent (.lmbrain-lite/HARNESSES.json). A missing manifest is reported as unconfigured.",
+        schema_fn: empty_schema,
+        handler: |root, _args| match load_harness_manifest(root) {
+            Ok(manifest) => Ok(text(json!({
+                "configured": true,
+                "digest": canonical_manifest_digest(&manifest).map_err(|error| error.to_string())?,
+                "manifest": manifest
+            }))),
+            Err(HarnessManifestError::Missing(_)) => Ok(text(json!({"configured": false}))),
+            Err(error) => Err(error.to_string()),
+        },
+    },
+    ToolSpec {
+        name: "harness_config_validate",
+        category: "Environment",
+        description: "Validate a complete candidate harness manifest without writing it.",
+        schema_fn: || json!({
+            "type": "object",
+            "required": ["manifest"],
+            "properties": {"manifest": {"type": "object"}},
+            "additionalProperties": false
+        }),
+        handler: |_root, args| {
+            let manifest = candidate_manifest(args)?;
+            Ok(text(json!({
+                "valid": true,
+                "digest": canonical_manifest_digest(&manifest).map_err(|error| error.to_string())?,
+                "manifest": manifest
+            })))
+        },
+    },
+    ToolSpec {
+        name: "harness_config_set",
+        category: "Environment",
+        description: "Atomically replace the harness manifest after strict validation. Approval and materialization are separate digest-bound actions.",
+        schema_fn: || json!({
+            "type": "object",
+            "required": ["manifest"],
+            "properties": {"manifest": {"type": "object"}},
+            "additionalProperties": false
+        }),
+        handler: |root, args| {
+            let manifest = candidate_manifest(args)?;
+            set_harness_manifest(root, &manifest)
+                .map(|result| text(json!(result)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "harness_approval_status",
+        category: "Environment",
+        description: "Read the machine-local approval state of the harness manifest. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            let store = default_harness_approval_store_path()?;
+            harness_approval_status(root, &store).map(|status| text(json!(status)))
+        },
+    },
+    ToolSpec {
+        name: "harness_manifest_approve",
+        category: "Environment",
+        description: "Approve the exact previewed harness manifest digest for this workspace.",
+        schema_fn: || json!({
+            "type": "object",
+            "required": ["expected_digest"],
+            "properties": {"expected_digest": {"type":"string"}},
+            "additionalProperties": false
+        }),
+        handler: |root, args| {
+            let expected = req_str(args, "expected_digest")?;
+            let store = default_harness_approval_store_path()?;
+            approve_harness_manifest(root, &store, expected, "lead").map(|status| text(json!(status)))
+        },
+    },
+    ToolSpec {
+        name: "harness_approval_revoke",
+        category: "Environment",
+        description: "Revoke this workspace's harness manifest approval. Idempotent and audited.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            let store = default_harness_approval_store_path()?;
+            revoke_harness_approval(root, &store, "lead").map(|status| text(json!(status)))
+        },
+    },
+    ToolSpec {
+        name: "harness_plan_preview",
+        category: "Environment",
+        description: "Preview the native host files the approved manifest would write. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            let command = mcp_server_command()?;
+            plan_harness_configuration(root, &command).map(|plan| text(json!(plan)))
+        },
+    },
+    ToolSpec {
+        name: "harness_config_apply",
+        category: "Environment",
+        description: "Materialize the approved harness manifest into native host files. Requires the approved digest.",
+        schema_fn: || json!({
+            "type": "object",
+            "required": ["expected_digest"],
+            "properties": {"expected_digest": {"type":"string"}},
+            "additionalProperties": false
+        }),
+        handler: |root, args| {
+            let expected = req_str(args, "expected_digest")?;
+            let store = default_harness_approval_store_path()?;
+            let command = mcp_server_command()?;
+            apply_approved_harness_configuration(root, &store, &command, expected, "lead")
+                .map(|result| text(json!(result)))
+        },
+    },
+    ToolSpec {
+        name: "harness_drift_status",
+        category: "Environment",
+        description: "Compare applied native-file hashes against disk and report drift. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            let store = default_harness_approval_store_path()?;
+            let applied = lmbrain_core::harness_environment::applied_files(root, &store)?;
+            let drift = lmbrain_core::harness_environment::detect_drift(root, &applied);
+            Ok(text(json!({"applied_files": applied, "drift": drift})))
+        },
+    },
+];
+
+pub fn tools() -> Vec<Value> {
+    TOOLS
+        .iter()
+        .map(|spec| {
+            json!({
+                "name": spec.name,
+                "description": spec.description,
+                "inputSchema": (spec.schema_fn)()
+            })
+        })
+        .collect()
+}
+
+pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or("tool name missing")?;
+    let args = params.get("arguments").unwrap_or(&Value::Null);
+
+    for spec in TOOLS {
+        if spec.name == name {
+            return (spec.handler)(root, args);
+        }
+    }
+
+    Err("unknown tool".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".lmbrain-lite/milestones")).unwrap();
+        std::fs::write(dir.path().join(".lmbrain-lite/VERSION"), "0.1.0\n").unwrap();
+        dir
+    }
+
+    fn call_tool(root: &Path, name: &str, arguments: Value) -> Result<Value, String> {
+        call(root, &json!({"name": name, "arguments": arguments}))
+    }
+
+    fn payload(value: &Value) -> Value {
+        serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn tool_names_are_unique_and_lite_first() {
+        let names: Vec<&str> = TOOLS.iter().map(|spec| spec.name).collect();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), names.len());
+        assert_eq!(names[0], "lite_digest");
+        assert!(names.iter().all(|name| !name.starts_with("spec_")));
+        assert!(names.iter().all(|name| !name.starts_with("debt_")));
+        assert!(names.iter().all(|name| !name.starts_with("review_")));
+    }
+
+    #[test]
+    fn every_schema_renders() {
+        for tool in tools() {
+            assert!(tool["inputSchema"]["type"] == "object", "{}", tool["name"]);
+        }
+    }
+
+    #[test]
+    fn lite_workflow_end_to_end() {
+        let dir = workspace();
+        let created = payload(
+            &call_tool(
+                dir.path(),
+                "lite_milestone_create",
+                json!({"title":"Login","outcome":"Users can log in","tasks":["Form","API"]}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(created["id"], "M-01");
+        assert_eq!(created["status"], "proposed");
+
+        let refused = call_tool(
+            dir.path(),
+            "lite_milestone_status",
+            json!({"milestone_id":"M-01","status":"approved"}),
+        )
+        .unwrap_err();
+        assert!(refused.contains("operator"));
+
+        call_tool(
+            dir.path(),
+            "lite_milestone_status",
+            json!({"milestone_id":"M-01","status":"approved","by":"operator"}),
+        )
+        .unwrap();
+        call_tool(
+            dir.path(),
+            "lite_milestone_status",
+            json!({"milestone_id":"M-01","status":"active"}),
+        )
+        .unwrap();
+
+        let task = payload(
+            &call_tool(
+                dir.path(),
+                "lite_task_set",
+                json!({"milestone_id":"M-01","task_id":"T-01","state":"done","by":"sub:ui"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(task["state"], "done");
+
+        let added = payload(
+            &call_tool(
+                dir.path(),
+                "lite_task_add",
+                json!({"milestone_id":"M-01","title":"Tests"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(added["id"], "T-03");
+
+        call_tool(
+            dir.path(),
+            "lite_log",
+            json!({"message":"ran the suite","kind":"test","target":"M-01"}),
+        )
+        .unwrap();
+        call_tool(dir.path(), "lite_note_set", json!({"text":"Deploy needs a key"})).unwrap();
+
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert_eq!(digest["active_milestone"]["id"], "M-01");
+        assert_eq!(digest["done_tasks"], 1);
+        assert_eq!(digest["total_tasks"], 3);
+        assert_eq!(digest["note"]["text"], "Deploy needs a key");
+        assert_eq!(digest["recent_log"][0]["kind"], "test");
+        assert!(digest["recent_log"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["by"] == "sub:ui"));
+
+        let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
+        assert_eq!(log.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn unknown_tool_is_refused() {
+        let dir = workspace();
+        assert_eq!(
+            call_tool(dir.path(), "spec_start", json!({})).unwrap_err(),
+            "unknown tool"
+        );
+    }
+}

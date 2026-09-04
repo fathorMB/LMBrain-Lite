@@ -1,0 +1,1169 @@
+<title>LMBrain Lite</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0B0F14;
+    --bg-2: #0E141B;
+    --glass: rgba(17, 24, 33, 0.62);
+    --glass-2: rgba(22, 31, 42, 0.72);
+    --line: rgba(128, 168, 196, 0.14);
+    --line-2: rgba(128, 168, 196, 0.26);
+    --text: #E6EEF3;
+    --muted: #8A9BA8;
+    --dim: #5C6B78;
+    --cyan: #22D3EE;
+    --cyan-2: #0EA5B7;
+    --cyan-soft: rgba(34, 211, 238, 0.12);
+    --cyan-glow: rgba(34, 211, 238, 0.35);
+    --good: #34D399;
+    --warn: #FBBF24;
+    --crit: #F87171;
+    --violet: #A78BFA;
+    --font: "Manrope", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    --r: 14px;
+    --r-s: 8px;
+    --side: 224px;
+    --ease: cubic-bezier(.2,.7,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  code, .mono { font-family: var(--mono); font-size: 12.5px; }
+  ::selection { background: var(--cyan-soft); }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 6px; }
+
+  /* scrollbars */
+  * { scrollbar-width: thin; scrollbar-color: rgba(128,168,196,.28) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(128,168,196,.22); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(34,211,238,.55); background-clip: padding-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  #grid { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  .app { position: relative; z-index: 1; display: grid; grid-template-columns: var(--side) 1fr; height: 100vh; }
+
+  /* ── Sidebar ─────────────────────────────────────── */
+  .side {
+    display: flex; flex-direction: column; gap: 4px; padding: 18px 12px;
+    background: rgba(11, 15, 20, 0.7); backdrop-filter: blur(18px);
+    border-right: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
+  .brand .mark { width: 30px; height: 30px; position: relative; }
+  .brand .mark svg { width: 100%; height: 100%; }
+  .brand h1 { font-size: 15px; font-weight: 800; letter-spacing: .01em; margin: 0; line-height: 1.1; }
+  .brand h1 span { color: var(--cyan); font-weight: 600; }
+  .brand small { display: block; color: var(--dim); font-size: 11px; font-weight: 500; }
+  .nav-label { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding: 10px 10px 6px; font-weight: 700; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav button {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent;
+    color: var(--muted); font-weight: 600; font-size: 13.5px; position: relative;
+    transition: color .18s var(--ease), background .18s var(--ease), border-color .18s var(--ease);
+  }
+  .nav button svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .nav button:hover { color: var(--text); background: rgba(128,168,196,.06); }
+  .nav button.active { color: var(--text); background: var(--cyan-soft); border-color: rgba(34,211,238,.25); }
+  .nav button.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 2px; background: var(--cyan); border-radius: 2px; box-shadow: 0 0 12px var(--cyan-glow); }
+  .nav button .badge { margin-left: auto; font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgba(251,191,36,.14); color: var(--warn); }
+  .side .ws { margin-top: auto; padding: 10px; border-top: 1px solid var(--line); }
+  .side .ws .name { font-weight: 700; font-size: 13px; }
+  .side .ws .path { color: var(--dim); font-family: var(--mono); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── Main ────────────────────────────────────────── */
+  main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .top {
+    display: flex; align-items: center; gap: 14px; padding: 14px 26px;
+    border-bottom: 1px solid var(--line); background: rgba(11,15,20,.5); backdrop-filter: blur(14px);
+  }
+  .top h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+  .top .sub { color: var(--muted); font-size: 12.5px; }
+  .top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(17,24,33,.6); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .chip .dot.idle { background: var(--dim); box-shadow: none; }
+  .chip .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .chip.mono { font-family: var(--mono); font-weight: 500; }
+  .search { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(17,24,33,.6); color: var(--dim); font-size: 12.5px; width: 220px; }
+  .search kbd { margin-left: auto; font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line-2); padding: 0 5px; border-radius: 4px; color: var(--dim); }
+
+  .content { position: relative; flex: 1; overflow: auto; padding: 24px 26px 40px; }
+  .page { display: none; animation: pageIn .22s var(--ease); }
+  .page.active { display: block; }
+  @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ── Cards ───────────────────────────────────────── */
+  .card {
+    position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r);
+    backdrop-filter: blur(16px); padding: 18px 20px;
+    transition: transform .25s var(--ease), border-color .25s var(--ease), box-shadow .25s var(--ease);
+  }
+  .card:hover { border-color: var(--line-2); transform: translateY(-1px); box-shadow: 0 18px 40px -24px rgba(0,0,0,.8); }
+  .card > .trace { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; overflow: visible; }
+  .card > .trace rect { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-dasharray: 1; stroke-dashoffset: 1; vector-effect: non-scaling-stroke; opacity: .9; transition: stroke-dashoffset .7s var(--ease), opacity .4s; }
+  .card:hover > .trace rect { stroke-dashoffset: 0; }
+  .card.accent { background: linear-gradient(135deg, rgba(34,211,238,.10), rgba(17,24,33,.7) 55%); }
+  .card h3 { margin: 0 0 4px; font-size: 14px; font-weight: 800; letter-spacing: -.005em; }
+  .card .eyebrow { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; margin-bottom: 8px; }
+  .grid { display: grid; gap: 16px; }
+  .g3 { grid-template-columns: 1.6fr 1fr 1fr; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g21 { grid-template-columns: 1.2fr .8fr; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 1100px) { .g3, .g2, .g21 { grid-template-columns: 1fr; } }
+
+  .big { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: 0; margin-left: 4px; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+  .id { font-family: var(--mono); font-size: 11.5px; color: var(--cyan); font-weight: 600; }
+
+  /* progress */
+  .bar { height: 6px; border-radius: 999px; background: rgba(128,168,196,.12); overflow: hidden; position: relative; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--cyan-2), var(--cyan)); box-shadow: 0 0 14px var(--cyan-glow); transition: width .9s var(--ease); }
+  .bar > i.good { background: linear-gradient(90deg, #1f9f76, var(--good)); box-shadow: 0 0 14px rgba(52,211,153,.35); }
+  .bar.thin { height: 4px; }
+
+  /* pills */
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; }
+  .pill.proposed { color: var(--violet); background: rgba(167,139,250,.12); border-color: rgba(167,139,250,.25); }
+  .pill.approved { color: var(--cyan); background: var(--cyan-soft); border-color: rgba(34,211,238,.28); }
+  .pill.active { color: #0B0F14; background: var(--cyan); box-shadow: 0 0 16px var(--cyan-glow); }
+  .pill.done { color: var(--good); background: rgba(52,211,153,.12); border-color: rgba(52,211,153,.25); }
+  .pill.dropped { color: var(--dim); background: rgba(92,107,120,.12); border-color: rgba(92,107,120,.3); }
+  .pill.warn { color: var(--warn); background: rgba(251,191,36,.12); border-color: rgba(251,191,36,.25); }
+  .pill.crit { color: var(--crit); background: rgba(248,113,113,.12); border-color: rgba(248,113,113,.25); }
+
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 9px; border: 1px solid var(--line-2); background: rgba(22,31,42,.7); font-weight: 700; font-size: 12.5px; transition: all .18s var(--ease); }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary { background: var(--cyan); color: #06111A; border-color: var(--cyan); box-shadow: 0 0 18px var(--cyan-glow); }
+  .btn.primary:hover { background: #4fe0f5; color: #06111A; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); border-color: var(--line-2); }
+  .btn.icon { padding: 6px; width: 30px; height: 30px; justify-content: center; }
+  .btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* tasks */
+  .tasks { display: flex; flex-direction: column; gap: 2px; }
+  .task { display: grid; grid-template-columns: 22px 54px 1fr auto; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; transition: background .15s; }
+  .task:hover { background: rgba(128,168,196,.06); }
+  .task .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line-2); display: grid; place-items: center; }
+  .task .box svg { width: 10px; height: 10px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .task.done .box { background: var(--good); border-color: var(--good); color: #06111A; }
+  .task.blocked .box { border-color: var(--warn); color: var(--warn); background: rgba(251,191,36,.12); }
+  .task.done .title { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(138,155,168,.5); }
+  .task .reason { font-size: 12px; color: var(--warn); }
+  .task .tid { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+
+  /* log */
+  .log { display: flex; flex-direction: column; gap: 0; font-family: var(--mono); font-size: 12px; }
+  .log .row { display: grid; grid-template-columns: 44px 84px 92px 1fr; gap: 12px; padding: 7px 8px; border-radius: 6px; align-items: baseline; }
+  .log .row:hover { background: rgba(128,168,196,.06); }
+  .log .t { color: var(--dim); }
+  .log .by { font-weight: 600; color: var(--muted); }
+  .log .by.lead { color: var(--cyan); }
+  .log .by.sub { color: var(--violet); }
+  .log .by.op { color: var(--good); }
+  .log .tg { color: var(--dim); }
+  .log .msg { color: var(--text); }
+  .log .msg b { color: var(--muted); font-weight: 500; }
+
+  .note { border-left: 2px solid var(--cyan); padding-left: 14px; font-size: 14px; }
+  .note .meta { color: var(--dim); font-size: 11.5px; margin-top: 8px; font-family: var(--mono); }
+
+  .empty { color: var(--dim); font-size: 13px; padding: 12px 0; }
+  .list { display: flex; flex-direction: column; }
+  .list .item { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .list .item:last-child { border-bottom: 0; }
+  .list .item .grow { flex: 1; min-width: 0; }
+  .list .item .t { font-weight: 700; font-size: 13.5px; }
+  .list .item .s { color: var(--muted); font-size: 12px; }
+
+  /* roadmap */
+  .ms { padding: 0; overflow: hidden; }
+  .ms .head { display: grid; grid-template-columns: 26px 60px 1fr auto auto; gap: 14px; align-items: center; padding: 16px 18px; cursor: pointer; }
+  .ms .head:hover { background: rgba(128,168,196,.04); }
+  .ms .prio { font-family: var(--mono); color: var(--dim); font-size: 12px; text-align: center; }
+  .ms .title { font-weight: 800; font-size: 14.5px; }
+  .ms .outcome { color: var(--muted); font-size: 12.5px; }
+  .ms .prog { width: 160px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .ms .prog .n { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .ms .prog .bar { width: 100%; }
+  .ms .body { padding: 6px 18px 18px 62px; border-top: 1px solid var(--line); display: none; }
+  .ms.open .body { display: block; animation: pageIn .2s var(--ease); }
+  .ms .actions { display: flex; gap: 6px; align-items: center; }
+  .ms .chev { transition: transform .2s var(--ease); color: var(--dim); }
+  .ms.open .chev { transform: rotate(90deg); }
+  .ms.active-ms { border-color: rgba(34,211,238,.35); }
+
+  /* sessions */
+  .term { background: #070A0E; border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; font-family: var(--mono); font-size: 12.5px; line-height: 1.7; min-height: 360px; color: #C7D3DC; position: relative; overflow: hidden; }
+  .term::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.012) 3px 4px); pointer-events: none; }
+  .term .p { color: var(--cyan); }
+  .term .ok { color: var(--good); }
+  .term .wn { color: var(--warn); }
+  .term .d { color: var(--dim); }
+  .term .cur { display: inline-block; width: 7px; height: 14px; background: var(--cyan); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { to { opacity: 0; } }
+  .sess { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; }
+  .sess:hover, .sess.sel { background: rgba(128,168,196,.06); border-color: var(--line); }
+  .sess .host { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: rgba(34,211,238,.1); color: var(--cyan); font-family: var(--mono); font-weight: 700; font-size: 12px; }
+  .sess .host.cx { background: rgba(167,139,250,.12); color: var(--violet); }
+
+  /* wiki */
+  .tree { font-size: 13px; }
+  .tree .dir { color: var(--muted); font-weight: 700; padding: 6px 8px; display: flex; gap: 8px; align-items: center; }
+  .tree .dir svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .tree .f { padding: 5px 8px 5px 30px; border-radius: 6px; color: var(--muted); cursor: pointer; display: flex; justify-content: space-between; }
+  .tree .f:hover { background: rgba(128,168,196,.06); color: var(--text); }
+  .tree .f.sel { background: var(--cyan-soft); color: var(--cyan); }
+  .doc { min-width: 0; }
+  .doc > *:not(.eyebrow) { max-width: 72ch; }
+  .rail { display: flex; flex-direction: column; gap: 16px; }
+  .rail .toc a { display: block; padding: 4px 0 4px 10px; border-left: 1px solid var(--line-2); color: var(--muted); font-size: 12.5px; }
+  .rail .toc a.cur { border-left-color: var(--cyan); color: var(--cyan); }
+  .rail .links a { display: block; font-size: 12.5px; padding: 3px 0; }
+  .rail .links .dim { font-size: 12px; }
+  .wiki-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr) 240px; gap: 16px; }
+  @media (max-width: 1200px) { .wiki-grid { grid-template-columns: 220px minmax(0, 1fr); } .wiki-grid .rail { display: none; } }
+  .doc h1 { font-size: 24px; letter-spacing: -.02em; margin: 0 0 6px; text-wrap: balance; }
+  .doc h2 { font-size: 15px; margin: 22px 0 6px; color: var(--text); }
+  .doc p, .doc li { color: #C3CFD8; font-size: 13.5px; }
+  .doc .wl { color: var(--cyan); border-bottom: 1px dashed rgba(34,211,238,.4); }
+  .doc pre { background: #070A0E; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font-size: 12px; }
+
+  /* graph */
+  .graph-wrap { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 16px; height: calc(100vh - 118px); min-height: 520px; }
+  .graph-stage { position: relative; border-radius: var(--r); border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 40%, rgba(34,211,238,.06), transparent 60%), rgba(9,13,18,.7); overflow: hidden; cursor: grab; }
+  .graph-stage:active { cursor: grabbing; }
+  .graph-stage canvas { display: block; width: 100%; height: 100%; }
+  .graph-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+  .graph-tools .search { width: 200px; background: rgba(11,15,20,.8); }
+  .graph-tools input { background: transparent; border: 0; color: var(--text); font: inherit; font-size: 12.5px; width: 100%; outline: none; }
+  .graph-tools input::placeholder { color: var(--dim); }
+  .legend { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; }
+  .legend button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(11,15,20,.8); color: var(--muted); font-size: 12px; font-weight: 700; transition: all .18s var(--ease); }
+  .legend button i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .legend button.off { opacity: .4; }
+  .legend button.off i { box-shadow: none; }
+  .graph-hint { color: var(--dim); font-size: 11.5px; font-family: var(--mono); }
+  .graph-zoom { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+  .graph-zoom .btn { background: rgba(11,15,20,.8); }
+  .gpanel { display: flex; flex-direction: column; gap: 16px; overflow: auto; min-height: 0; }
+  .gpanel .node-title { display: flex; align-items: center; gap: 10px; }
+  .gpanel .node-title i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); flex: none; }
+  .gpanel .stat { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .gpanel .stat div { background: rgba(128,168,196,.06); border-radius: 8px; padding: 8px 10px; }
+  .gpanel .stat b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .gpanel .stat span { font-size: 11px; color: var(--dim); }
+  .gpanel .nb { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
+  .gpanel .nb:hover { background: rgba(128,168,196,.06); color: var(--text); }
+  .gpanel .nb i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+  .gpanel .nb .k { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+  @media (max-width: 1100px) { .graph-wrap { grid-template-columns: 1fr; height: auto; } .graph-stage { height: 520px; } }
+
+  /* settings */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; color: var(--muted); font-weight: 700; font-size: 13px; margin-bottom: -1px; transition: all .18s var(--ease); }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--cyan); border-bottom-color: var(--cyan); }
+  .tab { display: none; }
+  .tab.on { display: block; animation: pageIn .2s var(--ease); }
+  .switch { position: relative; width: 38px; height: 22px; border-radius: 999px; background: rgba(128,168,196,.2); border: 1px solid var(--line-2); cursor: pointer; transition: all .2s var(--ease); flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: all .2s var(--ease); }
+  .switch.on { background: var(--cyan-soft); border-color: var(--cyan); }
+  .switch.on::after { left: 18px; background: var(--cyan); box-shadow: 0 0 10px var(--cyan-glow); }
+  .setting { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .setting:last-child { border-bottom: 0; }
+  .setting .t { font-weight: 700; font-size: 13.5px; }
+  .setting .s { color: var(--muted); font-size: 12.5px; margin-top: 2px; max-width: 62ch; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field input { background: rgba(7,10,14,.8); border: 1px solid var(--line-2); border-radius: 8px; color: var(--text); font: inherit; font-size: 12.5px; padding: 7px 10px; width: 260px; outline: none; }
+  .field input:focus { border-color: var(--cyan); }
+  .field input.mono { font-family: var(--mono); }
+
+  /* modal */
+  .modal { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(11,15,20,.6); backdrop-filter: blur(6px); animation: pageIn .18s var(--ease); }
+  .modal[hidden] { display: none; }
+  .modal .box { width: min(520px, 92vw); border-radius: 16px; border: 1px solid var(--line-2); background: rgba(14,20,27,.96); padding: 24px 26px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9); }
+  .modal h2 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.02em; }
+  .modal p { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+  .modal .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .btn.danger { border-color: rgba(248,113,113,.4); color: var(--crit); }
+  .btn.danger:hover { background: rgba(248,113,113,.12); border-color: var(--crit); color: var(--crit); }
+
+  /* workspace picker */
+  .picker { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(11,15,20,.72); backdrop-filter: blur(10px); animation: pageIn .22s var(--ease); }
+  .picker[hidden] { display: none; }
+  .picker .box { width: min(980px, 92vw); display: grid; grid-template-columns: 400px 1fr; border-radius: 18px; border: 1px solid var(--line-2); background: rgba(14,20,27,.92); box-shadow: 0 40px 120px -40px rgba(0,0,0,.9), 0 0 0 1px rgba(34,211,238,.08); overflow: hidden; }
+  .picker .left { padding: 26px 24px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+  .picker .left .btn.primary { justify-content: center; padding: 11px 14px; font-size: 13.5px; }
+  .picker .recent { display: flex; flex-direction: column; gap: 4px; }
+  .picker .rw { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; transition: all .15s var(--ease); }
+  .picker .rw:hover, .picker .rw.sel { background: rgba(128,168,196,.06); border-color: var(--line); }
+  .picker .rw.sel { border-color: rgba(34,211,238,.35); }
+  .picker .rw .h { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .picker .rw .h.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .picker .rw .h.none { background: var(--dim); box-shadow: none; }
+  .picker .rw .n { font-weight: 700; font-size: 13.5px; }
+  .picker .rw .p { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .picker .rw .when { font-size: 11px; color: var(--dim); font-family: var(--mono); }
+  .picker .rw .x { opacity: 0; color: var(--dim); background: none; border: 0; font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .picker .rw:hover .x { opacity: 1; }
+  .picker .rw .x:hover { color: var(--crit); }
+  .picker .right { padding: 26px 28px; display: flex; flex-direction: column; min-height: 460px; }
+  .picker .right .empty-state { margin: auto; text-align: center; max-width: 34ch; color: var(--dim); }
+  .picker .right .empty-state .glyph { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; border: 1px dashed var(--line-2); display: grid; place-items: center; color: var(--dim); }
+  .picker .right h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.02em; }
+  .picker .steps { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 18px; }
+  .picker .steps div { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #C3CFD8; }
+  .picker .steps div i { flex: none; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; background: var(--cyan-soft); color: var(--cyan); font-style: normal; font-size: 11px; font-weight: 800; margin-top: 1px; }
+  .picker .warnbox { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); font-size: 12.5px; color: #E6D9B0; }
+  .picker .foot { margin-top: auto; display: flex; gap: 8px; align-items: center; padding-top: 18px; }
+  .picker .foot .dim { margin-left: auto; font-size: 11.5px; font-family: var(--mono); }
+  .picker .close { position: absolute; top: 18px; right: 22px; }
+  @media (max-width: 900px) { .picker .box { grid-template-columns: 1fr; } .picker .left { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 8px 10px; border-bottom: 1px solid var(--line); font-weight: 700; }
+  td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tr:hover td { background: rgba(128,168,196,.04); }
+  .tw { overflow-x: auto; }
+
+  /* design gallery */
+  .thumb { height: 120px; border-radius: 10px; margin-bottom: 12px; position: relative; overflow: hidden; border: 1px solid var(--line); }
+  .thumb.a { background: linear-gradient(135deg, #0E141B, #12303a 60%, #0f4a55); }
+  .thumb.b { background: linear-gradient(135deg, #0E141B, #2a1d4a 60%, #3b2a6a); }
+  .thumb.c { background: linear-gradient(135deg, #0E141B, #1d3a2a 60%, #2a5a3a); }
+  .thumb::after { content: ""; position: absolute; inset: 14px; border: 1px dashed rgba(230,238,243,.18); border-radius: 6px; }
+  .thumb .win { position: absolute; left: 22px; top: 22px; right: 22px; height: 10px; border-radius: 3px; background: rgba(230,238,243,.12); }
+
+  /* environment */
+  .host-card { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; }
+  .host-card .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-family: var(--mono); font-weight: 700; background: rgba(34,211,238,.1); color: var(--cyan); }
+  .host-card .ico.v { background: rgba(167,139,250,.12); color: var(--violet); }
+  .host-card .ico.g { background: rgba(52,211,153,.12); color: var(--good); }
+  .host-card .ico.d { background: rgba(92,107,120,.16); color: var(--dim); }
+  .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 12.5px; }
+  .kv dt { color: var(--dim); }
+  .kv dd { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; background: rgba(17,24,33,.92); border: 1px solid rgba(34,211,238,.35); color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; backdrop-filter: blur(12px); transition: all .25s var(--ease); pointer-events: none; z-index: 5; box-shadow: 0 0 30px -8px var(--cyan-glow); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .card > .trace { display: none; }
+  }
+</style>
+
+<canvas id="grid"></canvas>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 32 32" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M16 3 L28 9.5 V22.5 L16 29 L4 22.5 V9.5 Z"/>
+          <path d="M16 3 V29 M4 9.5 L28 22.5 M28 9.5 L4 22.5" opacity=".45"/>
+          <circle cx="16" cy="16" r="3.2" fill="#22D3EE" stroke="none"/>
+        </svg>
+      </div>
+      <div><h1>LMBrain <span>Lite</span></h1><small>v0.1.0 · kit 0.1.0</small></div>
+    </div>
+
+    <div class="nav-label">Workspace</div>
+    <nav class="nav" id="nav">
+      <button data-page="pulse" class="active"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Pulse</button>
+      <button data-page="sessions"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>Sessions<span class="badge" id="nav-sess">1</span></button>
+      <button data-page="wiki"><svg viewBox="0 0 24 24"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>Wiki</button>
+      <button data-page="graph"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="17" r="2.2"/><circle cx="12" cy="13" r="2.2"/><path d="M12 7.2v3.6M10.3 14.5 6.7 15.7M13.7 14.5l3.6 1.2"/></svg>Graph</button>
+      <button data-page="roadmap"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 5h12l-2 3 2 3H4"/></svg>Roadmap<span class="badge" id="nav-road">1</span></button>
+      <button data-page="dreams"><svg viewBox="0 0 24 24"><path d="M21 13A8 8 0 1 1 11 3a6 6 0 0 0 10 10z"/></svg>Dream Journal</button>
+      <button data-page="feedback"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"/></svg>Kit Feedback</button>
+      <button data-page="design"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>Design</button>
+      <button data-page="mcp"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M11 7h4a2 2 0 0 1 2 2v4"/></svg>MCP</button>
+      <button data-page="repo"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-12 2-12 5"/></svg>Repository</button>
+      <button data-page="env"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3.5"/></svg>Environment</button>
+      <button data-page="skills"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg>Skills</button>
+    </nav>
+
+    <nav class="nav" style="margin-top:auto;padding-top:8px;border-top:1px solid var(--line)">
+      <button data-page="settings" id="nav-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+      <button id="nav-leave" onclick="event.stopPropagation();openLeave()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Leave workspace</button>
+    </nav>
+    <div class="ws" style="display:flex;align-items:center;gap:8px">
+      <div style="min-width:0;flex:1"><div class="name">atlas-api</div><div class="path">C:\Git\atlas-api</div></div>
+      <button class="btn icon ghost" title="Switch workspace" onclick="openPicker()"><svg viewBox="0 0 24 24"><path d="M7 7h10M7 12h10M7 17h6"/><path d="m16 15 3 2-3 2"/></svg></button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="top">
+      <div><h2 id="page-title">Pulse</h2><div class="sub" id="page-sub">Computed from .lmbrain-lite — nothing to keep in sync</div></div>
+      <div class="right">
+        <div class="search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search the brain<kbd>Ctrl K</kbd></div>
+        <span class="chip mono"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/></svg>feat/login</span>
+        <span class="chip"><span class="dot"></span>Claude Code</span>
+        <span class="chip"><span class="dot idle"></span>Codex</span>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- ═══ PULSE ═══════════════════════════════════ -->
+      <section class="page active" data-page="pulse">
+        <div class="stack">
+          <div class="grid g3">
+            <div class="card accent" id="pulse-active"></div>
+            <div class="card">
+              <div class="eyebrow">Agent note</div>
+              <div class="note">Deploy to staging needs the <code>ATLAS_STAGING_KEY</code> secret. I cannot run T-06 until it is set.
+                <div class="meta">by lead · 2026-09-04</div></div>
+            </div>
+            <div class="card" id="pulse-next"></div>
+          </div>
+          <div class="grid g21">
+            <div class="card">
+              <div class="eyebrow">Recent log</div>
+              <div class="log" id="pulse-log"></div>
+            </div>
+            <div class="stack">
+              <div class="card">
+                <div class="eyebrow">Blocked</div>
+                <div class="tasks" id="pulse-blocked"></div>
+              </div>
+              <div class="card">
+                <div class="eyebrow">Open in the active milestone</div>
+                <div class="tasks" id="pulse-open"></div>
+              </div>
+              <div class="card">
+                <div class="eyebrow">Diagnostics</div>
+                <div class="list">
+                  <div class="item"><span class="pill warn">warning</span><div class="grow"><div class="t">Two milestones are active</div><div class="s">M-02 and M-03 · keep one active, move the other back to approved</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ SESSIONS ════════════════════════════════ -->
+      <section class="page" data-page="sessions">
+        <div class="grid" style="grid-template-columns: 300px 1fr;">
+          <div class="stack">
+            <div class="card" style="padding: 10px;">
+              <div class="eyebrow" style="padding: 6px 8px 4px;">Sessions</div>
+              <div class="sess sel"><div class="host">CC</div><div class="grow" style="flex:1"><div style="font-weight:700">Lead · Claude Code</div><div class="dim mono" style="font-size:11px">running · 42 min · M-02</div></div><span class="chip"><span class="dot"></span></span></div>
+              <div class="sess"><div class="host cx">CX</div><div class="grow" style="flex:1"><div style="font-weight:700">Tests · Codex</div><div class="dim mono" style="font-size:11px">exited 0 · 12:14</div></div><span class="chip"><span class="dot idle"></span></span></div>
+              <div class="sess"><div class="host">CC</div><div class="grow" style="flex:1"><div style="font-weight:700">Bootstrap · Claude Code</div><div class="dim mono" style="font-size:11px">exited 0 · yesterday</div></div><span class="chip"><span class="dot idle"></span></span></div>
+            </div>
+            <button class="btn primary" style="justify-content:center"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New session</button>
+            <div class="card">
+              <div class="eyebrow">Start with</div>
+              <div class="list">
+                <div class="item"><div class="grow"><div class="t">Lead bootstrap prompt</div><div class="s">templates/lead-bootstrap-prompt.md</div></div><button class="btn ghost">Copy</button></div>
+                <div class="item"><div class="grow"><div class="t">Resume M-02</div><div class="s">"Call lite_digest and continue M-02"</div></div><button class="btn ghost">Copy</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="term">
+<span class="p">❯</span> claude --model claude-fable-5-1
+<span class="d">Registered MCP server lmbrain-lite (10 lite_* tools)</span>
+
+<span class="p">●</span> lite_digest
+  <span class="d">project: Atlas API · active: M-02 Login flow · 4/8 tasks · 1 blocked</span>
+
+<span class="p">●</span> Working on <b>M-02/T-05</b> — session refresh endpoint
+  <span class="ok">✓</span> src/auth/refresh.ts written
+  <span class="ok">✓</span> tests/auth/refresh.test.ts · 6 passed
+<span class="p">●</span> lite_task_set M-02 T-05 done
+<span class="p">●</span> lite_log "refresh endpoint + tests, 6 passing" <span class="d">kind:test</span>
+
+<span class="p">●</span> Next: <b>T-06</b> deploy to staging
+  <span class="wn">!</span> ATLAS_STAGING_KEY is not set in this environment
+<span class="p">●</span> lite_task_set M-02 T-06 blocked <span class="d">"needs ATLAS_STAGING_KEY"</span>
+<span class="p">●</span> lite_note_set <span class="d">"Deploy to staging needs the ATLAS_STAGING_KEY secret…"</span>
+
+<span class="p">❯</span> <span class="cur"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ WIKI ════════════════════════════════════ -->
+      <section class="page" data-page="wiki">
+        <div class="wiki-grid">
+          <div class="card tree" style="padding: 10px 8px;">
+            <div class="dir"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>knowledge<span class="dim mono" style="margin-left:auto;font-size:11px">4</span></div>
+            <div class="f sel">architecture</div><div class="f">codebase-map</div><div class="f">setup-and-run</div><div class="f">glossary</div>
+            <div class="dir"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 5h12l-2 3 2 3H4"/></svg>milestones<span class="dim mono" style="margin-left:auto;font-size:11px">4</span></div>
+            <div class="f">M-01<span class="dim">done</span></div><div class="f">M-02<span style="color:var(--cyan)">active</span></div><div class="f">M-03</div><div class="f">M-04</div>
+            <div class="dir"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg>skills<span class="dim mono" style="margin-left:auto;font-size:11px">3</span></div>
+            <div class="f">run-tests</div><div class="f">release-checklist</div><div class="f">db-migrate</div>
+            <div class="dir"><svg viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6z"/><path d="M14 3v6h6"/></svg>root</div>
+            <div class="f">PROJECT</div><div class="f">AGENT</div><div class="f">OPERATOR</div><div class="f">ROADMAP<span class="dim">generated</span></div>
+          </div>
+          <div class="card doc">
+            <div class="eyebrow">knowledge / architecture.md · updated 2026-09-03 by lead</div>
+            <h1>Architecture</h1>
+            <p>Atlas API is a single Fastify service in front of Postgres. Auth is stateless: short-lived access tokens, refresh tokens stored hashed in <span class="wl">[[glossary#session-table]]</span>.</p>
+            <h2>Components</h2>
+            <ul>
+              <li><b>api/</b> — route handlers, one file per resource. No business logic here.</li>
+              <li><b>core/</b> — domain services. Pure functions where possible; see <span class="wl">[[codebase-map]]</span>.</li>
+              <li><b>infra/</b> — Postgres via Kysely, Redis for rate limits, S3 for exports.</li>
+            </ul>
+            <h2>Request flow</h2>
+            <pre>client → api/route → core/service → infra/repo → Postgres
+                 ↘ core/policy (authz) ↗</pre>
+            <h2>Decisions that matter</h2>
+            <p>Refresh tokens rotate on every use (M-02/T-05). A reused token invalidates the whole family. This is why the session table has a <code>family_id</code> column.</p>
+            <h2>Rate limiting</h2>
+            <p>Login attempts are limited per IP in Redis. Behind the load balancer this is effectively global; see DREAM-001 and issue #9. M-02/T-08 keys the limiter on user id when the request is authenticated.</p>
+            <h2>Exports</h2>
+            <p>Large exports run as background jobs and land in S3 with a signed link. The wizard is mocked in <span class="wl">[[design/export-wizard]]</span> and planned as M-04.</p>
+          </div>
+          <div class="rail">
+            <div class="card">
+              <div class="eyebrow">On this page</div>
+              <div class="toc"><a class="cur">Components</a><a>Request flow</a><a>Decisions that matter</a><a>Rate limiting</a><a>Exports</a></div>
+            </div>
+            <div class="card">
+              <div class="eyebrow">Links out · 3</div>
+              <div class="links"><a>glossary#session-table</a><a>codebase-map</a><a>design/export-wizard</a></div>
+            </div>
+            <div class="card">
+              <div class="eyebrow">Linked from · 2</div>
+              <div class="links"><a>setup-and-run</a><a>milestones/M-02</a></div>
+            </div>
+            <div class="card">
+              <div class="eyebrow">Page</div>
+              <dl class="kv" style="grid-template-columns:70px 1fr"><dt>Updated</dt><dd>2026-09-03</dd><dt>By</dt><dd>lead</dd><dt>Words</dt><dd>412</dd><dt>Path</dt><dd>knowledge/architecture.md</dd></dl>
+              <div style="margin-top:12px;display:flex;gap:6px"><button class="btn ghost">Open in editor</button><button class="btn ghost">Copy path</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ GRAPH ═══════════════════════════════════ -->
+      <section class="page" data-page="graph">
+        <div class="graph-wrap">
+          <div class="graph-stage" id="gstage">
+            <canvas id="gcanvas"></canvas>
+            <div class="graph-tools">
+              <label class="search"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gsearch" placeholder="Find a document"></label>
+              <button class="btn" id="gfit">Fit</button>
+              <span class="graph-hint">drag · wheel to zoom · click a node</span>
+            </div>
+            <div class="graph-zoom"><button class="btn icon" id="gzin">+</button><button class="btn icon" id="gzout">−</button></div>
+            <div class="legend" id="glegend"></div>
+                      </div>
+          <div class="gpanel" id="gpanel"></div>
+        </div>
+      </section>
+
+      <!-- ═══ ROADMAP ═════════════════════════════════ -->
+      <section class="page" data-page="roadmap">
+        <div class="stack">
+          <div class="card" style="display:flex;align-items:center;gap:20px;padding:14px 20px">
+            <div><div class="eyebrow" style="margin:0 0 2px">Overall</div><div class="big" id="road-pct">0<small>%</small></div></div>
+            <div style="flex:1"><div class="bar"><i id="road-bar"></i></div><div class="dim mono" style="font-size:11.5px;margin-top:6px" id="road-count"></div></div>
+            <div class="dim" style="font-size:12.5px;max-width:300px">You approve milestones and set their order. Everything else, ask the agent in chat.</div>
+          </div>
+          <div class="stack" id="road-list"></div>
+        </div>
+      </section>
+
+      <!-- ═══ DREAMS ══════════════════════════════════ -->
+      <section class="page" data-page="dreams">
+        <div class="grid g3" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="card">
+            <div class="eyebrow">DREAM-002 · design-debt · <span style="color:var(--warn)">medium</span></div>
+            <h3>Error responses have three shapes</h3>
+            <p class="muted" style="font-size:13px;margin:6px 0">api/users returns <code>{error}</code>, api/auth returns <code>{message, code}</code>, the rest return RFC 7807. Clients special-case all three.</p>
+            <div class="dim" style="font-size:12px">Suggested: one problem-details helper in core/. Grounded in M-02/T-03, api/auth/*.ts</div>
+          </div>
+          <div class="card">
+            <div class="eyebrow">DREAM-001 · technical-debt · <span style="color:var(--good)">high</span></div>
+            <h3>Rate limiter keys on IP only</h3>
+            <p class="muted" style="font-size:13px;margin:6px 0">Behind the load balancer every request shares one IP. The limiter is effectively global.</p>
+            <div class="dim" style="font-size:12px">Suggested: key on user id when authenticated. Grounded in infra/ratelimit.ts</div>
+          </div>
+          <div class="card" style="display:grid;place-items:center;text-align:center;border-style:dashed">
+            <div><div class="muted" style="font-weight:700">Invite a dreaming session</div><div class="dim" style="font-size:12.5px;margin-top:4px">Tell the agent to rest. It captures tentative observations here. Nothing becomes a task by itself.</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ KIT FEEDBACK ════════════════════════════ -->
+      <section class="page" data-page="feedback">
+        <div class="card tw">
+          <div class="eyebrow">reports/lmbrain-kit-feedback.md · 3 notes · 1 resolved</div>
+          <table>
+            <thead><tr><th>Note</th><th>Category</th><th>Severity</th><th>Summary</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td class="id">KIT-NOTE-003</td><td>usability</td><td><span class="pill warn">medium</span></td><td>lite_task_set needs the milestone id even when the task id is unique. A task-only form would save a call.</td><td><span class="pill proposed">open</span></td></tr>
+              <tr><td class="id">KIT-NOTE-002</td><td>documentation</td><td><span class="pill dropped">low</span></td><td>AGENT.md does not say whether sub-agents may read NOTE.md.</td><td><span class="pill proposed">open</span></td></tr>
+              <tr><td class="id">KIT-NOTE-001</td><td>bug</td><td><span class="pill crit">high</span></td><td>ROADMAP.md was not regenerated after a manual edit of a milestone file.</td><td><span class="pill done">resolved 0.1.0</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ═══ DESIGN ══════════════════════════════════ -->
+      <section class="page" data-page="design">
+        <div class="grid g3" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="card"><div class="thumb a"><div class="win"></div></div><h3>Login flow</h3><div class="s muted" style="font-size:12.5px">design/login-flow/index.html · referenced by M-02</div><div style="margin-top:12px;display:flex;gap:6px"><button class="btn">Preview</button><button class="btn ghost">Open folder</button></div></div>
+          <div class="card"><div class="thumb b"><div class="win"></div></div><h3>Admin dashboard</h3><div class="s muted" style="font-size:12.5px">design/admin/index.html · 3 screens</div><div style="margin-top:12px;display:flex;gap:6px"><button class="btn">Preview</button><button class="btn ghost">Open folder</button></div></div>
+          <div class="card"><div class="thumb c"><div class="win"></div></div><h3>Export wizard</h3><div class="s muted" style="font-size:12.5px">design/export-wizard.html · single file</div><div style="margin-top:12px;display:flex;gap:6px"><button class="btn">Preview</button><button class="btn ghost">Open folder</button></div></div>
+        </div>
+      </section>
+
+      <!-- ═══ MCP ═════════════════════════════════════ -->
+      <section class="page" data-page="mcp">
+        <div class="grid g21">
+          <div class="stack">
+            <div class="card">
+              <div class="eyebrow">Registration · lmbrain-lite-mcp</div>
+              <div class="list">
+                <div class="item"><span class="chip"><span class="dot"></span></span><div class="grow"><div class="t">Claude Code</div><div class="s mono">.mcp.json → mcpServers.lmbrain-lite</div></div><span class="dim mono" style="font-size:11.5px">written on open</span></div>
+                <div class="item"><span class="chip"><span class="dot"></span></span><div class="grow"><div class="t">Codex</div><div class="s mono">.codex/config.toml → [mcp_servers.lmbrain-lite] · workspace trusted</div></div><span class="dim mono" style="font-size:11.5px">written on open</span></div>
+                <div class="item"><span class="chip"><span class="dot warn"></span></span><div class="grow"><div class="t">Pi</div><div class="s mono">.pi/mcp.json · extension not prepared</div></div><button class="btn">Prepare</button></div>
+                <div class="item"><span class="chip"><span class="dot idle"></span></span><div class="grow"><div class="t">Antigravity</div><div class="s">not installed on this machine</div></div></div>
+              </div>
+            </div>
+            <div class="card tw">
+              <div class="eyebrow">Tools the agent sees</div>
+              <table>
+                <thead><tr><th>Tool</th><th>Does</th></tr></thead>
+                <tbody>
+                  <tr><td class="id">lite_digest</td><td>Read first: milestones, active work, blocked tasks, latest log, note, diagnostics</td></tr>
+                  <tr><td class="id">lite_milestone_create</td><td>New proposed milestone with tasks</td></tr>
+                  <tr><td class="id">lite_milestone_status</td><td>Move a milestone · <span class="dim">approved is operator-only</span></td></tr>
+                  <tr><td class="id">lite_task_add · lite_task_set</td><td>Add a task · set open / done / blocked</td></tr>
+                  <tr><td class="id">lite_log · lite_log_read</td><td>Append and read the action log</td></tr>
+                  <tr><td class="id">lite_note_set</td><td>Replace the Pulse note</td></tr>
+                  <tr><td class="id">dream_capture · lmbrain_feedback_*</td><td>Dream journal · kit feedback</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="eyebrow">Harness manifest</div>
+            <h3>HARNESSES.json</h3>
+            <p class="muted" style="font-size:13px">Declares what each host needs. Inert until you approve its exact digest on this machine.</p>
+            <dl class="kv"><dt>State</dt><dd><span class="pill approved">approved</span></dd><dt>Digest</dt><dd>sha256:7f3a…c21e</dd><dt>Approved by</dt><dd>operator · 2026-09-02</dd><dt>Drift</dt><dd style="color:var(--good)">none</dd></dl>
+            <div style="margin-top:14px;display:flex;gap:6px"><button class="btn">Preview plan</button><button class="btn ghost">Revoke</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ REPOSITORY ══════════════════════════════ -->
+      <section class="page" data-page="repo">
+        <div class="grid g21">
+          <div class="stack">
+            <div class="card">
+              <div class="eyebrow">Working tree · feat/login · <span style="color:var(--warn)">3 changes</span></div>
+              <div class="list mono" style="font-size:12.5px">
+                <div class="item"><span style="color:var(--good);width:14px">M</span><div class="grow">src/auth/refresh.ts</div><span class="dim">+84 −3</span></div>
+                <div class="item"><span style="color:var(--good);width:14px">A</span><div class="grow">tests/auth/refresh.test.ts</div><span class="dim">+61</span></div>
+                <div class="item"><span style="color:var(--cyan);width:14px">M</span><div class="grow">.lmbrain-lite/milestones/M-02.md</div><span class="dim">+2 −2</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="eyebrow">Recent commits</div>
+              <div class="list">
+                <div class="item"><span class="id">a41c9e2</span><div class="grow"><div class="t">auth: rotate refresh tokens per family (M-02/T-05)</div><div class="s">lead · 12 min ago</div></div></div>
+                <div class="item"><span class="id">d02f7b1</span><div class="grow"><div class="t">auth: login form + validation (M-02/T-01..T-03)</div><div class="s">lead · 2 h ago</div></div></div>
+                <div class="item"><span class="id">9c1e0aa</span><div class="grow"><div class="t">chore: bootstrap .lmbrain-lite</div><div class="s">operator · yesterday</div></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="eyebrow">GitHub · fathorMB/atlas-api</div>
+              <div class="list">
+                <div class="item"><span class="pill approved">PR #14</span><div class="grow"><div class="t">Login flow</div><div class="s">feat/login → main · checks running</div></div></div>
+                <div class="item"><span class="pill warn">issue</span><div class="grow"><div class="t">#9 Rate limit is global behind LB</div><div class="s">linked from DREAM-001</div></div></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="eyebrow">Worktrees</div>
+              <dl class="kv"><dt>main</dt><dd>C:\Git\atlas-api</dd><dt>feat/login</dt><dd>C:\Git\atlas-api-login</dd></dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ ENVIRONMENT ═════════════════════════════ -->
+      <section class="page" data-page="env">
+        <div class="grid g2">
+          <div class="card host-card"><div class="ico">CC</div><div><h3>Claude Code</h3><dl class="kv"><dt>Version</dt><dd>2.1.40</dd><dt>Path</dt><dd>C:\Users\mb\AppData\Roaming\npm\claude.cmd</dd></dl></div><div class="stack" style="gap:6px"><span class="pill done">ready</span><button class="btn ghost">Update</button></div></div>
+          <div class="card host-card"><div class="ico v">CX</div><div><h3>Codex</h3><dl class="kv"><dt>Version</dt><dd>0.48.0</dd><dt>Path</dt><dd>C:\Users\mb\.cargo\bin\codex.exe</dd></dl></div><div class="stack" style="gap:6px"><span class="pill done">ready</span><button class="btn ghost">Update</button></div></div>
+          <div class="card host-card"><div class="ico g">Pi</div><div><h3>Pi</h3><dl class="kv"><dt>Version</dt><dd>1.3.2</dd><dt>Route</dt><dd>Ollama · qwen3-coder:30b</dd></dl></div><div class="stack" style="gap:6px"><span class="pill warn">model tools?</span><button class="btn ghost">Update</button></div></div>
+          <div class="card host-card"><div class="ico d">OL</div><div><h3>Ollama</h3><dl class="kv"><dt>Version</dt><dd>0.12.1</dd><dt>Models</dt><dd>3 tool-capable</dd></dl></div><div class="stack" style="gap:6px"><span class="pill done">running</span><button class="btn ghost">Models</button></div></div>
+        </div>
+      </section>
+
+      <!-- ═══ SKILLS ══════════════════════════════════ -->
+      <section class="page" data-page="skills">
+        <div class="grid g3" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="card"><div class="eyebrow">SKILL-001 · verification · <span style="color:var(--good)">low risk</span></div><h3>Run the test suite</h3><p class="muted" style="font-size:13px;margin:6px 0 10px">Unit and integration tests against a throwaway Postgres.</p><pre class="mono" style="margin:0;background:#070A0E;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px">pnpm test:db:up
+pnpm test
+pnpm test:db:down</pre></div>
+          <div class="card"><div class="eyebrow">SKILL-002 · release · <span style="color:var(--warn)">medium risk</span></div><h3>Release checklist</h3><p class="muted" style="font-size:13px;margin:6px 0 10px">Tag, changelog, staging smoke test, then production.</p><pre class="mono" style="margin:0;background:#070A0E;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px">pnpm changeset version
+git tag v$(cat VERSION)
+pnpm deploy:staging</pre></div>
+          <div class="card"><div class="eyebrow">SKILL-003 · data · <span style="color:var(--crit)">high risk</span></div><h3>Database migration</h3><p class="muted" style="font-size:13px;margin:6px 0 10px">Ask the operator before running against anything but local.</p><pre class="mono" style="margin:0;background:#070A0E;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px">pnpm db:migrate --dry-run
+pnpm db:migrate</pre></div>
+        </div>
+      </section>
+
+      <!-- ═══ SETTINGS ════════════════════════════════ -->
+      <section class="page" data-page="settings">
+        <div class="tabs" id="stabs"><button class="on" data-tab="general">General</button><button data-tab="harnesses">Harnesses</button><button data-tab="about">About</button></div>
+        <div class="tab on" data-tab="general">
+          <div class="card" style="max-width:820px">
+            <div class="eyebrow">Claude Code</div>
+            <div class="setting"><div><div class="t">ELI5 output style for new Claude Code sessions</div><div class="s">Stored only on this machine, off by default. Merges <code>outputStyle: ELI5</code> into <code>.claude/settings.local.json</code>; turning it off removes only unchanged LMBrain-managed entries.</div></div><div class="switch" onclick="this.classList.toggle('on');toast(this.classList.contains('on')?'ELI5 on for new Claude sessions':'ELI5 off')"></div></div>
+            <div class="eyebrow" style="margin-top:18px">GitHub</div>
+            <div class="setting"><div><div class="t">Personal access token</div><div class="s">Used by the Repository page to show pull requests and issues. Kept in the system keychain, never in the kit.</div></div><div class="field"><input class="mono" type="password" value="ghp_••••••••••••••••" readonly><button class="btn ghost">Replace</button><button class="btn ghost danger">Remove</button></div></div>
+            <div class="eyebrow" style="margin-top:18px">Appearance</div>
+            <div class="setting"><div><div class="t">Background motion</div><div class="s">Slow dot grid and hover traces. Follows the system "reduce motion" setting when off.</div></div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="setting"><div><div class="t">Light theme</div><div class="s">Planned. The dark theme is the default for now.</div></div><span class="pill dropped">later</span></div>
+          </div>
+        </div>
+        <div class="tab" data-tab="harnesses">
+          <div class="card" style="max-width:820px">
+            <div class="eyebrow">Executables</div>
+            <div class="setting"><div><div class="t">Codex executable override</div><div class="s">Leave empty to use the one on <code>PATH</code>. Restart LMBrain Lite after changing your user PATH.</div></div><div class="field"><input class="mono" placeholder="C:\path\to\codex.exe"><button class="btn ghost">Save</button></div></div>
+            <div class="setting"><div><div class="t">MCP sidecar</div><div class="s">Resolved via <code>LMBRAIN_MCP_BIN</code>, then next to the app, then <code>PATH</code>.</div></div><span class="mono dim" style="font-size:11.5px">…\LMBrain Lite\lmbrain-lite-mcp.exe</span></div>
+            <div class="setting"><div><div class="t">Re-probe hosts</div><div class="s">Detect versions and paths again. The result is shown on the Environment page.</div></div><button class="btn" onclick="toast('Probing Claude Code, Codex, Pi, Ollama…')">Probe now</button></div>
+          </div>
+        </div>
+        <div class="tab" data-tab="about">
+          <div class="grid g3" style="grid-template-columns:1fr 1fr 1fr;max-width:820px">
+            <div class="card"><div class="eyebrow">Application</div><div class="mono">LMBrain Lite 0.1.0</div></div>
+            <div class="card"><div class="eyebrow">Project kit</div><div class="mono">0.1.0 · up to date</div></div>
+            <div class="card"><div class="eyebrow">Bundled kit</div><div class="mono">0.1.0</div></div>
+          </div>
+          <div class="card" style="max-width:820px;margin-top:16px"><div class="eyebrow">Data on this machine</div><dl class="kv" style="grid-template-columns:150px 1fr"><dt>Recent workspaces</dt><dd>%APPDATA%\com.lmbrain.lite\lmbrain\workspaces.json</dd><dt>Harness approvals</dt><dd>%APPDATA%\com.lmbrain.lite\lmbrain\harness-approvals.json</dd><dt>Preferences</dt><dd>%APPDATA%\com.lmbrain.lite\lmbrain\preferences.json</dd></dl></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="modal" id="leave" hidden>
+  <div class="box">
+    <h2>Leave this workspace?</h2>
+    <p>You return to the workspace picker. Running agent sessions for <b>atlas-api</b> are stopped first.</p>
+    <div class="list">
+      <div class="item"><span class="chip"><span class="dot"></span></span><div class="grow"><div class="t">Lead · Claude Code</div><div class="s">running · 42 min · will be stopped</div></div></div>
+      <div class="item"><span class="chip"><span class="dot idle"></span></span><div class="grow"><div class="t">Tests · Codex</div><div class="s">already exited</div></div></div>
+    </div>
+    <div class="foot"><button class="btn ghost" onclick="document.getElementById('leave').hidden=true">Cancel</button><button class="btn danger" onclick="leaveWorkspace()">Stop sessions and leave</button></div>
+  </div>
+</div>
+
+<div class="picker" id="picker" hidden>
+  <div class="box">
+    <div class="left">
+      <div class="brand" style="padding-bottom:6px">
+        <div class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linejoin="round"><path d="M16 3 L28 9.5 V22.5 L16 29 L4 22.5 V9.5 Z"/><path d="M16 3 V29 M4 9.5 L28 22.5 M28 9.5 L4 22.5" opacity=".45"/><circle cx="16" cy="16" r="3.2" fill="#22D3EE" stroke="none"/></svg></div>
+        <div><h1>LMBrain <span>Lite</span></h1><small>Open a repository</small></div>
+      </div>
+      <button class="btn primary" onclick="pickFolder()"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Choose repository folder…</button>
+      <div class="eyebrow" style="margin:6px 0 0">Recent · last 5</div>
+      <div class="recent" id="recent"></div>
+      <div class="dim" style="font-size:11.5px;margin-top:auto">Older workspaces stay remembered. Remove one and the next one shows up.</div>
+    </div>
+    <div class="right" id="preview"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── Sample project state (same shape as lite_digest) ────────────
+const state = {
+  milestones: [
+    { id: "M-01", title: "Project skeleton", priority: 1, status: "done", outcome: "Fastify service boots, CI runs tests, Postgres migrations in place.",
+      tasks: [["T-01","Fastify app + health route","done"],["T-02","Postgres + Kysely setup","done"],["T-03","CI workflow with tests","done"],["T-04","Migration runner","done"]] },
+    { id: "M-02", title: "Login flow", priority: 2, status: "active", outcome: "Users can sign in, stay signed in, and sign out on every device.",
+      tasks: [["T-01","Login form + validation","done"],["T-02","Password hashing (argon2)","done"],["T-03","Access token issue","done"],["T-04","Session table + repo","done"],["T-05","Refresh endpoint with rotation","done"],["T-06","Deploy to staging","blocked","needs ATLAS_STAGING_KEY"],["T-07","Logout everywhere","open"],["T-08","Rate limit login attempts","open"]] },
+    { id: "M-03", title: "Admin dashboard", priority: 3, status: "approved", outcome: "Operators see users, sessions, and can revoke access.",
+      tasks: [["T-01","Admin role + policy","open"],["T-02","Users list + search","open"],["T-03","Session revoke action","open"],["T-04","Audit log view","open"]] },
+    { id: "M-04", title: "Export to CSV", priority: 4, status: "proposed", outcome: "Any list can be exported; large exports run in the background.",
+      tasks: [["T-01","Export job table","open"],["T-02","CSV streamer","open"],["T-03","S3 upload + signed link","open"],["T-04","Email when ready","open"],["T-05","Wizard UI (design/export-wizard.html)","open"]] },
+  ],
+  log: [
+    ["11:52","lead","M-02/T-06","task","blocked: needs ATLAS_STAGING_KEY — Deploy to staging"],
+    ["11:51","lead","-","note","set: Deploy to staging needs the ATLAS_STAGING_KEY secret"],
+    ["11:44","lead","M-02","test","refresh endpoint + tests, 6 passing"],
+    ["11:44","lead","M-02/T-05","task","done — Refresh endpoint with rotation"],
+    ["11:20","sub:tests","M-02","test","vitest 41 passed, 0 failed"],
+    ["10:58","lead","M-02","decision","refresh tokens rotate per family; reuse invalidates family"],
+    ["10:12","lead","M-02/T-04","task","done — Session table + repo"],
+    ["09:30","operator","M-03","status","proposed -> approved"],
+    ["09:05","lead","M-03","milestone","created 'Admin dashboard' with 4 tasks (proposed)"],
+  ],
+};
+
+const svg = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const CHECK = svg('<path d="m5 12 5 5 9-10"/>');
+const BANG = svg('<path d="M12 6v7M12 17h.01"/>');
+const stats = (m) => { const t = m.tasks.length, d = m.tasks.filter(x=>x[2]==="done").length, b = m.tasks.filter(x=>x[2]==="blocked").length; return { t, d, b, p: t ? d/t : 0 }; };
+
+function taskRow(mid, t) {
+  const [id, title, st, reason] = t;
+  return `<div class="task ${st}"><span class="box">${st==="done"?CHECK:st==="blocked"?BANG:""}</span><span class="tid">${id}</span><span class="title">${title}</span>${reason?`<span class="reason">${reason}</span>`:`<span class="tid">${mid}</span>`}</div>`;
+}
+
+// ─── Pulse ───────────────────────────────────────────────────────
+function renderPulse() {
+  const active = state.milestones.find(m => m.status === "active");
+  const next = [...state.milestones].sort((a,b)=>a.priority-b.priority).find(m => m.status === "approved") || state.milestones.find(m => m.status === "proposed");
+  const el = document.getElementById("pulse-active");
+  if (active) {
+    const s = stats(active);
+    el.innerHTML = `<div class="eyebrow">Active milestone</div>
+      <div style="display:flex;align-items:baseline;gap:10px"><span class="id">${active.id}</span><h3 style="font-size:19px">${active.title}</h3></div>
+      <p class="muted" style="margin:4px 0 14px;font-size:13px">${active.outcome}</p>
+      <div style="display:flex;align-items:flex-end;gap:16px"><div class="big">${Math.round(s.p*100)}<small>%</small></div>
+      <div style="flex:1"><div class="bar"><i data-w="${s.p*100}"></i></div><div class="dim mono" style="font-size:11.5px;margin-top:6px">${s.d}/${s.t} done · ${s.b} blocked · ${s.t-s.d-s.b} open</div></div></div>`;
+  } else el.innerHTML = `<div class="eyebrow">Active milestone</div><div class="empty">Nothing active. Approve a milestone and ask the agent to start it.</div>`;
+  const nx = document.getElementById("pulse-next");
+  nx.innerHTML = next ? `<div class="eyebrow">Up next</div><div style="display:flex;gap:8px;align-items:center"><span class="id">${next.id}</span><span class="pill ${next.status}">${next.status}</span></div><h3 style="margin-top:8px">${next.title}</h3><p class="muted" style="font-size:12.5px;margin:4px 0 12px">${next.outcome}</p>${next.status==="proposed"?`<button class="btn primary" onclick="approve('${next.id}')">Approve ${next.id}</button>`:`<div class="dim" style="font-size:12px">${stats(next).t} tasks · approved, waiting for the agent</div>`}` : `<div class="eyebrow">Up next</div><div class="empty">No proposed milestones.</div>`;
+  document.getElementById("pulse-open").innerHTML = active ? active.tasks.filter(t=>t[2]==="open").map(t=>taskRow(active.id,t)).join("") || `<div class="empty">All open tasks are done.</div>` : `<div class="empty">—</div>`;
+  const blocked = state.milestones.filter(m=>m.status!=="dropped").flatMap(m=>m.tasks.filter(t=>t[2]==="blocked").map(t=>taskRow(m.id,t)));
+  document.getElementById("pulse-blocked").innerHTML = blocked.join("") || `<div class="empty">Nothing blocked.</div>`;
+  document.getElementById("pulse-log").innerHTML = state.log.slice(0,8).map(([t,by,tg,k,msg]) => `<div class="row"><span class="t">${t}</span><span class="by ${by==="lead"?"lead":by.startsWith("sub")?"sub":"op"}">${by}</span><span class="tg">${tg}</span><span class="msg"><b>${k}</b> · ${msg}</span></div>`).join("");
+}
+
+// ─── Roadmap ─────────────────────────────────────────────────────
+function renderRoadmap() {
+  const list = document.getElementById("road-list");
+  const sorted = [...state.milestones].sort((a,b)=>a.priority-b.priority);
+  const open = new Set([...list.querySelectorAll(".ms.open")].map(e=>e.dataset.id));
+  list.innerHTML = sorted.map((m,i) => { const s = stats(m); return `
+    <div class="card ms ${m.status==="active"?"active-ms":""} ${open.has(m.id)||(open.size===0&&m.status==="active")?"open":""}" data-id="${m.id}">
+      <div class="head" onclick="toggle('${m.id}')">
+        <span class="chev">${svg('<path d="m9 6 6 6-6 6" stroke="currentColor" fill="none" stroke-width="2"/>').replace('<svg','<svg width="14" height="14"')}</span>
+        <span class="id">${m.id}</span>
+        <div><div style="display:flex;gap:10px;align-items:center"><span class="title">${m.title}</span><span class="pill ${m.status}">${m.status}</span></div><div class="outcome">${m.outcome}</div></div>
+        <div class="prog"><span class="n">${s.d}/${s.t}${s.b?` · ${s.b} blocked`:""}</span><div class="bar thin"><i class="${m.status==="done"?"good":""}" data-w="${s.p*100}"></i></div></div>
+        <div class="actions" onclick="event.stopPropagation()">
+          ${m.status==="proposed"?`<button class="btn primary" onclick="approve('${m.id}')">Approve</button>`:""}
+          <button class="btn icon ghost" title="Move up" ${i===0?"disabled style='opacity:.3'":""} onclick="move('${m.id}',-1)">${svg('<path d="m6 15 6-6 6 6"/>')}</button>
+          <button class="btn icon ghost" title="Move down" ${i===sorted.length-1?"disabled style='opacity:.3'":""} onclick="move('${m.id}',1)">${svg('<path d="m6 9 6 6 6-6"/>')}</button>
+        </div>
+      </div>
+      <div class="body"><div class="tasks">${m.tasks.map(t=>taskRow(m.id,t)).join("")}</div></div>
+    </div>`; }).join("");
+  const all = state.milestones.filter(m=>m.status!=="dropped").map(stats);
+  const T = all.reduce((a,s)=>a+s.t,0), D = all.reduce((a,s)=>a+s.d,0);
+  document.getElementById("road-pct").innerHTML = `${Math.round(T?D/T*100:0)}<small>%</small>`;
+  document.getElementById("road-bar").dataset.w = T?D/T*100:0;
+  document.getElementById("road-count").textContent = `${D}/${T} tasks · ${state.milestones.length} milestones · ${state.milestones.filter(m=>m.status==="proposed").length} waiting for approval`;
+  document.getElementById("nav-road").textContent = state.milestones.filter(m=>m.status==="proposed").length || "";
+  document.getElementById("nav-road").hidden = !state.milestones.some(m=>m.status==="proposed");
+}
+window.toggle = (id) => document.querySelector(`.ms[data-id="${id}"]`).classList.toggle("open");
+window.approve = (id) => {
+  const m = state.milestones.find(x=>x.id===id); if (!m || m.status!=="proposed") return;
+  m.status = "approved";
+  state.log.unshift([new Date().toTimeString().slice(0,5),"operator",id,"status","proposed -> approved"]);
+  toast(`${id} approved. The agent can start it now.`);
+  renderAll();
+};
+window.move = (id, dir) => {
+  const sorted = [...state.milestones].sort((a,b)=>a.priority-b.priority);
+  const i = sorted.findIndex(m=>m.id===id), j = i+dir; if (j<0||j>=sorted.length) return;
+  [sorted[i],sorted[j]] = [sorted[j],sorted[i]];
+  sorted.forEach((m,k)=>m.priority=k+1);
+  state.log.unshift([new Date().toTimeString().slice(0,5),"operator","-","reorder","priorities: "+sorted.map(m=>m.id).join(" > ")]);
+  toast("Priorities saved to milestone files.");
+  renderAll();
+};
+function renderAll() { renderPulse(); renderRoadmap(); addTraces(); animateBars(document.querySelector(".page.active")); }
+
+// ─── Navigation ──────────────────────────────────────────────────
+const titles = {
+  pulse:["Pulse","Computed from .lmbrain-lite — nothing to keep in sync"], sessions:["Sessions","Interactive agent terminals · you start every one"],
+  wiki:["Wiki","knowledge/, milestones/, skills/ and root documents"], graph:["Graph","Every project document and how they link · templates and generated files excluded"], roadmap:["Roadmap","Approve and order milestones · the agent does the rest"],
+  dreams:["Dream Journal","Tentative observations from invited dreaming sessions"], feedback:["Kit Feedback","What the agent noticed about LMBrain Lite itself"],
+  design:["Design","Operator-loaded HTML mockups"], mcp:["MCP","lmbrain-lite-mcp registration and harness manifest"],
+  repo:["Repository","Working tree, commits, GitHub"], env:["Environment","Agent hosts detected on this machine"], skills:["Skills","Runbooks the agent reads · never executed by the app"],
+  settings:["Settings","Machine-local preferences · nothing here is written into the kit"],
+};
+document.querySelector(".side").addEventListener("click", (e) => {
+  const b = e.target.closest(".nav button[data-page]"); if (!b) return;
+  document.querySelectorAll(".nav button[data-page]").forEach(x=>x.classList.toggle("active", x===b));
+  document.querySelectorAll(".page").forEach(p => { p.classList.remove("active"); if (p.dataset.page===b.dataset.page) { void p.offsetWidth; p.classList.add("active"); animateBars(p); } });
+  const [t,s] = titles[b.dataset.page]; document.getElementById("page-title").textContent = t; document.getElementById("page-sub").textContent = s;
+  document.querySelector(".content").scrollTop = 0;
+});
+function animateBars(scope) { if (!scope) return; scope.querySelectorAll(".bar > i").forEach(i => { i.style.width = "0%"; requestAnimationFrame(()=>requestAnimationFrame(()=>{ i.style.width = (i.dataset.w||0)+"%"; })); }); }
+
+// ─── Hover trace (border draws itself) ───────────────────────────
+function addTraces() {
+  document.querySelectorAll(".card").forEach(c => {
+    if (c.querySelector(":scope > .trace")) return;
+    const r = getComputedStyle(c).borderRadius;
+    c.insertAdjacentHTML("afterbegin", `<svg class="trace" aria-hidden="true"><rect x="0.75" y="0.75" width="100%" height="100%" rx="${parseFloat(r)||14}" pathLength="1"/></svg>`);
+  });
+}
+
+// ─── Toast ───────────────────────────────────────────────────────
+let toastT; function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(()=>t.classList.remove("show"), 2600); }
+
+// ─── Dot grid background ─────────────────────────────────────────
+(function grid() {
+  const c = document.getElementById("grid"), ctx = c.getContext("2d");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let w, h, mx = -1e4, my = -1e4, t = 0;
+  const resize = () => { w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio; };
+  addEventListener("resize", resize); resize();
+  addEventListener("mousemove", e => { mx = e.clientX * devicePixelRatio; my = e.clientY * devicePixelRatio; });
+  const step = 34 * devicePixelRatio;
+  function frame() {
+    ctx.clearRect(0,0,w,h);
+    const ox = (t * 0.12) % step, oy = (t * 0.07) % step;
+    for (let y = -step; y < h + step; y += step) for (let x = -step; x < w + step; x += step) {
+      const px = x + ox, py = y + oy;
+      const d = Math.hypot(px - mx, py - my) / devicePixelRatio;
+      const near = Math.max(0, 1 - d / 180);
+      const wave = 0.5 + 0.5 * Math.sin((px + py) / (220 * devicePixelRatio) + t / 900);
+      const a = 0.05 + wave * 0.05 + near * 0.55;
+      const r = (0.9 + near * 1.6) * devicePixelRatio;
+      ctx.fillStyle = near > 0.05 ? `rgba(34,211,238,${a})` : `rgba(128,168,196,${a})`;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.283); ctx.fill();
+    }
+    if (mx > -1e3) { // geometric hover: connect the nearest ring of dots
+      ctx.strokeStyle = "rgba(34,211,238,.10)"; ctx.lineWidth = devicePixelRatio;
+      const gx = Math.round((mx - ox) / step) * step + ox, gy = Math.round((my - oy) / step) * step + oy;
+      ctx.beginPath(); ctx.moveTo(gx - step, gy); ctx.lineTo(gx, gy - step); ctx.lineTo(gx + step, gy); ctx.lineTo(gx, gy + step); ctx.closePath(); ctx.stroke();
+    }
+    t += reduce ? 0 : 16;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+renderAll();
+
+// ─── Settings tabs · leave workspace ─────────────────────────────
+document.getElementById("stabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#stabs button").forEach(x=>x.classList.toggle("on", x===b));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.dataset.tab===b.dataset.tab));
+});
+window.openLeave = () => { document.getElementById("leave").hidden = false; };
+window.leaveWorkspace = () => { document.getElementById("leave").hidden = true; toast("Stopped 1 session. Workspace closed."); document.getElementById("nav-sess").textContent = ""; openPicker(); };
+addEventListener("keydown", e => { if (e.key === "Escape") { document.getElementById("leave").hidden = true; } });
+
+// ─── Workspace picker ────────────────────────────────────────────
+const recents = [
+  { name: "atlas-api", path: "C:\\Git\\atlas-api", health: "ok", when: "today 11:52", kit: "0.1.0", milestones: 4, active: "M-02 Login flow", progress: 63 },
+  { name: "billing-worker", path: "C:\\Git\\billing-worker", health: "ok", when: "yesterday", kit: "0.1.0", milestones: 2, active: "M-01 Job runner", progress: 25 },
+  { name: "atlas-web", path: "C:\\Git\\atlas-web", health: "warn", when: "2 days ago", kit: "0.1.0", milestones: 3, active: null, progress: 100, warn: "AGENT.md missing" },
+  { name: "infra-terraform", path: "C:\\Git\\infra-terraform", health: "none", when: "last week", kit: null },
+  { name: "docs-site", path: "D:\\Projects\\docs-site", health: "ok", when: "2 weeks ago", kit: "0.1.0", milestones: 1, active: null, progress: 100 },
+  { name: "legacy-crm", path: "D:\\Projects\\legacy-crm", health: "ok", when: "3 weeks ago", kit: "0.1.0", milestones: 6, active: "M-05", progress: 40 },
+  { name: "sandbox", path: "C:\\tmp\\sandbox", health: "none", when: "a month ago", kit: null },
+];
+let pickSel = null;
+window.openPicker = () => { document.getElementById("picker").hidden = false; pickSel = null; renderRecent(); renderPreview(null); };
+window.closePicker = () => { document.getElementById("picker").hidden = true; };
+function renderRecent() {
+  const shown = recents.slice(0, 5);
+  document.getElementById("recent").innerHTML = shown.map((w,i) => `<div class="rw ${pickSel===w?"sel":""}" onclick="pickRecent(${i})"><span class="h ${w.health}"></span><div style="min-width:0"><div class="n">${w.name}</div><div class="p">${w.path}</div></div><span class="when">${w.when}</span><button class="x" title="Remove from recent" onclick="event.stopPropagation();removeRecent(${i})">×</button></div>`).join("")
+    || `<div class="empty">No recent workspaces yet.</div>`;
+}
+window.pickRecent = (i) => { pickSel = recents.slice(0,5)[i]; renderRecent(); renderPreview(pickSel); };
+window.removeRecent = (i) => { const w = recents.slice(0,5)[i]; recents.splice(recents.indexOf(w),1); if (pickSel===w) { pickSel=null; renderPreview(null); } renderRecent(); toast(`${w.name} removed from recent.`); };
+window.pickFolder = () => { pickSel = { name: "new-service", path: "C:\\Git\\new-service", health: "none", kit: null, fresh: true }; renderRecent(); renderPreview(pickSel); };
+window.initKit = () => { pickSel.kit = "0.1.0"; pickSel.health = "ok"; pickSel.milestones = 0; pickSel.active = null; pickSel.progress = 0; pickSel.when = "just now"; if (!recents.includes(pickSel)) recents.unshift(pickSel); toast("Kit initialized. MCP registered for Claude Code, Codex, Pi."); renderRecent(); renderPreview(pickSel); };
+function renderPreview(w) {
+  const el = document.getElementById("preview");
+  if (!w) { el.innerHTML = `<div class="empty-state"><div class="glyph"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div style="font-weight:700;color:var(--muted)">Nothing selected</div><div style="font-size:12.5px;margin-top:4px">Choose a repository folder or pick one of your recent workspaces. The folder is read, never uploaded.</div></div>
+      <div class="foot"><button class="btn ghost" onclick="closePicker()">Back to atlas-api</button><span class="dim">v0.1.0 · kit 0.1.0</span></div>`; return; }
+  if (!w.kit) {
+    el.innerHTML = `<div class="eyebrow">${w.path}</div><h2>Initialize this project brain?</h2>
+      <p class="muted" style="margin:0;font-size:13.5px">No <code>.lmbrain-lite/</code> directory in <b>${w.name}</b>. LMBrain Lite can create one from the bundled kit 0.1.0.</p>
+      <div class="steps">
+        <div><i>1</i><span>Copies the clean kit into <code>${w.name}\\.lmbrain-lite\\</code>. It refuses to overwrite an existing one.</span></div>
+        <div><i>2</i><span>Registers <code>lmbrain-lite-mcp</code> for Claude Code, Codex, and Pi in this repository.</span></div>
+        <div><i>3</i><span>Writes a managed block into <code>AGENTS.md</code> pointing agents at <code>.lmbrain-lite/AGENT.md</code>.</span></div>
+        <div><i>4</i><span>Nothing else in the repository is touched. Review the new files before you commit them.</span></div>
+      </div>
+      <div class="warnbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex:none;margin-top:1px"><path d="M12 9v4M12 17h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span>After initializing, start the lead agent from Sessions and give it <code>templates/lead-bootstrap-prompt.md</code>.</span></div>
+      <div class="foot"><button class="btn primary" onclick="initKit()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Initialize LMBrain Lite kit</button><button class="btn ghost" onclick="pickSel=null;renderRecent();renderPreview(null)">Cancel</button><span class="dim">reads only · no upload</span></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="eyebrow">${w.path}</div><div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0">${w.name}</h2>${w.health==="warn"?`<span class="pill warn">needs attention</span>`:`<span class="pill done">ready</span>`}</div>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">Kit ${w.kit} · ${w.milestones} milestone${w.milestones===1?"":"s"} · last opened ${w.when}</p>
+    ${w.warn?`<div class="warnbox" style="margin-top:14px">${w.warn}. Open the workspace and check Diagnostics on Pulse.</div>`:""}
+    <div class="grid g2" style="margin-top:18px">
+      <div class="card"><div class="eyebrow">Active milestone</div>${w.active?`<h3>${w.active}</h3><div class="bar" style="margin-top:10px"><i style="width:${w.progress}%"></i></div><div class="dim mono" style="font-size:11.5px;margin-top:6px">${w.progress}% of tasks done</div>`:`<div class="empty">${w.milestones?"Nothing active. Approve a milestone to continue.":"Fresh kit. Start the lead agent with the bootstrap prompt."}</div>`}</div>
+      <div class="card"><div class="eyebrow">Agent hosts</div><div class="list"><div class="item" style="padding:6px 0"><span class="chip"><span class="dot"></span></span><div class="grow"><div class="t">Claude Code</div></div><span class="dim mono" style="font-size:11px">registered</span></div><div class="item" style="padding:6px 0"><span class="chip"><span class="dot"></span></span><div class="grow"><div class="t">Codex</div></div><span class="dim mono" style="font-size:11px">registered</span></div></div></div>
+    </div>
+    <div class="foot"><button class="btn primary" onclick="closePicker();toast('Opened ${w.name}')"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Open workspace</button><span class="dim">.lmbrain-lite is read on open · MCP registration refreshed</span></div>`;
+  addTraces();
+}
+
+// ─── Knowledge graph ─────────────────────────────────────────────
+(function graph() {
+  const AREAS = {
+    knowledge: { label: "Knowledge", c: "#22D3EE" },
+    milestones: { label: "Milestones", c: "#A78BFA" },
+    skills: { label: "Skills", c: "#34D399" },
+    dreams: { label: "Dreams", c: "#FBBF24" },
+    root: { label: "Root docs", c: "#C3CFD8" },
+    design: { label: "Design", c: "#F472B6" },
+  };
+  const N = [
+    ["PROJECT","root","PROJECT.md"],["AGENT","root","AGENT.md"],["OPERATOR","root","OPERATOR.md"],
+    ["architecture","knowledge","knowledge/architecture.md"],["codebase-map","knowledge","knowledge/codebase-map.md"],["setup-and-run","knowledge","knowledge/setup-and-run.md"],["glossary","knowledge","knowledge/glossary.md"],["integrations","knowledge","knowledge/integrations.md"],["auth-model","knowledge","knowledge/auth-model.md"],
+    ["M-01","milestones","milestones/M-01.md"],["M-02","milestones","milestones/M-02.md"],["M-03","milestones","milestones/M-03.md"],["M-04","milestones","milestones/M-04.md"],
+    ["run-tests","skills","skills/run-tests.md"],["release-checklist","skills","skills/release-checklist.md"],["db-migrate","skills","skills/db-migrate.md"],
+    ["DREAM-001","dreams","dreams/captured/DREAM-001.md"],["DREAM-002","dreams","dreams/captured/DREAM-002.md"],
+    ["login-flow","design","design/login-flow/"],["export-wizard","design","design/export-wizard.html"],["kit-feedback","root","reports/lmbrain-kit-feedback.md"],
+  ];
+  const E = [
+    ["PROJECT","architecture"],["PROJECT","setup-and-run"],["PROJECT","M-02"],["AGENT","OPERATOR"],["AGENT","kit-feedback"],
+    ["architecture","codebase-map"],["architecture","glossary"],["architecture","auth-model"],["architecture","export-wizard"],["architecture","integrations"],
+    ["setup-and-run","run-tests"],["setup-and-run","db-migrate"],["setup-and-run","architecture"],["codebase-map","M-01"],
+    ["auth-model","M-02"],["auth-model","glossary"],["M-02","login-flow"],["M-02","run-tests"],["M-02","DREAM-002"],["M-02","M-03"],["M-03","auth-model"],["M-03","release-checklist"],
+    ["M-04","export-wizard"],["M-04","integrations"],["M-04","db-migrate"],["DREAM-001","integrations"],["DREAM-001","M-02"],["DREAM-002","architecture"],
+    ["release-checklist","db-migrate"],["M-01","setup-and-run"],["M-01","M-02"],["glossary","M-04"],
+  ];
+  const nodes = N.map(([id,area,path],i) => ({ id, area, path, x: Math.cos(i*2.4)*220 + (Math.random()-.5)*60, y: Math.sin(i*2.4)*220 + (Math.random()-.5)*60, vx:0, vy:0, deg:0 }));
+  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const edges = E.map(([a,b]) => { byId[a].deg++; byId[b].deg++; return { a: byId[a], b: byId[b] }; });
+  const on = Object.fromEntries(Object.keys(AREAS).map(k=>[k,true]));
+  const canvas = document.getElementById("gcanvas"), ctx = canvas.getContext("2d"), stage = document.getElementById("gstage");
+  let W=0,H=0, cam = { x:0, y:0, k:1 }, hover=null, sel=null, drag=null, pan=null, alpha=1, query="", running=false;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function resize() { const r = stage.getBoundingClientRect(); W = r.width; H = r.height; canvas.width = W*devicePixelRatio; canvas.height = H*devicePixelRatio; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+  const visible = n => on[n.area];
+  const radius = n => 4 + Math.sqrt(n.deg) * 2.6;
+  const toScreen = (x,y) => [W/2 + (x + cam.x)*cam.k, H/2 + (y + cam.y)*cam.k];
+  const toWorld = (sx,sy) => [(sx - W/2)/cam.k - cam.x, (sy - H/2)/cam.k - cam.y];
+
+  function tick() {
+    const vs = nodes.filter(visible);
+    for (const a of vs) { a.fx = 0; a.fy = 0; }
+    for (let i=0;i<vs.length;i++) for (let j=i+1;j<vs.length;j++) { // repulsion
+      const a=vs[i], b=vs[j]; let dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy+0.01, d=Math.sqrt(d2); const f = 4200/d2; dx/=d; dy/=d;
+      a.fx -= dx*f; a.fy -= dy*f; b.fx += dx*f; b.fy += dy*f;
+    }
+    for (const e of edges) { if (!visible(e.a)||!visible(e.b)) continue; // springs
+      const same = e.a.area===e.b.area; let dx=e.b.x-e.a.x, dy=e.b.y-e.a.y, d=Math.sqrt(dx*dx+dy*dy)+0.01; const f = (d - (same?90:160)) * 0.03; dx/=d; dy/=d;
+      e.a.fx += dx*f; e.a.fy += dy*f; e.b.fx -= dx*f; e.b.fy -= dy*f;
+    }
+    // area cohesion: pull toward the centroid of the same area
+    const cen = {}; for (const n of vs) { (cen[n.area] ||= {x:0,y:0,n:0}); cen[n.area].x+=n.x; cen[n.area].y+=n.y; cen[n.area].n++; }
+    for (const n of vs) { const c = cen[n.area]; n.fx += (c.x/c.n - n.x)*0.008; n.fy += (c.y/c.n - n.y)*0.008; n.fx -= n.x*0.004; n.fy -= n.y*0.004; }
+    for (const n of vs) { if (n===drag) continue; n.vx = (n.vx + n.fx*alpha)*0.82; n.vy = (n.vy + n.fy*alpha)*0.82; n.x += n.vx; n.y += n.vy; }
+    alpha = Math.max(0.02, alpha*0.985);
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    const vs = nodes.filter(visible);
+    const focus = hover || sel;
+    const neigh = new Set(); if (focus) { neigh.add(focus); for (const e of edges) { if (e.a===focus) neigh.add(e.b); if (e.b===focus) neigh.add(e.a); } }
+    const matches = query ? new Set(vs.filter(n=>n.id.toLowerCase().includes(query))) : null;
+    // area halos
+    const cen = {}; for (const n of vs) { (cen[n.area] ||= {x:0,y:0,n:0,r:0}); cen[n.area].x+=n.x; cen[n.area].y+=n.y; cen[n.area].n++; }
+    for (const k in cen) { const c = cen[k]; c.x/=c.n; c.y/=c.n; let r=0; for (const n of vs) if (n.area===k) r=Math.max(r, Math.hypot(n.x-c.x,n.y-c.y)); const [sx,sy]=toScreen(c.x,c.y); const rr=(r+60)*cam.k; const g=ctx.createRadialGradient(sx,sy,0,sx,sy,rr); g.addColorStop(0,AREAS[k].c+"22"); g.addColorStop(1,AREAS[k].c+"00"); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(sx,sy,rr,0,6.283); ctx.fill();
+      ctx.fillStyle = AREAS[k].c+"66"; ctx.font = `700 ${Math.max(10,11*cam.k)}px Manrope`; ctx.textAlign="center"; ctx.fillText(AREAS[k].label.toUpperCase(), sx, sy - rr + 16*cam.k); }
+    // edges
+    for (const e of edges) { if (!visible(e.a)||!visible(e.b)) continue; const [ax,ay]=toScreen(e.a.x,e.a.y), [bx,by]=toScreen(e.b.x,e.b.y);
+      const lit = focus && (e.a===focus||e.b===focus); const dimmed = focus && !lit;
+      ctx.strokeStyle = lit ? AREAS[focus.area].c + "cc" : dimmed ? "rgba(128,168,196,.06)" : "rgba(128,168,196,.22)"; ctx.lineWidth = lit ? 1.6 : 1;
+      ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke(); }
+    // nodes
+    for (const n of vs) { const [sx,sy]=toScreen(n.x,n.y); const r = radius(n)*cam.k; const c = AREAS[n.area].c;
+      const dimmed = (focus && !neigh.has(n)) || (matches && !matches.has(n));
+      const isFocus = n===focus || (matches && matches.has(n));
+      ctx.globalAlpha = dimmed ? 0.18 : 1;
+      if (isFocus) { ctx.shadowColor = c; ctx.shadowBlur = 22; }
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(sx,sy,r,0,6.283); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(11,15,20,.9)"; ctx.lineWidth = 1.5; ctx.stroke();
+      if (n===sel) { ctx.strokeStyle = c; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(sx,sy,r+5,0,6.283); ctx.stroke(); }
+      const showLabel = cam.k > 0.75 || n.deg >= 3 || isFocus || neigh.has(n);
+      if (showLabel) { ctx.fillStyle = dimmed ? "rgba(230,238,243,.35)" : "#E6EEF3"; ctx.font = `${isFocus?700:500} ${Math.max(10, 11.5*Math.min(cam.k,1.3))}px ${n.area==="milestones"||n.area==="dreams"?"JetBrains Mono":"Manrope"}`; ctx.textAlign="center"; ctx.fillText(n.id, sx, sy + r + 13); }
+      ctx.globalAlpha = 1; }
+  }
+  function loop() { if (!running) return; if (!reduce || alpha > 0.5) tick(); draw(); requestAnimationFrame(loop); }
+  function start() { resize(); if (!running) { running = true; alpha = Math.max(alpha, .6); loop(); } }
+  function stop() { running = false; }
+
+  // interaction
+  const pick = (sx,sy) => { let best=null, bd=1e9; for (const n of nodes) { if (!visible(n)) continue; const [x,y]=toScreen(n.x,n.y); const d=Math.hypot(x-sx,y-sy); if (d < radius(n)*cam.k + 6 && d<bd) { best=n; bd=d; } } return best; };
+  const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+  canvas.addEventListener("mousedown", e => { const [sx,sy]=pos(e); const n = pick(sx,sy); if (n) { drag = n; alpha = Math.max(alpha,.3); } else pan = { sx, sy, cx: cam.x, cy: cam.y }; });
+  addEventListener("mousemove", e => { if (!running) return; const [sx,sy]=pos(e);
+    if (drag) { const [wx,wy]=toWorld(sx,sy); drag.x=wx; drag.y=wy; drag.vx=drag.vy=0; alpha=Math.max(alpha,.25); return; }
+    if (pan) { cam.x = pan.cx + (sx-pan.sx)/cam.k; cam.y = pan.cy + (sy-pan.sy)/cam.k; return; }
+    const h = pick(sx,sy); if (h!==hover) { hover = h; canvas.style.cursor = h ? "pointer" : ""; } });
+  addEventListener("mouseup", e => { if (drag) { const [sx,sy]=pos(e); if (pick(sx,sy)===drag) select(drag); } drag=null; pan=null; });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); const [sx,sy]=pos(e); const [wx,wy]=toWorld(sx,sy); cam.k = Math.min(3, Math.max(.35, cam.k * (e.deltaY<0?1.12:0.89))); const [nx,ny]=toWorld(sx,sy); cam.x += nx-wx; cam.y += ny-wy; }, { passive:false });
+  document.getElementById("gzin").onclick = () => cam.k = Math.min(3, cam.k*1.2);
+  document.getElementById("gzout").onclick = () => cam.k = Math.max(.35, cam.k/1.2);
+  document.getElementById("gfit").onclick = fit;
+  document.getElementById("gsearch").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); });
+  function fit() { const vs = nodes.filter(visible); if (!vs.length) return; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for (const n of vs) { x0=Math.min(x0,n.x); y0=Math.min(y0,n.y); x1=Math.max(x1,n.x); y1=Math.max(y1,n.y); } cam.k = Math.min(3, Math.max(.35, Math.min(W/(x1-x0+200), H/(y1-y0+200)))); cam.x = -(x0+x1)/2; cam.y = -(y0+y1)/2; }
+
+  // legend
+  const legend = document.getElementById("glegend");
+  legend.innerHTML = Object.entries(AREAS).map(([k,a]) => `<button data-area="${k}" style="--c:${a.c}"><i></i>${a.label}<span class="dim mono" style="font-size:10.5px">${nodes.filter(n=>n.area===k).length}</span></button>`).join("");
+  legend.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; on[b.dataset.area] = !on[b.dataset.area]; b.classList.toggle("off", !on[b.dataset.area]); alpha = .6; if (sel && !visible(sel)) select(null); });
+
+  // side panel
+  const panel = document.getElementById("gpanel");
+  function select(n) { sel = n; if (!n) { panel.innerHTML = overview(); addTraces(); return; }
+    const links = edges.filter(e=>e.a===n||e.b===n).map(e=> e.a===n ? e.b : e.a);
+    const c = AREAS[n.area].c;
+    panel.innerHTML = `<div class="card" style="--c:${c}">
+        <div class="eyebrow">${AREAS[n.area].label} · <span class="mono">${n.path}</span></div>
+        <div class="node-title"><i></i><h3 style="font-size:17px;margin:0">${n.id}</h3></div>
+        <div class="stat"><div><b>${n.deg}</b><span>links</span></div><div><b>${new Set(links.map(l=>l.area)).size}</b><span>areas touched</span></div><div><b>${links.filter(l=>l.area===n.area).length}</b><span>same area</span></div></div>
+        <div style="margin-top:14px;display:flex;gap:6px"><button class="btn primary" onclick="document.querySelector('#nav [data-page=wiki]').click()">Open in Wiki</button><button class="btn ghost" onclick="window.__gsel(null)">Clear</button></div>
+      </div>
+      <div class="card"><div class="eyebrow">Connected · ${links.length}</div>${links.sort((a,b)=>a.area.localeCompare(b.area)||a.id.localeCompare(b.id)).map(l=>`<div class="nb" style="--c:${AREAS[l.area].c}" onclick="window.__gsel('${l.id}')"><i></i>${l.id}<span class="k">${AREAS[l.area].label}</span></div>`).join("")}</div>`;
+    addTraces(); }
+  function overview() { const vs = nodes.filter(visible); const ev = edges.filter(e=>visible(e.a)&&visible(e.b));
+    const top = [...vs].sort((a,b)=>b.deg-a.deg).slice(0,5);
+    const lonely = vs.filter(n=>n.deg<=1);
+    return `<div class="card"><div class="eyebrow">Knowledge graph</div><h3>${vs.length} documents · ${ev.length} links</h3><p class="muted" style="font-size:12.5px;margin:6px 0 0">Every wikilink and reference between the project documents. Templates and the generated roadmap are left out. Node size follows how many links a document has.</p>
+      <div class="stat"><div><b>${vs.length}</b><span>documents</span></div><div><b>${ev.length}</b><span>links</span></div><div><b>${Object.keys(AREAS).filter(k=>on[k]).length}</b><span>areas shown</span></div></div></div>
+      <div class="card"><div class="eyebrow">Most connected</div>${top.map(n=>`<div class="nb" style="--c:${AREAS[n.area].c}" onclick="window.__gsel('${n.id}')"><i></i>${n.id}<span class="k">${n.deg} links</span></div>`).join("")}</div>
+      <div class="card"><div class="eyebrow">Weakly linked · ${lonely.length}</div>${lonely.length?lonely.map(n=>`<div class="nb" style="--c:${AREAS[n.area].c}" onclick="window.__gsel('${n.id}')"><i></i>${n.id}<span class="k">${n.deg} link</span></div>`).join(""):`<div class="empty">Every document links to at least two others.</div>`}<div class="dim" style="font-size:12px;margin-top:8px">Ask the agent to link these from the pages that mention them.</div></div>`; }
+  window.__gsel = id => { select(id ? byId[id] : null); if (id) { const n = byId[id]; cam.x = -n.x; cam.y = -n.y; } };
+  select(null);
+
+  // page hooks
+  const obs = new MutationObserver(() => { const p = document.querySelector('.page[data-page="graph"]'); if (p.classList.contains("active")) { start(); setTimeout(fit, 30); } else stop(); });
+  obs.observe(document.querySelector('.page[data-page="graph"]'), { attributes: true, attributeFilter: ["class"] });
+  addEventListener("resize", () => { if (running) resize(); });
+})();
+</script>
