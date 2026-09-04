@@ -1,0 +1,13 @@
+[package]
+name = "lmbrain-lite-mcp"
+version = "0.1.1"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+lmbrain-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

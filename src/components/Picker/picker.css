@@ -1,0 +1,205 @@
+.lt-picker {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  width: 100vw;
+  display: grid;
+  place-items: safe center;
+  padding: 24px;
+  overflow: auto;
+  animation: lmfade 0.22s var(--ease);
+}
+.lt-picker-box {
+  width: min(980px, 100%);
+  display: grid;
+  grid-template-columns: 400px 1fr;
+  border-radius: 18px;
+  border: 1px solid var(--line-2);
+  background: rgba(14, 20, 27, 0.92);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 40px 120px -40px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(34, 211, 238, 0.08);
+  overflow: hidden;
+}
+.lt-picker-left {
+  padding: 26px 24px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.lt-picker-left .lt-btn--primary {
+  justify-content: center;
+  padding: 11px 14px;
+  font-size: 13.5px;
+}
+.lt-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lt-recent-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.lt-recent-row:hover {
+  background: rgba(128, 168, 196, 0.06);
+  border-color: var(--line);
+}
+.lt-recent-row .lt-h {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 8px var(--good);
+}
+.lt-recent-row .lt-h--warn {
+  background: var(--warn);
+  box-shadow: 0 0 8px var(--warn);
+}
+.lt-recent-row .lt-h--none {
+  background: var(--dim);
+  box-shadow: none;
+}
+.lt-recent-row .lt-n {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.lt-recent-row .lt-p {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-recent-row .lt-when {
+  font-size: 11px;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.lt-recent-row .lt-x {
+  opacity: 0;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.lt-recent-row:hover .lt-x,
+.lt-recent-row .lt-x:focus-visible {
+  opacity: 1;
+}
+.lt-recent-row .lt-x:hover {
+  color: var(--crit);
+}
+.lt-picker-right {
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  min-height: 460px;
+}
+.lt-picker-empty {
+  margin: auto;
+  text-align: center;
+  max-width: 34ch;
+  color: var(--dim);
+}
+.lt-picker-empty .lt-glyph {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  border: 1px dashed var(--line-2);
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.lt-picker-right h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.lt-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.lt-steps div {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: #c3cfd8;
+}
+.lt-steps div i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+.lt-picker-foot {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 18px;
+}
+.lt-picker-foot .lt-dim {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+}
+.lt-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 11, 15, 0.78);
+  backdrop-filter: blur(8px);
+}
+.lt-loading-box {
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  padding: 28px 30px;
+  border-radius: 18px;
+  border: 1px solid var(--line-2);
+  background: rgba(14, 20, 27, 0.96);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .lt-picker-box {
+    grid-template-columns: 1fr;
+  }
+  .lt-picker-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

@@ -1,0 +1,119 @@
+# LMBrain Lite — Blueprint
+
+Decisions taken on 2026-09-04. This file is the contract for the Lite kit and app.
+
+## Purpose
+
+A slim version of LMBrain for projects run by **one coding agent** (the lead), which may spawn sub-agents.
+Work management stops at the Roadmap. No specs, reviews, debts, decisions, agent profiles, verification gates.
+
+## Kit: `.lmbrain-lite/`
+
+```
+.lmbrain-lite/
+  AGENT.md            rules for the lead agent (any harness)
+  OPERATOR.md         human guide
+  PROJECT.md          what the project is
+  ROADMAP.md          GENERATED index of milestones (rewritten on every mutation)
+  milestones/
+    M-01.md           source of truth: frontmatter + task checklist
+  LOG.md              append-only, one line per action, `by:` field (created on first write)
+  NOTE.md             one short free note from the agent (shown in Pulse)
+  knowledge/          wiki
+  skills/             SKILL-* runbooks (flat, read-only for the app)
+  design/             HTML mockups
+  reports/lmbrain-kit-feedback.md
+  templates/          milestone.md, skill.md, lead-bootstrap-prompt.md
+  mcp/README.md       registration and tool list
+  HARNESSES.json
+  VERSION
+```
+
+Dreams are written by `dream_capture` under `dreams/captured/` on demand.
+
+### Milestone statuses
+`proposed -> approved -> active -> done` (plus `dropped`; `active -> approved` parks, `done -> active` reopens).
+Only the operator moves `proposed -> approved` (app button, or `by: operator`). The agent moves the rest.
+One `active` milestone at a time is the rule; more than one raises a warning diagnostic.
+
+### Milestone file (`milestones/M-NN.md`)
+```
+---
+id: M-01
+title: Short title
+status: proposed
+priority: 1
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+---
+# M-01 — Short title
+
+## Outcome
+...
+
+## Tasks
+- [ ] T-01 Open task
+- [x] T-02 Done task
+- [!] T-03 Blocked task — reason
+
+## Notes
+```
+Progress = done / total. `[!]` counts as open and is highlighted in Pulse.
+
+### LOG.md line format
+```
+2026-09-04T10:22 | by:lead | M-01/T-02 | task | done — Short task title
+2026-09-04T10:40 | by:sub:tests | M-01 | test | ran vitest, 3 failures fixed
+```
+`by` is `lead`, `sub:<name>`, or `operator`. Target is `M-NN`, `M-NN/T-NN`, or `-`.
+
+## MCP tools (`lmbrain-lite-mcp`)
+
+| Tool | Does |
+| --- | --- |
+| `lite_digest` | Read first: milestones with progress, active milestone, open/blocked tasks, last 20 log lines, note, diagnostics |
+| `lite_roadmap` | Every milestone with full tasks |
+| `lite_log_read` | Newest log lines (`limit`) |
+| `lite_milestone_create` | New `proposed` milestone with tasks; regenerates ROADMAP.md; logs |
+| `lite_milestone_status` | Status transition; `approved` requires `by: operator` |
+| `lite_milestones_reorder` | Rewrites priorities |
+| `lite_task_add` | Appends a task |
+| `lite_task_set` | open / done / blocked (+reason); writes file and log together |
+| `lite_log` | Free log line |
+| `lite_note_set` | Replaces NOTE.md (max 2000 chars; empty clears) |
+| `dream_capture`, `lmbrain_feedback_*`, `harness_*` | Inherited from LMBrain |
+
+Files stay the source of truth. The agent may still edit them by hand, except `ROADMAP.md`.
+
+## App pages
+
+Pulse · Sessions · Wiki · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
+
+- **Pulse** is computed from files (`build_digest`): active milestone, progress bar, blocked tasks, last log lines, agent note, diagnostics.
+- **Roadmap** shows milestones and tasks. Operator actions: `approve_milestone`, `reorder_milestones`. Nothing else.
+- Sub-agents appear only through the `by:` field in the log.
+
+### Tauri commands (Lite-specific)
+`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, plus the inherited workspace/session/harness/git/design commands.
+
+## Visual direction
+
+Dark base, glass panels, single cyan accent. Thin line draws the card border on hover.
+Slow-moving dot grid in the background. Animated progress fills. Page transitions under 300 ms.
+Light theme optional later.
+
+## Status (2026-09-04)
+
+Done and tested (184 Rust tests green):
+1. Repo copied from LMBrain; specs/reviews/debts/decisions/agents/verification/wayfinder/branching/kit-migration removed.
+2. `lmbrain-core`: `lite` module (milestones, tasks, log, note, digest), diagnostics, dreams, kit feedback, harness manifest.
+3. `lmbrain-lite-mcp` sidecar with the tools above.
+4. Tauri backend commands rewritten; `src/types/generated.ts` regenerated.
+5. Kit `kit/.lmbrain-lite/` written; smoke-tested through the sidecar.
+
+6. React frontend rebuilt on the new design (2026-09-04): shell with dot grid, sidebar (12 pages + Settings + Leave), picker (recent capped at 5), Pulse, Roadmap (approve/reorder), Graph (force-directed wikilink map), Settings, MCP, Skills, Environment; Sessions/Wiki/Repository/Design/Dreams/Feedback inherited and re-themed. `pnpm lint`, `tsc`, 148 vitest tests and `vite build` are green. Dev-only mock: `http://localhost:5173/?mock`.
+
+Next:
+7. Kit upgrade/migration tooling (dropped from LMBrain; add back when the kit changes shape).
+8. Wiki: fold the prototype's right rail (TOC, links out, linked from) into WikiPageContent.
+9. Light theme (planned, off by default).

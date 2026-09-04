@@ -1,0 +1,720 @@
+pub mod commands;
+mod errors;
+pub mod models;
+
+use std::path::{Path, PathBuf};
+
+use commands::claude_eli5::{ClaudeEli5Preference, ClaudeEli5Service};
+use commands::design;
+use commands::filesystem::PathGuard;
+use commands::git;
+use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
+use commands::harness_materializer::HarnessDriftEntry;
+use commands::harness_planner::HarnessConfigurationPlan;
+use commands::harnesses::HarnessManager;
+use commands::sessions::SessionManager;
+use commands::snapshot;
+use commands::watcher::FileWatcherService;
+use commands::workspace::WorkspaceService;
+use models::design::{DesignMockup, DesignMockupHtml};
+use models::file::{FileContent, GitInfo, ParsedDocument};
+use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
+use models::pulse::PulseData;
+use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
+use models::session::{OllamaModel, SessionInfo, SessionStartRequest};
+use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
+use tauri::{http, AppHandle, Manager, Runtime, State};
+
+// ─── Application State ───────────────────────────────────────────
+
+pub struct AppState {
+    pub path_guard: PathGuard,
+    pub workspace_service: WorkspaceService,
+    pub watcher: FileWatcherService,
+    pub sessions: SessionManager,
+    pub harnesses: HarnessManager,
+    pub harness_approvals: HarnessApprovalStore,
+    pub claude_eli5: ClaudeEli5Service,
+}
+
+fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
+    state
+        .path_guard
+        .get_root()
+        .ok_or_else(|| "No workspace open".to_string())
+}
+
+fn register_agent_hosts(root: &Path) {
+    // Best-effort: never block opening a workspace if a registration cannot be written.
+    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
+    let _ = commands::mcp_registration::register_mcp_server(root, &mcp_command);
+    let _ = commands::codex_registration::register_codex_mcp_server(root, &mcp_command);
+    let _ = commands::pi_registration::register_pi_mcp_server(root, &mcp_command);
+    let _ = commands::antigravity_registration::register_antigravity_mcp_server(root, &mcp_command);
+    let _ = commands::codex_registration::ensure_codex_workspace_trusted(root);
+    let _ = commands::codex_registration::scaffold_agents_md(root);
+}
+
+// ─── Workspace ────────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn open_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<WorkspaceInfo, String> {
+    let root = Path::new(&path);
+    if !root.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+
+    let bundled_path = bundled_kit_path(&app).ok();
+    let info = state
+        .workspace_service
+        .validate_workspace(&path, bundled_path.as_deref())
+        .map_err(|e| e.to_string())?;
+
+    state.path_guard.set_root(root);
+    let _ = state.claude_eli5.apply_if_enabled(root);
+    register_agent_hosts(root);
+
+    let summary = WorkspaceSummary {
+        path: path.clone(),
+        name: info.name.clone(),
+        health: info.health.clone(),
+        last_opened: chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),
+        branch: None,
+        is_clean: None,
+    };
+    let _ = state.workspace_service.add_recent(summary);
+
+    Ok(info)
+}
+
+#[tauri::command(async)]
+fn initialize_workspace_kit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<WorkspaceInfo, String> {
+    let template = bundled_kit_path(&app).map_err(|e| e.to_string())?;
+    let info = state
+        .workspace_service
+        .initialize_kit(Path::new(&path), &template)
+        .map_err(|e| e.to_string())?;
+    let root = Path::new(&path);
+    let _ = state.claude_eli5.apply_if_enabled(root);
+    register_agent_hosts(root);
+    Ok(info)
+}
+
+fn bundled_kit_path(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if cfg!(debug_assertions) {
+        return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kit/.lmbrain-lite"));
+    }
+    Ok(app.path().resource_dir()?.join("kit/.lmbrain-lite"))
+}
+
+#[tauri::command(async)]
+fn list_recent_workspaces(state: State<'_, AppState>) -> Vec<WorkspaceSummary> {
+    state.workspace_service.list_recent()
+}
+
+#[tauri::command(async)]
+fn remove_recent_workspace(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    state
+        .workspace_service
+        .remove_recent(&path)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_claude_eli5_preference(state: State<'_, AppState>) -> ClaudeEli5Preference {
+    state.claude_eli5.preference()
+}
+
+#[tauri::command(async)]
+fn set_claude_eli5_preference(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<ClaudeEli5Preference, String> {
+    let root = state.path_guard.get_root();
+    state.claude_eli5.set_enabled(enabled, root.as_deref())
+}
+
+#[tauri::command]
+async fn prepare_pi_integration(
+    state: State<'_, AppState>,
+) -> Result<commands::pi_registration::PiPreparationResult, String> {
+    let root = workspace_root(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        commands::pi_registration::prepare_pi_mcp_extension(&root)
+    })
+    .await
+    .map_err(|error| format!("Pi preparation worker failed: {error}"))
+}
+
+// ─── Files ────────────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn read_file(state: State<'_, AppState>, path: String) -> Result<FileContent, String> {
+    state.path_guard.read_file(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn list_directory(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<models::file::DirEntry>, String> {
+    state
+        .path_guard
+        .list_directory(&path)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn parse_markdown(state: State<'_, AppState>, path: String) -> Result<ParsedDocument, String> {
+    let content = state
+        .path_guard
+        .read_file(&path)
+        .map_err(|e| e.to_string())?;
+    Ok(commands::parser::parse_markdown_file(&path, &content.content))
+}
+
+#[tauri::command(async)]
+fn write_export_file(path: String, content: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if path.trim().is_empty() {
+        return Err("Export path is empty".to_string());
+    }
+    if target.is_dir() {
+        return Err("Export path points to a directory".to_string());
+    }
+    std::fs::write(target, content).map_err(|error| format!("Unable to write export: {error}"))
+}
+
+// ─── Harness environment ──────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_harness_approval_status(
+    state: State<'_, AppState>,
+) -> Result<HarnessApprovalStatus, String> {
+    let root = workspace_root(&state)?;
+    state.harness_approvals.status(&root)
+}
+
+#[tauri::command(async)]
+fn plan_harness_configuration(
+    state: State<'_, AppState>,
+) -> Result<HarnessConfigurationPlan, String> {
+    let root = workspace_root(&state)?;
+    let command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+    commands::harness_planner::plan_harness_configuration(&root, &command)
+}
+
+#[tauri::command(async)]
+fn get_harness_drift(state: State<'_, AppState>) -> Result<Vec<HarnessDriftEntry>, String> {
+    let root = workspace_root(&state)?;
+    let applied = state.harness_approvals.applied_files(&root)?;
+    Ok(commands::harness_materializer::detect_drift(&root, &applied))
+}
+
+// ─── Project state (Lite) ─────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_pulse_data(state: State<'_, AppState>) -> Result<PulseData, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::build_digest(&root))
+}
+
+#[tauri::command(async)]
+fn get_workspace_snapshot(state: State<'_, AppState>) -> Result<WorkspaceSnapshot, String> {
+    let root = workspace_root(&state)?;
+    snapshot::build_workspace_snapshot(&root).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_roadmap(state: State<'_, AppState>) -> Result<Roadmap, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::read_roadmap(&root))
+}
+
+#[tauri::command(async)]
+fn get_project_log(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<Vec<LogEntry>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::log_read(&root, limit))
+}
+
+/// The one operator control point: `proposed -> approved`.
+#[tauri::command(async)]
+fn approve_milestone(
+    state: State<'_, AppState>,
+    milestone_id: String,
+) -> Result<Milestone, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::milestone_set_status(&root, &milestone_id, "approved", "operator", None)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn reorder_milestones(
+    state: State<'_, AppState>,
+    milestone_ids: Vec<String>,
+) -> Result<Vec<MilestoneSummary>, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::milestones_reorder(&root, &milestone_ids, "operator")
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_dreams(state: State<'_, AppState>) -> Result<Vec<lmbrain_core::Dream>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::list_dreams(&root))
+}
+
+#[tauri::command(async)]
+fn get_kit_feedback(state: State<'_, AppState>) -> Result<lmbrain_core::KitFeedbackReport, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_kit_feedback(&root).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_skills(state: State<'_, AppState>) -> Result<Vec<models::skill::Skill>, String> {
+    let root = workspace_root(&state)?;
+    snapshot::build_skills(&root).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_project_statistics(
+    state: State<'_, AppState>,
+) -> Result<models::statistics::ProjectStatistics, String> {
+    let root = workspace_root(&state)?;
+    snapshot::build_project_statistics(&root).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_diagnostics(
+    state: State<'_, AppState>,
+) -> Result<Vec<models::workspace::KitDiagnostic>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::build_diagnostics(&root))
+}
+
+// ─── Design ───────────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_design_mockups(state: State<'_, AppState>) -> Result<Vec<DesignMockup>, String> {
+    let root = workspace_root(&state)?;
+    design::scan_design_mockups(&root).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn read_design_mockup_html(
+    state: State<'_, AppState>,
+    entry_path: String,
+) -> Result<DesignMockupHtml, String> {
+    let root = workspace_root(&state)?;
+    design::read_design_html(&root, Path::new(&entry_path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn read_design_mockup_preview_html(
+    state: State<'_, AppState>,
+    entry_path: String,
+) -> Result<DesignMockupHtml, String> {
+    let root = workspace_root(&state)?;
+    design::read_design_preview_html(&root, Path::new(&entry_path)).map_err(|e| e.to_string())
+}
+
+// ─── Wiki ─────────────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_wikilink_index(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+    let root = workspace_root(&state)?;
+    Ok(snapshot::build_wikilink_index(&root))
+}
+
+#[tauri::command(async)]
+fn search_content(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<snapshot::SearchResult>, String> {
+    let root = workspace_root(&state)?;
+    Ok(snapshot::search_content(&root, &query))
+}
+
+#[tauri::command(async)]
+fn get_wiki_tree(state: State<'_, AppState>) -> Result<models::wiki::WikiTree, String> {
+    let root = workspace_root(&state)?;
+    snapshot::build_wiki_tree(&root).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_wiki_page(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<models::wiki::WikiPage, String> {
+    let content = state
+        .path_guard
+        .read_file(&path)
+        .map_err(|e| e.to_string())?;
+    let parsed = commands::parser::parse_markdown_file(&path, &content.content);
+    let frontmatter: std::collections::HashMap<String, String> = parsed
+        .frontmatter
+        .into_iter()
+        .map(|(k, v)| (k, serde_json::to_string(&v).unwrap_or_default()))
+        .collect();
+
+    Ok(models::wiki::WikiPage {
+        path: path.clone(),
+        name: Path::new(&path)
+            .file_stem()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        content_html: parsed.body,
+        frontmatter,
+        wikilinks: parsed.wikilinks,
+        backlinks: Vec::new(),
+        updated: None,
+        word_count: Some(content.content.split_whitespace().count()),
+    })
+}
+
+// ─── Git and GitHub ───────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_git_info(state: State<'_, AppState>) -> Result<GitInfo, String> {
+    let root = workspace_root(&state)?;
+    Ok(git::get_git_info(&root.to_string_lossy()))
+}
+
+#[tauri::command(async)]
+fn get_git_details(
+    state: State<'_, AppState>,
+) -> Result<commands::git_details::GitDetails, String> {
+    let root = workspace_root(&state)?;
+    commands::git_details::get_git_details(&root.to_string_lossy())
+}
+
+#[tauri::command(async)]
+fn get_git_file_diff(
+    state: State<'_, AppState>,
+    path: String,
+    diff_target: String,
+    worktree: Option<String>,
+) -> Result<commands::git_details::GitFileDiff, String> {
+    let root = workspace_root(&state)?;
+    // Worktree paths live outside the PathGuard root, so they are resolved
+    // exclusively from git's own worktree registry — never from the client.
+    let repo = match worktree.as_deref().filter(|name| !name.is_empty()) {
+        Some(name) => std::path::PathBuf::from(commands::git_details::resolve_worktree_path(
+            &root.to_string_lossy(),
+            name,
+        )?),
+        None => root,
+    };
+    commands::git_details::get_git_file_diff(&repo, &path, &diff_target)
+}
+
+#[tauri::command(async)]
+fn get_git_worktrees(
+    state: State<'_, AppState>,
+) -> Result<Vec<commands::git_details::GitWorktree>, String> {
+    let root = workspace_root(&state)?;
+    commands::git_details::get_git_worktrees(&root.to_string_lossy())
+}
+
+#[tauri::command(async)]
+fn get_github_pat_configured() -> Result<bool, String> {
+    commands::github_integration::get_github_pat().map(|token| token.is_some())
+}
+
+#[tauri::command(async)]
+fn save_github_pat(token: String) -> Result<(), String> {
+    commands::github_integration::save_github_pat(&token)
+}
+
+#[tauri::command(async)]
+fn delete_github_pat() -> Result<(), String> {
+    commands::github_integration::delete_github_pat()
+}
+
+#[tauri::command(async)]
+fn get_github_dashboard(
+    owner: String,
+    repo: String,
+) -> Result<commands::github_integration::GitHubDashboard, String> {
+    commands::github_integration::get_github_dashboard(&owner, &repo)
+}
+
+// ─── Watcher ──────────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn start_watcher(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let root = workspace_root(&state)?;
+    state
+        .watcher
+        .start(&root.to_string_lossy(), app)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn stop_watcher(state: State<'_, AppState>) -> Result<(), String> {
+    state.watcher.stop();
+    Ok(())
+}
+
+#[tauri::command]
+fn watcher_status(state: State<'_, AppState>) -> bool {
+    state.watcher.is_active()
+}
+
+// ─── Sessions and harnesses ───────────────────────────────────────
+
+#[tauri::command(async)]
+fn session_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: SessionStartRequest,
+) -> Result<String, String> {
+    let root = workspace_root(&state)?;
+    if matches!(request.host, models::session::AgentHost::Pi) {
+        let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+        commands::pi_registration::register_pi_mcp_server(&root, &mcp_command)
+            .map_err(|err| format!("Unable to register LMBrain Lite tools for Pi: {err}"))?;
+    }
+    if matches!(request.host, models::session::AgentHost::Claude) {
+        let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+        let _ = commands::mcp_registration::register_mcp_server(&root, &mcp_command);
+    }
+    commands::sessions::preflight_session(&root, &request).map_err(|err| err.to_string())?;
+    state
+        .sessions
+        .start(&root, app, request)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn session_write(state: State<'_, AppState>, id: String, data: String) -> Result<(), String> {
+    state
+        .sessions
+        .write(&id, &data)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn session_resize(
+    state: State<'_, AppState>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    state
+        .sessions
+        .resize(&id, cols, rows)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command(async)]
+fn session_kill(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.sessions.kill(&id).map_err(|err| err.to_string())
+}
+
+#[tauri::command(async)]
+fn session_attach(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    state.sessions.attach(&id).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn session_list(state: State<'_, AppState>) -> Vec<SessionInfo> {
+    state.sessions.list()
+}
+
+#[tauri::command(async)]
+fn session_get_transcript(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    state
+        .sessions
+        .get_transcript(&id)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command(async)]
+fn list_ollama_models() -> Result<Vec<OllamaModel>, String> {
+    commands::sessions::list_ollama_models().map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+async fn probe_harnesses(codex_bin: Option<String>) -> Result<Vec<HarnessStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commands::harnesses::probe_all(codex_bin.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Harness probe worker failed: {error}"))
+}
+
+#[tauri::command]
+async fn update_harness(
+    state: State<'_, AppState>,
+    request: HarnessUpdateRequest,
+) -> Result<HarnessUpdateResult, String> {
+    let running = state.sessions.running_labels_for_host(&request.host);
+    if let Some(error) = commands::harnesses::active_session_error(&request.host, &running) {
+        return Err(error);
+    }
+    let lease = state.harnesses.try_begin(&request.host)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lease = lease;
+        commands::harnesses::update_harness(&request.host, request.codex_bin.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Harness update worker failed: {error}"))?
+}
+
+// ─── Design preview protocol ──────────────────────────────────────
+
+fn design_preview_protocol<R: Runtime>(
+    app: &AppHandle<R>,
+    request: http::Request<Vec<u8>>,
+) -> http::Response<Vec<u8>> {
+    let Some(state) = app.try_state::<AppState>() else {
+        return text_response(
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            "No application state",
+        );
+    };
+    let Some(root) = state.path_guard.get_root() else {
+        return text_response(http::StatusCode::SERVICE_UNAVAILABLE, "No workspace open");
+    };
+
+    match design::read_design_asset(&root, request.uri().path()) {
+        Ok(asset) => http::Response::builder()
+            .status(http::StatusCode::OK)
+            .header(http::header::CONTENT_TYPE, asset.mime_type)
+            .header(http::header::CONTENT_SECURITY_POLICY, design_preview_csp())
+            .body(asset.content)
+            .unwrap_or_else(|_| {
+                text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+            }),
+        Err(error) => text_response(http::StatusCode::FORBIDDEN, &error.to_string()),
+    }
+}
+
+fn text_response(status: http::StatusCode, body: &str) -> http::Response<Vec<u8>> {
+    http::Response::builder()
+        .status(status)
+        .header(http::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(body.as_bytes().to_vec())
+        .unwrap()
+}
+
+fn design_preview_csp() -> &'static str {
+    "default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; worker-src 'self' blob:; frame-src 'self' data: blob: https:"
+}
+
+// ─── Application Entry Point ─────────────────────────────────────
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .register_uri_scheme_protocol("lmbrain-design", |ctx, request| {
+            design_preview_protocol(ctx.app_handle(), request)
+        })
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("Failed to get app data dir");
+
+            let workspace_service = WorkspaceService::new();
+            workspace_service
+                .initialize(&app_data_dir)
+                .expect("Failed to initialize workspace service");
+            let harness_approvals = HarnessApprovalStore::initialize(&app_data_dir)
+                .expect("Failed to initialize harness approval store");
+            let claude_eli5 = ClaudeEli5Service::initialize(&app_data_dir)
+                .expect("Failed to initialize Claude ELI5 preference");
+
+            app.manage(AppState {
+                path_guard: PathGuard::new(),
+                workspace_service,
+                watcher: FileWatcherService::new(),
+                sessions: SessionManager::new(),
+                harnesses: HarnessManager::new(),
+                harness_approvals,
+                claude_eli5,
+            });
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            open_workspace,
+            initialize_workspace_kit,
+            list_recent_workspaces,
+            remove_recent_workspace,
+            get_claude_eli5_preference,
+            set_claude_eli5_preference,
+            prepare_pi_integration,
+            read_file,
+            list_directory,
+            parse_markdown,
+            write_export_file,
+            get_harness_approval_status,
+            plan_harness_configuration,
+            get_harness_drift,
+            get_pulse_data,
+            get_workspace_snapshot,
+            get_roadmap,
+            get_project_log,
+            approve_milestone,
+            reorder_milestones,
+            get_dreams,
+            get_kit_feedback,
+            get_skills,
+            get_project_statistics,
+            get_diagnostics,
+            get_design_mockups,
+            read_design_mockup_html,
+            read_design_mockup_preview_html,
+            get_wikilink_index,
+            search_content,
+            get_wiki_tree,
+            get_wiki_page,
+            get_git_info,
+            get_git_details,
+            get_git_file_diff,
+            get_git_worktrees,
+            get_github_pat_configured,
+            save_github_pat,
+            delete_github_pat,
+            get_github_dashboard,
+            start_watcher,
+            stop_watcher,
+            watcher_status,
+            session_start,
+            session_write,
+            session_resize,
+            session_kill,
+            session_attach,
+            session_list,
+            session_get_transcript,
+            list_ollama_models,
+            probe_harnesses,
+            update_harness,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store-local/
+
+# Build output
+dist/
+
+# Rust build
+/target/
+/target-*/
+src-tauri/target/
+src-tauri/binaries/lmbrain-lite-mcp-*
+bindings/
+**/bindings/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# LMBrain Lite machine-local state and transient files
+.lmbrain-lite/.mutation.lock
+.lmbrain-lite/*.audit.jsonl
+.lmbrain-lite/approvals/
+.lmbrain-lite/sessions/
+.lmbrain-lite/*-stage-*
+.lmbrain-lite/*-backup-*
+
+# Generated, machine-specific MCP host registration (written by the app on open)
+/AGENTS.md
+/.mcp.json
+/.pi/mcp.json
+/.pi/mcp.json.tmp
+/.pi/mcp.json.bak
+/.pi/npm/
+/.codex/
+/.claude/
+
+# Local dogfooding kit state for this checkout (never versioned)
+/.lmbrain-lite/
+/.pi/settings.json

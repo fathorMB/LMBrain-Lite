@@ -1,0 +1,47 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// https://vite.dev/config/
+export default defineConfig(({ mode }) => ({
+  plugins: [react()],
+  // Prevent vite from obscuring rust errors
+  clearScreen: false,
+  // Provide NODE_ENV for any dependency that reads it at runtime.
+  define: {
+    "process.env.NODE_ENV": JSON.stringify(mode),
+  },
+  server: {
+    port: 5173,
+    strictPort: true,
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/@xterm/")) {
+            return "vendor-xterm";
+          }
+          if (
+            id.includes("node_modules/react-markdown/") ||
+            id.includes("node_modules/remark-") ||
+            id.includes("node_modules/rehype-") ||
+            id.includes("node_modules/micromark") ||
+            id.includes("node_modules/mdast-") ||
+            id.includes("node_modules/hast-") ||
+            id.includes("node_modules/unist-") ||
+            id.includes("node_modules/unified") ||
+            id.includes("node_modules/vfile")
+          ) {
+            return "vendor-markdown";
+          }
+        },
+      },
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+  },
+}));
