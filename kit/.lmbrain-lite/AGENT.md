@@ -79,3 +79,5 @@ Task line format inside a milestone file:
 - [x] T-02 Done task
 - [!] T-03 Blocked task — reason
 ```
+
+The agent note (`lite_note_set`) supports Markdown; Pulse renders it with formatting and navigable wikilinks.
