@@ -29,8 +29,51 @@ pub struct HarnessManifest {
 #[serde(rename_all = "kebab-case")]
 pub enum HarnessHost {
     ClaudeCode,
-    Codex,
-    Pi,
+}
+
+/// Hosts a previous LMBrain Lite release accepted in `HARNESSES.json` and a
+/// later one dropped. A manifest still declaring one must fail with a named,
+/// actionable error rather than a generic unknown-variant failure, because
+/// validation stays strict and the operator has to know which section to
+/// delete and why (#19).
+pub const REMOVED_HARNESS_HOSTS: &[RemovedHarnessHost] = &[
+    RemovedHarnessHost {
+        key: "open-code",
+        removed_in: "0.1.1",
+        guidance: "LMBrain will not modify any existing opencode.json file.",
+    },
+    RemovedHarnessHost {
+        key: "codex",
+        removed_in: "0.2.0",
+        guidance: "LMBrain Lite no longer writes .codex/config.toml or the Codex trust entry.",
+    },
+    RemovedHarnessHost {
+        key: "pi",
+        removed_in: "0.2.0",
+        guidance: "LMBrain Lite no longer writes .pi/mcp.json or installs the Pi MCP extension.",
+    },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemovedHarnessHost {
+    /// The manifest key under `hosts`.
+    pub key: &'static str,
+    /// The LMBrain Lite version that dropped the host.
+    pub removed_in: &'static str,
+    /// What the app stopped doing for the host, so the operator knows what is left on disk.
+    pub guidance: &'static str,
+}
+
+impl RemovedHarnessHost {
+    pub fn issue(&self) -> HarnessValidationIssue {
+        HarnessValidationIssue {
+            path: format!("hosts.{}", self.key),
+            message: format!(
+                "host '{}' is no longer supported by LMBrain Lite (removed in {}). Delete the `hosts.{}` section from .lmbrain-lite/HARNESSES.json; {}",
+                self.key, self.removed_in, self.key, self.guidance
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -323,22 +366,20 @@ fn issue(
 fn host_name(host: HarnessHost) -> &'static str {
     match host {
         HarnessHost::ClaudeCode => "claude-code",
-        HarnessHost::Codex => "codex",
-        HarnessHost::Pi => "pi",
     }
 }
 
 fn deserialize_harness_manifest(source: &str) -> Result<HarnessManifest, HarnessManifestError> {
     let value: serde_json::Value = serde_json::from_str(source)?;
-    if value
-        .get("hosts")
-        .and_then(serde_json::Value::as_object)
-        .is_some_and(|hosts| hosts.contains_key("open-code"))
-    {
-        return Err(HarnessManifestError::Validation(vec![HarnessValidationIssue {
-            path: "hosts.open-code".into(),
-            message: "'open-code' is no longer supported. Remove this host and its configuration; LMBrain will not modify any existing opencode.json file.".into(),
-        }]));
+    if let Some(hosts) = value.get("hosts").and_then(serde_json::Value::as_object) {
+        let removed: Vec<HarnessValidationIssue> = REMOVED_HARNESS_HOSTS
+            .iter()
+            .filter(|host| hosts.contains_key(host.key))
+            .map(RemovedHarnessHost::issue)
+            .collect();
+        if !removed.is_empty() {
+            return Err(HarnessManifestError::Validation(removed));
+        }
     }
     serde_json::from_value(value).map_err(HarnessManifestError::Json)
 }
@@ -467,15 +508,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_fields_and_unsupported_capabilities() {
+    fn rejects_unknown_fields_and_unknown_hosts() {
         let unknown = r#"{"schema_version":1,"hosts":{},"command":"pwsh"}"#;
         assert!(serde_json::from_str::<HarnessManifest>(unknown).is_err());
-        let mut candidate = manifest();
-        let lsp = candidate.hosts.remove(&HarnessHost::ClaudeCode).unwrap();
-        candidate.hosts.insert(HarnessHost::Pi, lsp);
-        assert!(validate_harness_manifest(&candidate)
-            .iter()
-            .any(|issue| issue.path.ends_with(".lsp")));
+        let unknown_host = r#"{"schema_version":1,"hosts":{"future-host":{"enabled":true}}}"#;
+        assert!(matches!(
+            parse_harness_manifest(unknown_host),
+            Err(HarnessManifestError::Json(_))
+        ));
     }
 
     #[test]
@@ -492,6 +532,34 @@ mod tests {
             }
             other => panic!("expected migration diagnostic, got {other:?}"),
         }
+    }
+
+    /// A manifest written for 0.1.x that still declares `codex` or `pi` must
+    /// name the host, the section to delete and the version that dropped it,
+    /// not fail as an unknown enum variant (#19).
+    #[test]
+    fn reports_named_actionable_errors_for_codex_and_pi_hosts() {
+        let error = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true},"codex":{"enabled":true},"pi":{"enabled":false}}}"#,
+        )
+        .unwrap_err();
+        let HarnessManifestError::Validation(issues) = error else {
+            panic!("expected a validation error, got {error:?}");
+        };
+        assert_eq!(issues.len(), 2);
+        for (issue, host) in issues.iter().zip(["codex", "pi"]) {
+            assert_eq!(issue.path, format!("hosts.{host}"));
+            assert!(issue.message.contains(&format!("host '{host}' is no longer supported")), "{}", issue.message);
+            assert!(issue.message.contains(&format!("Delete the `hosts.{host}` section")), "{}", issue.message);
+            assert!(issue.message.contains("removed in 0.2.0"), "{}", issue.message);
+        }
+
+        // A manifest without a removed host is untouched by the check.
+        let clean = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true}}}"#,
+        )
+        .unwrap();
+        assert!(clean.hosts.contains_key(&HarnessHost::ClaudeCode));
     }
 
     #[test]
@@ -570,14 +638,15 @@ mod tests {
             assert!(parse_harness_manifest(rejected).is_err(), "{rejected}");
         }
 
-        // Phase 1 restricts the capability to the Claude Code host.
+        // Phase 1 restricts the capability to the Claude Code host; a removed
+        // host is refused before the capability is even inspected.
         let misplaced = parse_harness_manifest(
             r#"{"schema_version":1,"hosts":{"codex":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"isolated"}}}}"#,
         );
         assert!(matches!(
             misplaced,
             Err(HarnessManifestError::Validation(issues))
-                if issues.iter().any(|issue| issue.message.contains("claude-code"))
+                if issues.iter().any(|issue| issue.path == "hosts.codex")
         ));
     }
 

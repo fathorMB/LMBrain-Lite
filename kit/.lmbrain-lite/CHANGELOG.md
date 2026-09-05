@@ -2,6 +2,10 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.2.0 — 2026-09-05
+
+- `OPERATOR.md`, `mcp/README.md`: Claude Code is the only host the app launches. The Codex and Pi hosts and their registration files are gone (#19).
+
 ## 0.1.2 — 2026-09-05
 
 - `templates/dreaming-session-prompt.md`: operator invitation to a bounded dreaming session, with the limits `dream_capture` assumes.

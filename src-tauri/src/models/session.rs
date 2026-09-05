@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// The agent hosts LMBrain Lite can launch. Claude Code is the only native
+/// host since 0.2.0 (#19); the other 0.1.x hosts were removed with their preflights.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentHost {
     Claude,
-    Codex,
-    Pi,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -29,7 +29,6 @@ pub struct SessionStartRequest {
     pub route: ModelRoute,
     pub model: Option<String>,
     pub label: Option<String>,
-    pub codex_bin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

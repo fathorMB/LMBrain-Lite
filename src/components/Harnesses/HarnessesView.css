@@ -31,39 +31,6 @@
   color: var(--info);
 }
 
-.lt-harnesses-view-3 {
-  display: block;
-  padding: var(--space-3);
-  margin-bottom: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-s);
-  background: var(--surface-solid);
-}
-
-.lt-harnesses-view-4 {
-  display: block;
-  margin-bottom: var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 700;
-}
-
-.lt-harnesses-view-5 {
-  display: block;
-  margin-bottom: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.lt-harnesses-view-6 {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border-radius: var(--r-s);
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-}
-
 .lt-harnesses-view-error-banner-style {
   margin-bottom: 14px;
   padding: 10px 12px;

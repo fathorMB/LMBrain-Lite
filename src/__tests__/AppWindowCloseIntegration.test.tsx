@@ -51,7 +51,7 @@ vi.mock("../components/Layout/AppShell", () => ({
 const runningSession: SessionInfo = {
   id: "running-1",
   label: "Running session",
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status: "running",

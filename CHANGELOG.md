@@ -2,6 +2,14 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 0.2.0 — 2026-09-05
+
+### Removed
+- The Codex and Pi agent hosts. Lite launches Claude Code only, natively or through Ollama. With them go the `.codex/config.toml` and `.pi/mcp.json` registration, the Codex trust entry, the Pi MCP-extension preflight that ran `pi list --approve` before every Pi session, and the per-session Codex executable override. A `HARNESSES.json` that still declares `codex` or `pi` fails validation with an error that names the host, the `hosts.<key>` section to delete and the version that dropped it, instead of a generic unknown-field failure (#19).
+
+### Kit (0.2.0)
+- `OPERATOR.md` and `mcp/README.md` describe the hosts that exist (#19).
+
 ## 0.1.2 — 2026-09-05
 
 Maintenance release. Fixes sourced from 0.1.1 kit feedback (KIT-NOTE-001..003), plus operator-requested changes.

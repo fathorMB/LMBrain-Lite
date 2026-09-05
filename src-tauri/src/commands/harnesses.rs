@@ -5,7 +5,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::commands::sessions::{command_on_path, resolve_codex_command};
+use crate::commands::sessions::command_on_path;
 use crate::models::harness::{HarnessProbeState, HarnessStatus, HarnessUpdateResult};
 use crate::models::session::AgentHost;
 
@@ -57,21 +57,17 @@ impl Drop for HarnessUpdateLease {
     }
 }
 
-pub fn probe_all(codex_bin: Option<&str>) -> Vec<HarnessStatus> {
-    [
-        AgentHost::Claude,
-        AgentHost::Codex,
-        AgentHost::Pi,
-    ]
-    .into_iter()
-    .map(|host| probe_harness(&host, codex_bin))
-    .collect()
+pub fn probe_all() -> Vec<HarnessStatus> {
+    [AgentHost::Claude]
+        .into_iter()
+        .map(|host| probe_harness(&host))
+        .collect()
 }
 
-pub fn probe_harness(host: &AgentHost, codex_bin: Option<&str>) -> HarnessStatus {
+pub fn probe_harness(host: &AgentHost) -> HarnessStatus {
     let probed_at = chrono::Local::now().to_rfc3339();
     let (install_url, install_command) = install_guidance(host);
-    let Some(executable) = resolve_harness(host, codex_bin) else {
+    let Some(executable) = resolve_harness(host) else {
         return HarnessStatus {
             host: host.clone(),
             label: harness_label(host).into(),
@@ -144,11 +140,8 @@ pub fn probe_harness(host: &AgentHost, codex_bin: Option<&str>) -> HarnessStatus
     }
 }
 
-pub fn update_harness(
-    host: &AgentHost,
-    codex_bin: Option<&str>,
-) -> Result<HarnessUpdateResult, String> {
-    let before = probe_harness(host, codex_bin);
+pub fn update_harness(host: &AgentHost) -> Result<HarnessUpdateResult, String> {
+    let before = probe_harness(host);
     if before.state != HarnessProbeState::Installed {
         return Err(format!(
             "{} cannot be updated because its installation is not ready",
@@ -163,7 +156,7 @@ pub fn update_harness(
     );
     let args = update_args(host);
     let output = run_process(&executable, args, UPDATE_TIMEOUT)?;
-    let after = probe_harness(host, codex_bin);
+    let after = probe_harness(host);
     let (success, already_current) =
         update_outcome(output.exit_code, output.timed_out, &before, &after);
     Ok(HarnessUpdateResult {
@@ -327,36 +320,21 @@ fn terminate_process_tree(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
-fn resolve_harness(host: &AgentHost, codex_bin: Option<&str>) -> Option<PathBuf> {
+fn resolve_harness(host: &AgentHost) -> Option<PathBuf> {
     match host {
         AgentHost::Claude => command_on_path("claude"),
-        AgentHost::Pi => command_on_path("pi"),
-        AgentHost::Codex => {
-            let resolved = resolve_codex_command(codex_bin);
-            let path = PathBuf::from(&resolved);
-            if path.is_file() {
-                Some(path)
-            } else if Path::new(&resolved).components().count() == 1 {
-                command_on_path("codex")
-            } else {
-                None
-            }
-        }
     }
 }
 
 fn update_args(host: &AgentHost) -> &'static [&'static str] {
     match host {
-        AgentHost::Claude | AgentHost::Codex => &["update"],
-        AgentHost::Pi => &["update", "--self", "--no-approve"],
+        AgentHost::Claude => &["update"],
     }
 }
 
 fn harness_label(host: &AgentHost) -> &'static str {
     match host {
         AgentHost::Claude => "Claude Code",
-        AgentHost::Codex => "Codex",
-        AgentHost::Pi => "Pi",
     }
 }
 
@@ -365,14 +343,6 @@ fn install_guidance(host: &AgentHost) -> (&'static str, &'static str) {
         AgentHost::Claude => (
             "https://docs.anthropic.com/en/docs/claude-code/getting-started",
             "npm install -g @anthropic-ai/claude-code",
-        ),
-        AgentHost::Codex => (
-            "https://github.com/openai/codex#installing-and-running-codex-cli",
-            "npm install -g @openai/codex",
-        ),
-        AgentHost::Pi => (
-            "https://github.com/badlogic/pi-mono",
-            "npm install -g @earendil-works/pi-coding-agent",
         ),
     }
 }
@@ -444,7 +414,7 @@ mod tests {
             parse_version("2.1.206 (Claude Code)"),
             Some("2.1.206".into())
         );
-        assert_eq!(parse_version("codex-cli 0.144.1"), Some("0.144.1".into()));
+        assert_eq!(parse_version("some-cli 0.144.1"), Some("0.144.1".into()));
         assert_eq!(parse_version("0.79.10"), Some("0.79.10".into()));
         assert_eq!(parse_version("not a version"), None);
     }
@@ -452,29 +422,20 @@ mod tests {
     #[test]
     fn updater_arguments_are_fixed_and_host_specific() {
         assert_eq!(update_args(&AgentHost::Claude), &["update"]);
-        assert_eq!(update_args(&AgentHost::Codex), &["update"]);
-        assert_eq!(
-            update_args(&AgentHost::Pi),
-            &["update", "--self", "--no-approve"]
-        );
     }
 
     #[test]
     fn update_manager_serializes_mutations_and_releases_lease() {
         let manager = HarnessManager::new();
         let lease = manager.try_begin(&AgentHost::Claude).unwrap();
-        assert!(manager.try_begin(&AgentHost::Pi).is_err());
+        assert!(manager.try_begin(&AgentHost::Claude).is_err());
         drop(lease);
-        assert!(manager.try_begin(&AgentHost::Pi).is_ok());
+        assert!(manager.try_begin(&AgentHost::Claude).is_ok());
     }
 
     #[test]
     fn install_guidance_never_uses_elevation() {
-        for host in [
-            AgentHost::Claude,
-            AgentHost::Codex,
-            AgentHost::Pi,
-        ] {
+        for host in [AgentHost::Claude] {
             let (_, command) = install_guidance(&host);
             assert!(!command.contains("sudo"));
         }
@@ -517,11 +478,11 @@ mod tests {
 
     #[test]
     fn active_session_gate_is_host_specific_and_actionable() {
-        assert!(active_session_error(&AgentHost::Codex, &[]).is_none());
+        assert!(active_session_error(&AgentHost::Claude, &[]).is_none());
         let error =
-            active_session_error(&AgentHost::Codex, &["Review work".into(), "Debug".into()])
+            active_session_error(&AgentHost::Claude, &["Review work".into(), "Debug".into()])
                 .unwrap();
-        assert!(error.contains("Codex"));
+        assert!(error.contains("Claude Code"));
         assert!(error.contains("Review work, Debug"));
     }
 
@@ -587,8 +548,8 @@ mod tests {
     #[test]
     #[ignore = "manual read-only smoke test for operator-installed harnesses"]
     fn probes_operator_installed_harnesses() {
-        let statuses = super::probe_all(None);
-        assert_eq!(statuses.len(), 3);
+        let statuses = super::probe_all();
+        assert_eq!(statuses.len(), 1);
         for status in statuses {
             eprintln!(
                 "{}: {:?} {:?} {:?}",

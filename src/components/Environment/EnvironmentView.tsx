@@ -4,7 +4,7 @@ import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } f
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
 
-const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" };
+const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code" };
 
 /**
  * Read-only view of the harness manifest: approval state, the native-file

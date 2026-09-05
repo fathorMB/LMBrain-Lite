@@ -25,7 +25,6 @@ export function SessionsView({ active }: SessionsViewProps) {
       host: params.host,
       route: params.route,
       model: params.model,
-      codex_bin: params.host === "codex" ? localStorage.getItem("lmbrain.codexBin")?.trim() || undefined : undefined,
       label: params.label,
     });
     setModalOpen(false);

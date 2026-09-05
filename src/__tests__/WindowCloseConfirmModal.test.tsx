@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   stopWatcher: vi.fn().mockResolvedValue(undefined),
   sessionKill: vi.fn().mockResolvedValue(undefined),
   sessions: [
-    { id: "running-1", label: "Codex fix", status: "running" },
+    { id: "running-1", label: "Login fix", status: "running" },
     { id: "exited-1", label: "Old session", status: "exited" },
   ],
 }));

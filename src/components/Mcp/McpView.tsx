@@ -5,11 +5,9 @@ import { LMBRAIN_MCP_TOOLS } from "../../lib/mcpCatalog";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
 
-const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" };
+const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code" };
 const HOST_FILES: Record<string, string> = {
   "claude-code": ".mcp.json → mcpServers.lmbrain-lite",
-  codex: ".codex/config.toml → [mcp_servers.lmbrain-lite]",
-  pi: ".pi/mcp.json → mcpServers.lmbrain-lite",
 };
 
 export function McpView() {
@@ -48,7 +46,7 @@ export function McpView() {
               Written into the repository every time the workspace opens. Agents get the <code>lite_*</code> tools without any setup.
             </p>
             <div className="lt-list">
-              {(plan?.hosts ?? [{ host: "claude-code" }, { host: "codex" }, { host: "pi" }]).map((host) => {
+              {(plan?.hosts ?? [{ host: "claude-code" }]).map((host) => {
                 const ready = "ready" in host ? host.ready : null;
                 return (
                   <div className="lt-item" key={host.host}>

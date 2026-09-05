@@ -15,7 +15,6 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use toml_edit::{value, Array, DocumentMut, Item};
 
 use crate::harness_manifest::{
     canonical_manifest_digest, load_harness_manifest, workspace_identity, BrowserMcpCapability,
@@ -97,58 +96,6 @@ pub fn build_claude_mcp_config(
             servers.remove(BROWSER_MCP_SERVER_KEY);
         }
     }
-    serde_json::to_string_pretty(&value).map_err(|error| error.to_string())
-}
-
-/// Build the `.codex/config.toml` content that registers the `lmbrain` MCP
-/// server, preserving unrelated project Codex settings.
-pub fn build_codex_project_config(
-    existing: Option<&str>,
-    command: &str,
-    root: &str,
-) -> Result<String, String> {
-    let mut doc = match existing {
-        Some(text) if !text.trim().is_empty() => text
-            .parse::<DocumentMut>()
-            .map_err(|error| error.to_string())?,
-        _ => DocumentMut::new(),
-    };
-    doc["mcp_servers"]["lmbrain-lite"]["command"] = value(command);
-    let mut args = Array::new();
-    args.push("--root");
-    args.push(root);
-    doc["mcp_servers"]["lmbrain-lite"]["args"] = value(args);
-    Ok(doc.to_string())
-}
-
-/// Build the `.pi/mcp.json` content for Pi's pinned MCP client extension.
-pub fn build_pi_mcp_config(
-    existing: Option<&str>,
-    command: &str,
-    root: &str,
-) -> Result<String, String> {
-    let mut value: Value = match existing {
-        Some(text) if !text.trim().is_empty() => {
-            serde_json::from_str(text).map_err(|error| error.to_string())?
-        }
-        _ => json!({}),
-    };
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| ".pi/mcp.json must contain a JSON object".to_string())?;
-    let servers = object.entry("mcpServers").or_insert_with(|| json!({}));
-    let servers = servers
-        .as_object_mut()
-        .ok_or_else(|| ".pi/mcp.json mcpServers must be a JSON object".to_string())?;
-    servers.insert(
-        "lmbrain-lite".to_string(),
-        json!({
-            "command": command,
-            "args": ["--root", root],
-            "transport": "stdio",
-            "lifecycle": "eager"
-        }),
-    );
     serde_json::to_string_pretty(&value).map_err(|error| error.to_string())
 }
 
@@ -598,27 +545,6 @@ fn plan_native_file(
                 ),
             )
         }
-        HarnessHost::Codex => {
-            let path = ".codex/config.toml";
-            let existing = read_optional(root.join(path));
-            if let Some(detail) = codex_conflict(existing.as_deref()) {
-                return conflict(path, vec!["mcp_servers.lmbrain-lite"], &detail);
-            }
-            (
-                path,
-                vec!["mcp_servers.lmbrain-lite"],
-                build_codex_project_config(existing.as_deref(), command, &root_text),
-            )
-        }
-        HarnessHost::Pi => {
-            let path = ".pi/mcp.json";
-            let existing = read_optional(root.join(path));
-            (
-                path,
-                vec!["mcpServers.lmbrain-lite"],
-                build_pi_mcp_config(existing.as_deref(), command, &root_text),
-            )
-        }
     };
     let existing = read_optional(root.join(relative));
     match proposed {
@@ -646,24 +572,6 @@ fn plan_native_file(
             }
         }
     }
-}
-
-fn codex_conflict(source: Option<&str>) -> Option<String> {
-    let source = source?;
-    let document = match source.parse::<DocumentMut>() {
-        Ok(document) => document,
-        Err(error) => return Some(format!("invalid Codex TOML: {error}")),
-    };
-    let servers = document.get("mcp_servers")?;
-    let Some(servers) = servers.as_table() else {
-        return Some("mcp_servers must be a TOML table".into());
-    };
-    if let Some(item) = servers.get("lmbrain-lite") {
-        if !matches!(item, Item::Table(_)) {
-            return Some("mcp_servers.lmbrain-lite must be a TOML table".into());
-        }
-    }
-    None
 }
 
 fn conflict(path: &str, owned: Vec<&str>, detail: &str) -> NativeFilePreview {
@@ -1110,22 +1018,6 @@ fn render(
                 BrowserEntry::Managed(config.browser_mcp.as_ref()),
             ),
         ),
-        HarnessHost::Codex => (
-            ".codex/config.toml",
-            build_codex_project_config(
-                read_optional(root.join(".codex/config.toml")).as_deref(),
-                command,
-                &root_text,
-            ),
-        ),
-        HarnessHost::Pi => (
-            ".pi/mcp.json",
-            build_pi_mcp_config(
-                read_optional(root.join(".pi/mcp.json")).as_deref(),
-                command,
-                &root_text,
-            ),
-        ),
     };
     result.map(|content| (relative.into(), content))
 }
@@ -1348,12 +1240,11 @@ mod tests {
         let dir = workspace();
         set_harness_manifest(
             dir.path(),
-            &manifest(json!({"schema_version":1,"hosts":{"pi":{"enabled":true}}})),
+            &manifest(json!({"schema_version":1,"hosts":{"claude-code":{"enabled":true}}})),
         )
         .unwrap();
         let original = r#"{"mcpServers":[]}"#;
-        fs::create_dir(dir.path().join(".pi")).unwrap();
-        fs::write(dir.path().join(".pi/mcp.json"), original).unwrap();
+        fs::write(dir.path().join(".mcp.json"), original).unwrap();
         let plan = plan_harness_configuration(dir.path(), "lmbrain-lite-mcp").unwrap();
         assert!(plan.has_conflicts);
         assert_eq!(
@@ -1361,7 +1252,7 @@ mod tests {
             PreviewAction::Conflicted
         );
         assert_eq!(
-            fs::read_to_string(dir.path().join(".pi/mcp.json")).unwrap(),
+            fs::read_to_string(dir.path().join(".mcp.json")).unwrap(),
             original
         );
     }
@@ -1473,28 +1364,19 @@ mod tests {
         let dir = workspace();
         set_harness_manifest(
             dir.path(),
-            &manifest(
-                json!({"schema_version":1,"hosts":{"claude-code":{"enabled":true},"pi":{"enabled":true}}}),
-            ),
+            &manifest(json!({"schema_version":1,"hosts":{"claude-code":{"enabled":true}}})),
         )
         .unwrap();
         let claude = r#"{"keep":"claude"}"#;
-        let pi = r#"{"keep":"pi"}"#;
-        fs::create_dir(dir.path().join(".pi")).unwrap();
         fs::write(dir.path().join(".mcp.json"), claude).unwrap();
-        fs::write(dir.path().join(".pi/mcp.json"), pi).unwrap();
         let digest =
             canonical_manifest_digest(&load_harness_manifest(dir.path()).unwrap()).unwrap();
 
-        // A failure mid-batch restores every original file.
-        assert!(apply_with_failure(dir.path(), "lmbrain-lite-mcp", &digest, Some(2)).is_err());
+        // A failure after the commit restores the original file.
+        assert!(apply_with_failure(dir.path(), "lmbrain-lite-mcp", &digest, Some(1)).is_err());
         assert_eq!(
             fs::read_to_string(dir.path().join(".mcp.json")).unwrap(),
             claude
-        );
-        assert_eq!(
-            fs::read_to_string(dir.path().join(".pi/mcp.json")).unwrap(),
-            pi
         );
 
         let first = apply_harness_configuration(dir.path(), "lmbrain-lite-mcp", &digest).unwrap();
@@ -1550,7 +1432,7 @@ mod tests {
         let store_path = store(&dir);
         set_harness_manifest(
             dir.path(),
-            &manifest(json!({"schema_version":1,"hosts":{"codex":{"enabled":false}}})),
+            &manifest(json!({"schema_version":1,"hosts":{"claude-code":{"enabled":false}}})),
         )
         .unwrap();
         let digest = harness_approval_status(dir.path(), &store_path)

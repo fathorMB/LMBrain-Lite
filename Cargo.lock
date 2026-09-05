@@ -2046,7 +2046,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lmbrain"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "glob",
@@ -2069,7 +2069,6 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "thiserror 2.0.20",
- "toml_edit 0.22.27",
  "ts-rs",
  "ureq",
  "uuid",
@@ -2077,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "lmbrain-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "fs2",
@@ -2091,13 +2090,12 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "toml 0.8.23",
- "toml_edit 0.22.27",
  "ts-rs",
 ]
 
 [[package]]
 name = "lmbrain-lite-mcp"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "lmbrain-core",
  "serde",

@@ -1,6 +1,6 @@
 [package]
 name = "lmbrain"
-version = "0.1.2"
+version = "0.2.0"
 description = "LMBrain Lite - Markdown project brain for a single lead coding agent"
 authors = ["LMBrain"]
 license = "MIT"
@@ -27,7 +27,6 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-toml_edit.workspace = true
 ts-rs.workspace = true
 uuid.workspace = true
 

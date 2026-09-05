@@ -22,7 +22,7 @@ Installed builds bundle the `lmbrain-lite-mcp` sidecar and the kit. No account, 
 
 1. Launch LMBrain Lite and choose a repository folder.
 2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**.
-3. From **Sessions**, start Claude Code (or Codex, or Pi) and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
+3. From **Sessions**, start Claude Code (natively, or through a local Ollama model) and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
 4. Approve the first milestone on **Roadmap**. Watch **Pulse** while the agent works.
 
 ## Layout
