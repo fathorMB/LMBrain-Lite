@@ -1012,3 +1012,17 @@ select.app-select {
     display: none;
   }
 }
+
+/* Four measured lines, with native ellipsis; metadata is outside the clamp. */
+.lt-note-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  max-height: 6em;
+  line-height: 1.5;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lt-note-full { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
