@@ -54,7 +54,7 @@ pub use kit_feedback::{
 pub use lite::{
     build_digest, log_append, log_read, milestone_create, milestone_set_status,
     milestones_reorder, note_read, note_set, read_roadmap, render_roadmap_index, task_add,
-    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note,
+    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note, NoteSetOutcome,
     ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };

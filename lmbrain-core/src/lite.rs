@@ -752,13 +752,23 @@ pub fn log_append(
     append_log_line(guard.root(), by, target, kind, message)
 }
 
+/// Explicit successful note mutation result; errors never imply a clear.
+#[derive(Debug, Clone, Serialize)]
+pub struct NoteSetOutcome {
+    pub note: Option<Note>,
+    pub cleared: bool,
+}
+
 /// Replace the agent note shown in Pulse. Empty text clears it.
-pub fn note_set(root: impl AsRef<Path>, text: &str, by: &str) -> Result<Option<Note>, LiteError> {
+pub fn note_set(root: impl AsRef<Path>, text: &str, by: &str) -> Result<NoteSetOutcome, LiteError> {
     require_non_empty("by", by)?;
     if text.chars().count() > NOTE_MAX_CHARS {
         return Err(LiteError::Invalid(format!(
             "note is longer than {NOTE_MAX_CHARS} characters"
         )));
+    }
+    if !text.is_empty() && text.trim().is_empty() {
+        return Err(LiteError::Invalid("text must contain a note; use an explicit empty string to clear it".into()));
     }
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
@@ -768,11 +778,24 @@ pub fn note_set(root: impl AsRef<Path>, text: &str, by: &str) -> Result<Option<N
     let content = format!(
         "---\nupdated: {}\nby: {}\n---\n{}\n",
         today(),
-        single_line(by),
+        yaml_scalar(&single_line(by)),
         text
     );
+    // Parse and validate the complete candidate before replacing the prior hand-off.
+    let candidate = Document::parse(&content)?;
+    if candidate.body.trim() != text {
+        return Err(LiteError::Invalid("text did not round-trip in the candidate note".into()));
+    }
+    let outcome = NoteSetOutcome {
+        note: (!text.is_empty()).then(|| Note {
+            text: text.to_string(),
+            by: candidate.value("by"),
+            updated: candidate.value("updated"),
+        }),
+        cleared: text.is_empty(),
+    };
     atomic_write(&path, &content)?;
-    Ok(note_read(guard.root()))
+    Ok(outcome)
 }
 
 fn render_milestone_file(
@@ -1475,10 +1498,10 @@ mod tests {
     fn note_round_trips_and_clears() {
         let dir = workspace();
         assert!(note_read(dir.path()).is_none());
-        let note = note_set(dir.path(), "  Watch the flaky test.  ", "lead").unwrap().unwrap();
+        let note = note_set(dir.path(), "  Watch the flaky test.  ", "lead").unwrap().note.unwrap();
         assert_eq!(note.text, "Watch the flaky test.");
         assert_eq!(note.by.as_deref(), Some("lead"));
-        assert!(note_set(dir.path(), "", "lead").unwrap().is_none());
+        assert!(note_set(dir.path(), "", "lead").unwrap().cleared);
     }
 
     #[test]
