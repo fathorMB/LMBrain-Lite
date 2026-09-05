@@ -12,6 +12,7 @@ const sessionA: SessionInfo = {
   exit_code: null,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 const sessionB: SessionInfo = {
@@ -24,6 +25,7 @@ const sessionB: SessionInfo = {
   exit_code: null,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 const sessionC: SessionInfo = {
@@ -36,6 +38,7 @@ const sessionC: SessionInfo = {
   exit_code: 0,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 describe("sessionReducer (production code)", () => {

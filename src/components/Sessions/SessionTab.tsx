@@ -13,11 +13,10 @@ const HOST_SHORT: Record<string, string> = { claude: "CC" };
 /** One row in the session list. Not a real <button>: it holds a close button. */
 export function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {
   const running = session.status === "running";
+  const where = session.worktree ? ` · wt:${session.worktree}` : "";
   const meta = running
-    ? `running · ${session.host}${session.model ? ` · ${session.model}` : ""}`
-    : session.exit_code === null
-      ? "exited"
-      : `exit ${session.exit_code}`;
+    ? `running · ${session.host}${session.model ? ` · ${session.model}` : ""}${where}`
+    : `${session.exit_code === null ? "exited" : `exit ${session.exit_code}`}${where}`;
   return (
     <div
       role="tab"

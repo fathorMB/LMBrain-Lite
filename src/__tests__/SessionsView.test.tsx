@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SessionsView } from "../components/Sessions/SessionsView";
-import { listOllamaModels, readFile } from "../lib/commands";
+import { getGitWorktrees, listOllamaModels, readFile } from "../lib/commands";
 import type { SessionInfo } from "../types";
 
 const mockWorkspace = vi.hoisted(() => ({
@@ -22,6 +22,7 @@ const runningSession: SessionInfo = {
   exit_code: null,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 const exitedSession: SessionInfo = {
@@ -34,6 +35,7 @@ const exitedSession: SessionInfo = {
   exit_code: 0,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 const failedSession: SessionInfo = {
@@ -46,10 +48,12 @@ const failedSession: SessionInfo = {
   exit_code: 1,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 vi.mock("../lib/commands", () => ({
   listOllamaModels: vi.fn(),
+  getGitWorktrees: vi.fn().mockResolvedValue([]),
   readFile: vi.fn(),
   getSubagentSettings: vi.fn().mockResolvedValue({ max_concurrent: 2 }),
   subagentDispatch: vi.fn(),
@@ -214,6 +218,7 @@ describe("SessionsView", () => {
         model: undefined,
         claude_model: undefined,
         label: "",
+        worktree: undefined,
       })
     );
     expect(listOllamaModels).not.toHaveBeenCalled();
@@ -234,12 +239,49 @@ describe("SessionsView", () => {
         model: undefined,
         claude_model: "haiku",
         label: "",
+        worktree: undefined,
       })
     );
     // The choice only exists on the native route.
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.click(screen.getByRole("button", { name: "Ollama" }));
     expect(screen.queryByRole("combobox", { name: "Claude model" })).toBeNull();
+  });
+
+  // #18: a session may start in a linked worktree, chosen by the name git
+  // registers; the tab then says which tree it is on.
+  it("offers linked worktrees and starts the session in the chosen one", async () => {
+    vi.mocked(getGitWorktrees).mockResolvedValue([
+      { name: "agent-m-01-t-02-api", path: "C:/repo-worktrees/agent-m-01-t-02-api", branch: "agent/m-01-t-02-api", head: "abc1234", prunable: false, locked: false, details: null },
+      { name: "agent-stale", path: "C:/repo-worktrees/agent-stale", branch: "agent/stale", head: null, prunable: true, locked: false, details: null },
+    ]);
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    const tree = (await screen.findByRole("combobox", { name: "Working tree" })) as HTMLSelectElement;
+    expect([...tree.options].map((option) => option.value)).toEqual(["", "agent-m-01-t-02-api"]);
+    fireEvent.change(tree, { target: { value: "agent-m-01-t-02-api" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(mockWorkspace.createSession).toHaveBeenCalledWith({
+        host: "claude",
+        route: "native",
+        model: undefined,
+        claude_model: undefined,
+        label: "",
+        worktree: "agent-m-01-t-02-api",
+      })
+    );
+  });
+
+  it("labels a session on another tree so it never looks like the main one", () => {
+    runningSession.worktree = "agent-m-01-t-02-api";
+    try {
+      render(<SessionsView active />);
+      expect(screen.getByText(/running · claude · wt:agent-m-01-t-02-api/)).toBeDefined();
+    } finally {
+      runningSession.worktree = null;
+    }
   });
 
   it("loads Ollama models when the Ollama route is selected and submits it", async () => {
@@ -259,6 +301,7 @@ describe("SessionsView", () => {
         model: "qwen3.5:cloud",
         claude_model: undefined,
         label: "",
+        worktree: undefined,
       })
     );
   });

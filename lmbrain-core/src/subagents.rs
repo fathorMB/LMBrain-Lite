@@ -133,6 +133,12 @@ pub struct SubagentRequest {
     pub context_reused: Option<bool>,
     /// The sub-agent logged a `report`; the session stays open for review.
     pub awaiting_review: bool,
+    /// The git worktree the sub-agent was given (#18), by the name git
+    /// registers; `None` when it works in the main tree. A rework goes back
+    /// into the same worktree.
+    pub worktree: Option<String>,
+    /// The operator asked for a dedicated worktree while the request queued.
+    pub worktree_requested: bool,
     pub path: String,
     pub malformed: bool,
 }
@@ -194,6 +200,8 @@ pub struct SubagentDispatch {
     pub host_session_id: Option<String>,
     /// `None` for a first dispatch; the route taken for a rework.
     pub route: Option<ReworkRoute>,
+    /// The worktree the session runs in, if not the main tree (#18).
+    pub worktree: Option<String>,
 }
 
 // ─── Reading ──────────────────────────────────────────────────────
@@ -298,6 +306,8 @@ fn parse_request(root: &Path, path: &Path) -> SubagentRequest {
         route: None,
         context_reused: None,
         awaiting_review: false,
+        worktree: None,
+        worktree_requested: false,
         path: rel.clone(),
         malformed: true,
     };
@@ -339,6 +349,8 @@ fn parse_request(root: &Path, path: &Path) -> SubagentRequest {
         route: opt("route").and_then(|v| ReworkRoute::parse(&v)),
         context_reused: document.bool("context_reused"),
         awaiting_review: document.bool("awaiting_review").unwrap_or(false),
+        worktree: opt("worktree"),
+        worktree_requested: document.bool("worktree_requested").unwrap_or(false),
         path: rel,
         malformed: false,
     }
@@ -489,6 +501,9 @@ fn render_request(request: &SubagentRequest) -> String {
     if request.awaiting_review {
         fm.push_str("awaiting_review: true\n");
     }
+    if request.worktree_requested {
+        fm.push_str("worktree_requested: true\n");
+    }
     let route = request.route.map(|route| route.as_str().to_string());
     for (key, value) in [
         ("session_id", &request.session_id),
@@ -497,6 +512,7 @@ fn render_request(request: &SubagentRequest) -> String {
         ("host_session_id", &request.host_session_id),
         ("rework_of", &request.rework_of),
         ("route", &route),
+        ("worktree", &request.worktree),
         ("declined_reason", &request.declined_reason),
         ("closed_reason", &request.closed_reason),
     ] {
@@ -649,6 +665,9 @@ pub fn subagent_request(
         route: None,
         context_reused: None,
         awaiting_review: false,
+        // The worktree follows the work: a rework lands where the original ran.
+        worktree: original.as_ref().and_then(|original| original.worktree.clone()),
+        worktree_requested: false,
         path: format!("{SUBAGENTS_DIR}/{id}.md"),
         malformed: false,
     };
@@ -691,10 +710,16 @@ fn transition(
 /// App only. The operator confirmed the dispatch but every slot is taken:
 /// keep the request pending, remember the choice, and let the app open the
 /// session once a slot frees.
-pub fn subagent_queue(root: &Path, id: &str, model: &str) -> Result<SubagentRequest, LiteError> {
+pub fn subagent_queue(
+    root: &Path,
+    id: &str,
+    model: &str,
+    worktree_requested: bool,
+) -> Result<SubagentRequest, LiteError> {
     let request = transition(root, id, &[SubagentState::Pending], |request| {
         request.queued = true;
         request.model = Some(single_line(model));
+        request.worktree_requested = worktree_requested;
     })?;
     Ok(request)
 }
@@ -705,6 +730,7 @@ pub fn subagent_queue(root: &Path, id: &str, model: &str) -> Result<SubagentRequ
 pub fn subagent_unqueue(root: &Path, id: &str) -> Result<SubagentRequest, LiteError> {
     transition(root, id, &[SubagentState::Pending], |request| {
         request.queued = false;
+        request.worktree_requested = false;
     })
 }
 
@@ -724,6 +750,8 @@ pub fn subagent_mark_dispatched(
         request.host_session_id = dispatch.host_session_id.clone();
         request.route = dispatch.route;
         request.context_reused = dispatch.route.map(ReworkRoute::context_reused);
+        request.worktree = dispatch.worktree.clone();
+        request.worktree_requested = false;
     })?;
     let route_note = match dispatch.route {
         Some(ReworkRoute::Live) => " — rework sent into the running session, context reused",
@@ -731,13 +759,18 @@ pub fn subagent_mark_dispatched(
         Some(ReworkRoute::Fresh) => " — rework in a fresh session, CONTEXT NOT REUSED",
         None => "",
     };
+    let worktree_note = request
+        .worktree
+        .as_deref()
+        .map(|worktree| format!(" in worktree {worktree}"))
+        .unwrap_or_default();
     log_append(
         root,
         "operator",
         Some(&request.task),
         "subagent",
         &format!(
-            "dispatched {id} as sub:{} on {} ({}){route_note}",
+            "dispatched {id} as sub:{} on {} ({}){worktree_note}{route_note}",
             request.name,
             request.host.as_deref().unwrap_or("?"),
             request.model.as_deref().unwrap_or("?")
@@ -846,6 +879,11 @@ pub fn subagent_seed_text(request: &SubagentRequest) -> String {
     ));
     text.push_str("- Do not set tasks or milestone statuses, do not touch the note or the roadmap: the lead owns project state. Do not request sub-agents.\n");
     text.push_str("- Read and change project state only through the `lite_*` tools, never by editing files under `.lmbrain-lite/`.\n");
+    if let Some(worktree) = &request.worktree {
+        text.push_str(&format!(
+            "- You are in the git worktree `{worktree}`, on its own branch. The `.lmbrain-lite/` directory checked out here is a STALE COPY: the `lite_*` tools write to the main tree's project state, so never read or edit those files directly. Commit on this branch; do not merge or rebase.\n"
+        ));
+    }
     if request.files.is_empty() {
         text.push_str("- Stay inside the scope the brief describes.\n");
     } else {
@@ -957,6 +995,7 @@ mod tests {
             model: "haiku".into(),
             host_session_id: Some(session.into()),
             route,
+            worktree: None,
         }
     }
 
@@ -1019,12 +1058,14 @@ mod tests {
     fn only_the_app_transitions_and_transitions_are_ordered() {
         let dir = workspace();
         subagent_request(dir.path(), input()).unwrap();
-        let queued = subagent_queue(dir.path(), "SA-01", "haiku").unwrap();
+        let queued = subagent_queue(dir.path(), "SA-01", "haiku", true).unwrap();
         assert!(queued.queued);
+        assert!(queued.worktree_requested);
         assert_eq!(queued.state, SubagentState::Pending);
         assert_eq!(queued.model.as_deref(), Some("haiku"));
-        assert!(!subagent_unqueue(dir.path(), "SA-01").unwrap().queued);
-        subagent_queue(dir.path(), "SA-01", "haiku").unwrap();
+        let unqueued = subagent_unqueue(dir.path(), "SA-01").unwrap();
+        assert!(!unqueued.queued && !unqueued.worktree_requested);
+        subagent_queue(dir.path(), "SA-01", "haiku", false).unwrap();
 
         let dispatched = subagent_mark_dispatched(dir.path(), "SA-01", &dispatch("sess-1", None)).unwrap();
         assert_eq!(dispatched.state, SubagentState::Dispatched);
@@ -1146,6 +1187,30 @@ mod tests {
         assert_eq!(reread.context_reused, Some(false));
         assert!(log_read(dir.path(), Some(1))[0].message.contains("CONTEXT NOT REUSED"));
         assert!(subagent_seed_text(&original).contains("`kind: report`"));
+    }
+
+    /// #18: the worktree is recorded on dispatch, warned about in the seed,
+    /// and followed by a rework.
+    #[test]
+    fn worktrees_are_recorded_warned_about_and_followed_by_rework() {
+        let dir = workspace();
+        subagent_request(dir.path(), input()).unwrap();
+        let mut in_worktree = dispatch("sess-1", None);
+        in_worktree.worktree = Some("agent-m-01-t-02-validation".into());
+        let dispatched = subagent_mark_dispatched(dir.path(), "SA-01", &in_worktree).unwrap();
+        assert_eq!(dispatched.worktree.as_deref(), Some("agent-m-01-t-02-validation"));
+        assert!(log_read(dir.path(), Some(1))[0].message.contains("in worktree agent-m-01-t-02-validation"));
+        let seed = subagent_seed_text(&dispatched);
+        assert!(seed.contains("STALE COPY"));
+        assert!(seed.contains("`agent-m-01-t-02-validation`"));
+        assert!(!subagent_seed_text(&subagent_read(dir.path(), "SA-01").map(|mut r| { r.worktree = None; r }).unwrap()).contains("STALE COPY"));
+
+        let rework = subagent_request(
+            dir.path(),
+            SubagentRequestInput { rework_of: Some("SA-01".into()), brief: "Again.".into(), ..input() },
+        )
+        .unwrap();
+        assert_eq!(rework.worktree.as_deref(), Some("agent-m-01-t-02-validation"));
     }
 
     #[test]

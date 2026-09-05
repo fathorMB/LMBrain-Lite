@@ -58,6 +58,7 @@ const runningSession: SessionInfo = {
   exit_code: null,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 };
 
 describe("App window close integration", () => {

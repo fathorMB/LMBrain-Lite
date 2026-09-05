@@ -132,7 +132,17 @@ context_reused: boolean | null,
 /**
  * The sub-agent logged a `report`; the session stays open for review.
  */
-awaiting_review: boolean, path: string, malformed: boolean, };
+awaiting_review: boolean, 
+/**
+ * The git worktree the sub-agent was given (#18), by the name git
+ * registers; `None` when it works in the main tree. A rework goes back
+ * into the same worktree.
+ */
+worktree: string | null, 
+/**
+ * The operator asked for a dedicated worktree while the request queued.
+ */
+worktree_requested: boolean, path: string, malformed: boolean, };
 
 export type Skill = { id: string, title: string, 
 /**
@@ -174,7 +184,12 @@ model: string | null,
 /**
  * The Claude model on the native route; `None` leaves the host's default.
  */
-claude_model: ClaudeModel | null, label: string | null, };
+claude_model: ClaudeModel | null, label: string | null, 
+/**
+ * A linked git worktree to run in, by the name git registers (#18). The
+ * path is resolved through git's registry, never taken from the client.
+ */
+worktree: string | null, };
 
 export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, 
 /**
@@ -190,7 +205,12 @@ subagent_request: string | null,
  * The host's own session id, assigned by the app at launch (#22). Claude
  * Code stores its sessions itself, so this survives the LMBrain session.
  */
-host_session_id: string | null, };
+host_session_id: string | null, 
+/**
+ * The worktree the session runs in (#18); `None` for the main tree. A
+ * session on another tree must never look like one on the main tree.
+ */
+worktree: string | null, };
 
 export type SessionOutputPayload = { id: string, data: string, };
 

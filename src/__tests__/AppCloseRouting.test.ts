@@ -14,6 +14,7 @@ const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({
   exit_code: null,
   subagent_request: null,
   host_session_id: null,
+  worktree: null,
 });
 
 describe("routeWindowCloseRequest", () => {

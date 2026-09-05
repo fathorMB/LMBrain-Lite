@@ -474,6 +474,35 @@ fn get_git_worktrees(
     commands::git_details::get_git_worktrees(&root.to_string_lossy())
 }
 
+// Worktree writes (#18): every target resolves through git's registry.
+
+#[tauri::command(async)]
+fn create_git_worktree(
+    state: State<'_, AppState>,
+    branch: String,
+) -> Result<commands::git_details::GitWorktree, String> {
+    let root = workspace_root(&state)?;
+    commands::worktrees::create_worktree(&root, &branch)
+}
+
+#[tauri::command(async)]
+fn remove_git_worktree(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<Vec<commands::git_details::GitWorktree>, String> {
+    let root = workspace_root(&state)?;
+    let sessions = state.sessions.list();
+    commands::worktrees::remove_worktree(&root, &name, &sessions)
+}
+
+#[tauri::command(async)]
+fn prune_git_worktrees(
+    state: State<'_, AppState>,
+) -> Result<Vec<commands::git_details::GitWorktree>, String> {
+    let root = workspace_root(&state)?;
+    commands::worktrees::prune_worktrees(&root)
+}
+
 #[tauri::command(async)]
 fn get_github_pat_configured() -> Result<bool, String> {
     commands::github_integration::get_github_pat().map(|token| token.is_some())
@@ -528,12 +557,16 @@ fn session_start(
     request: SessionStartRequest,
 ) -> Result<String, String> {
     let root = workspace_root(&state)?;
+    // A session may run in a linked worktree (#18): the cwd is resolved through
+    // git's registry, and its `.mcp.json` pins the sidecar's --root to the
+    // main tree so every lite_* call lands in the one project state.
+    let cwd = commands::worktrees::session_cwd(&root, request.worktree.as_deref())?;
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
-    let _ = commands::mcp_registration::register_mcp_server(&root, &mcp_command);
+    let _ = commands::mcp_registration::register_mcp_server_in(&cwd, &mcp_command, &root);
     commands::sessions::preflight_session(&request).map_err(|err| err.to_string())?;
     state
         .sessions
-        .start(&root, app, request)
+        .start(&cwd, app, request)
         .map_err(|err| err.to_string())
 }
 
@@ -599,9 +632,10 @@ fn subagent_dispatch(
     state: State<'_, AppState>,
     id: String,
     model: ClaudeModel,
+    worktree: Option<bool>,
 ) -> Result<SubagentDispatchOutcome, String> {
     let root = workspace_root(&state)?;
-    commands::subagents::dispatch(&app, &state, &root, &id, model)
+    commands::subagents::dispatch(&app, &state, &root, &id, model, worktree.unwrap_or(false))
 }
 
 #[tauri::command(async)]
@@ -841,6 +875,9 @@ pub fn run() {
             get_git_details,
             get_git_file_diff,
             get_git_worktrees,
+            create_git_worktree,
+            remove_git_worktree,
+            prune_git_worktrees,
             get_github_pat_configured,
             save_github_pat,
             delete_github_pat,

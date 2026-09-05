@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { getSubagentSettings, subagentClose, subagentDecline, subagentDispatch } from "../../lib/commands";
-import { modelForTier, REWORK_ROUTE_LABEL, reworkRoute, SUBAGENT_MODELS } from "../../lib/subagents";
+import { agentBranch, modelForTier, REWORK_ROUTE_LABEL, reworkRoute, SUBAGENT_MODELS } from "../../lib/subagents";
 import type { ClaudeModel, ReworkRoute, SessionInfo, SubagentRequest, SubagentSettings } from "../../types";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
 
@@ -77,9 +77,9 @@ export function SubagentRequests() {
           busy={busy === request.id}
           error={errors[request.id]}
           route={request.rework_of ? reworkRouteFor(request.rework_of, requests, state.sessions) : null}
-          onDispatch={(model) =>
+          onDispatch={(model, worktree) =>
             run(request.id, async () => {
-              const outcome = await subagentDispatch(request.id, model);
+              const outcome = await subagentDispatch(request.id, model, worktree);
               if (outcome.session_id) setActiveSession(outcome.session_id);
               return outcome.queued ? outcome.detail : `Dispatched ${request.id} as sub:${request.name} on ${model}.`;
             })
@@ -110,6 +110,7 @@ export function SubagentRequests() {
             </div>
             <div className="lt-subagent-meta lt-mono">
               sub:{request.name} · {request.host ?? "claude"} · {request.model ?? "default"}
+              {request.worktree ? ` · wt:${request.worktree}` : ""}
               {session ? ` · ${session.status}` : " · session gone"}
             </div>
             {request.rework_of && (
@@ -190,11 +191,13 @@ function PendingRequest({
   error?: string;
   /** For a rework: where the dispatch will go, decided before confirming. */
   route: ReworkRoute | null;
-  onDispatch: (model: ClaudeModel) => Promise<void>;
+  onDispatch: (model: ClaudeModel, worktree: boolean) => Promise<void>;
   onDecline: (reason: string) => Promise<void>;
   onWithdraw: () => Promise<void>;
 }) {
   const [model, setModel] = useState<ClaudeModel>(modelForTier(request.tier));
+  const [worktree, setWorktree] = useState(false);
+  const inheritedWorktree = request.worktree;
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -232,7 +235,8 @@ function PendingRequest({
       </details>
       {request.queued ? (
         <div className="lt-subagent-queued">
-          Queued on {request.model ?? model}: every slot is taken{max !== null ? ` (cap ${max})` : ""}. It opens on its own when one frees.
+          Queued on {request.model ?? model}
+          {request.worktree_requested ? ", in a dedicated worktree" : ""}: every slot is taken{max !== null ? ` (cap ${max})` : ""}. It opens on its own when one frees.
         </div>
       ) : (
         <>
@@ -252,6 +256,18 @@ function PendingRequest({
               ))}
             </select>
           </label>
+          {inheritedWorktree ? (
+            <div className="lt-subagent-meta">Runs in worktree <span className="lt-mono">{inheritedWorktree}</span>, where the original work is.</div>
+          ) : (
+            !request.rework_of && (
+              <label className="lt-subagent-worktree">
+                <input type="checkbox" checked={worktree} onChange={(event) => setWorktree(event.target.checked)} aria-label={`Dedicated worktree for ${request.id}`} />
+                <span>
+                  In a dedicated worktree on branch <span className="lt-mono">{agentBranch(request.task, request.name)}</span>
+                </span>
+              </label>
+            )
+          )}
           {full && (
             <div className="lt-subagent-queued">
               Every sub-agent slot is in use{max !== null ? ` (cap ${max})` : ""}. Dispatch queues it until one frees.
@@ -288,7 +304,7 @@ function PendingRequest({
             </button>
           ) : (
             <>
-              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} aria-label={`Dispatch ${request.id}`} onClick={() => void onDispatch(model)}>
+              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} aria-label={`Dispatch ${request.id}`} onClick={() => void onDispatch(model, worktree)}>
                 {busy ? "Working…" : full && route !== "live" ? "Dispatch (queue)" : "Dispatch"}
               </button>
               <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} aria-label={`Decline ${request.id}`} onClick={() => setDeclining(true)}>

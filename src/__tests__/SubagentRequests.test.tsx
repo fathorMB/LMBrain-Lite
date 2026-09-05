@@ -37,6 +37,8 @@ const pending: SubagentRequest = {
   route: null,
   context_reused: null,
   awaiting_review: false,
+  worktree: null,
+  worktree_requested: false,
   path: ".lmbrain-lite/subagents/SA-01.md",
   malformed: false,
 };
@@ -53,6 +55,7 @@ const subSession: SessionInfo = {
   exit_code: null,
   subagent_request: "SA-01",
   host_session_id: null,
+  worktree: null,
 };
 
 describe("SubagentRequests", () => {
@@ -92,10 +95,30 @@ describe("SubagentRequests", () => {
 
     fireEvent.change(model, { target: { value: "haiku" } });
     fireEvent.click(screen.getByRole("button", { name: "Dispatch SA-01" }));
-    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", "haiku"));
+    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", "haiku", false));
     expect(setActiveSession).toHaveBeenCalledWith("sess-1");
     expect(context.refreshSubagents).toHaveBeenCalled();
     expect(context.refreshSessions).toHaveBeenCalled();
+  });
+
+  // #18: a dedicated worktree is an explicit choice on the card, never a
+  // default, and a rework follows the original's worktree instead.
+  it("offers a dedicated worktree on a derived branch, explicitly", async () => {
+    vi.mocked(subagentDispatch).mockResolvedValue({ request: { ...pending, state: "dispatched", worktree: "agent-m-02-t-03-refresh-token-rotation" }, session_id: "sess-1", queued: false, detail: "opened" });
+    renderWithWorkspace(<SubagentRequests />, { state: { subagentRequests: [pending] } });
+
+    const checkbox = screen.getByRole("checkbox", { name: "Dedicated worktree for SA-01" }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByText("agent/m-02-t-03-refresh-token-rotation")).toBeDefined();
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "Dispatch SA-01" }));
+    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", "sonnet", true));
+
+    renderWithWorkspace(<SubagentRequests />, {
+      state: { subagentRequests: [{ ...pending, id: "SA-03", rework_of: "SA-01", worktree: "agent-m-02-t-03-refresh-token-rotation" }] },
+    });
+    expect(screen.queryByRole("checkbox", { name: "Dedicated worktree for SA-03" })).toBeNull();
+    expect(screen.getByText(/Runs in worktree/)).toBeDefined();
   });
 
   it("declines with a reason that is written back for the lead", async () => {

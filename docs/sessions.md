@@ -43,6 +43,29 @@ dispatched sessions like any other and closes their requests with the reason;
 opening a workspace closes requests left `dispatched` by a previous run and
 un-queues queued ones without opening anything.
 
+### Sessions in git worktrees (#18)
+
+`SessionStartRequest.worktree` names a linked worktree by the name git
+registers; the path is resolved through `git worktree list`, never taken
+from the client. The session's cwd is the worktree, its tab says
+`wt:<name>`, and its `.mcp.json` is written in the worktree with the
+sidecar's `--root` pinned to the **main** tree. Code work happens in the
+worktree; every `lite_*` call lands in the main tree's `.lmbrain-lite/`, so
+Pulse stays live and the checked-out copy inside the worktree is a decoy the
+tools never write.
+
+Repository creates worktrees on a branch name (`git worktree add`, in
+`<repo parent>/<repo name>-worktrees/<slug>`, outside the main checkout so
+nothing shows up as untracked), removes them (refused on a dirty tree or a
+live session, naming which), and prunes when git reports something prunable.
+Worktrees with no live session and a clean tree are marked removable; the
+decision stays the operator's, and ending a session never removes one.
+
+The dispatch card offers "in a dedicated worktree": on confirm the app creates
+`agent/<task-id>-<slug>` and dispatches into it, and the request records the
+worktree so the lead reads it back. A rework goes back into the same worktree;
+a missing one is an error, not a fresh worktree.
+
 ### Rework goes back to the sub-agent that did the work (#22)
 
 Every native Claude session is launched under an id the app assigns
