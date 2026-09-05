@@ -183,7 +183,7 @@ select.app-select {
   background: var(--hover);
   border-color: var(--line-2);
 }
-.modal-close-button /* ── Animations ── */
+/* ── Animations ── */
 @keyframes lmfade {
   from {
     opacity: 0;

@@ -59,6 +59,11 @@ jobs:
       - name: Test frontend
         run: pnpm test --run
 
+      # tsc does not touch CSS, and the production minifier is stricter than the
+      # dev server: a stylesheet can typecheck, lint, test and still fail here.
+      - name: Build frontend
+        run: pnpm build
+
       - name: Build MCP sidecar
         run: cargo build --release -p lmbrain-lite-mcp
 
