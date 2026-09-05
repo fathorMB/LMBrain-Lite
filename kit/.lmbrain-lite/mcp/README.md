@@ -3,8 +3,7 @@
 The repository-scoped `lmbrain-lite-mcp` server is registered **automatically** when the LMBrain Lite app opens a workspace.
 
 - **Claude Code**: `.mcp.json` at the workspace root gets a `lmbrain-lite` server entry pointing at the binary with `--root <workspace>`.
-- **Codex**: `.codex/config.toml` gets `[mcp_servers.lmbrain-lite]`, and the workspace is trusted in the user's Codex config.
-- **Pi**: `.pi/mcp.json` gets the same entry.
+- **Antigravity**: the same entry is merged into its user-global `mcp_config.json` when an installation is detectable.
 
 The command resolves via `LMBRAIN_MCP_BIN`, then a binary next to the app executable, then `PATH`.
 
@@ -22,6 +21,8 @@ The command resolves via `LMBRAIN_MCP_BIN`, then a binary next to the app execut
 | `lite_task_set` | Set a task open, done, or blocked (with reason). |
 | `lite_log` | Append one log line. |
 | `lite_note_set` | Replace the Pulse note. |
+| `lite_subagent_request` | Ask the operator to dispatch a sub-agent for one bounded job (task, brief, files, done-when, tier). The app picks the model from the tier. With `rework_of`, sends rework back to the sub-agent that did the work. |
+| `lite_subagent_list` | Every sub-agent request with its state, the session and model that served it, the reason when declined, whether it awaits review, and for a rework the route taken and `context_reused`. |
 | `dream_capture` | Capture a dream during an invited session. |
 | `lmbrain_feedback_record` / `_report` / `_resolve` | Kit feedback report. |
 | `harness_*` | Harness manifest intent, approval, plan, apply, drift. |

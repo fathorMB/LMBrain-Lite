@@ -6,9 +6,10 @@ const mocks = vi.hoisted(() => ({
   setShowWindowCloseConfirm: vi.fn(),
   destroy: vi.fn().mockResolvedValue(undefined),
   stopWatcher: vi.fn().mockResolvedValue(undefined),
+  browserStop: vi.fn().mockResolvedValue(undefined),
   sessionKill: vi.fn().mockResolvedValue(undefined),
   sessions: [
-    { id: "running-1", label: "Codex fix", status: "running" },
+    { id: "running-1", label: "Login fix", status: "running" },
     { id: "exited-1", label: "Old session", status: "exited" },
   ],
 }));
@@ -21,6 +22,7 @@ vi.mock("../hooks/useWorkspace", () => ({
 }));
 vi.mock("../lib/commands", () => ({
   stopWatcher: mocks.stopWatcher,
+  browserStop: mocks.browserStop,
   sessionKill: mocks.sessionKill,
 }));
 vi.mock("@tauri-apps/api/window", () => ({

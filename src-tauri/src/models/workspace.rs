@@ -59,6 +59,11 @@ pub struct WorkspaceInfo {
     pub bundled_kit_version: String,
     pub bundled_kit_path: String,
     pub kit_migration_status: KitMigrationStatus,
+    /// Present when the repository holds an LMBrain standard `.lmbrain/`
+    /// (#23). With no `.lmbrain-lite/` beside it, the picker offers the
+    /// take-over instead of a bare initialize; with one, the archive is
+    /// only reported.
+    pub standard_project: Option<crate::commands::takeover::StandardProjectInventory>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

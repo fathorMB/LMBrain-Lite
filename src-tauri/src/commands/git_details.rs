@@ -414,7 +414,7 @@ fn run_git(repo_path: &str, args: &[&str]) -> Result<String, String> {
     run_git_raw(repo_path, args).map(|output| output.trim().to_string())
 }
 
-fn run_git_raw(repo_path: &str, args: &[&str]) -> Result<String, String> {
+pub(crate) fn run_git_raw(repo_path: &str, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new("git");
     command.args(["-C", repo_path]);
     command.args(args);

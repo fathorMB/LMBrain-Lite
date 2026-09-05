@@ -113,6 +113,7 @@ function setWorkspace(status: string) {
     bundled_kit_version: "0.1.2",
     bundled_kit_path: "C:/app/kit/.lmbrain-lite",
     kit_migration_status: status,
+    standard_project: null,
   };
 }
 

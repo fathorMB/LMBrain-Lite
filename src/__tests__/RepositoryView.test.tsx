@@ -104,9 +104,14 @@ const mockGitHubDashboard: GitHubDashboard = {
   ],
 };
 
+vi.mock("../hooks/useWorkspace", () => ({ useWorkspace: () => ({ state: { sessions: [] } }) }));
+
 vi.mock("../lib/commands", () => ({
   getGitDetails: vi.fn(async () => mockGitDetails),
   getGitWorktrees: vi.fn(async () => []),
+  createGitWorktree: vi.fn(async () => ({})),
+  removeGitWorktree: vi.fn(async () => []),
+  pruneGitWorktrees: vi.fn(async () => []),
   getGitFileDiff: vi.fn(async () => ({ path: "src/App.tsx", diff: "", binary: false, truncated: false })),
   getGitHubPatConfigured: vi.fn(async () => true),
   getGitHubDashboard: vi.fn(async () => mockGitHubDashboard),
@@ -200,6 +205,19 @@ describe("RepositoryView", () => {
     await waitFor(() => expect(screen.getByText("Worktrees · 2")).toBeDefined());
     expect(screen.getAllByText("agent/fix-97").length).toBeGreaterThan(0);
     expect(screen.getByText("PRUNABLE")).toBeDefined();
+
+    // #18: create, remove and prune go through the backend by name; prune is
+    // offered only because git reports something prunable.
+    fireEvent.change(screen.getByLabelText("New worktree branch"), { target: { value: "agent/m-01-t-02-api" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(commands.createGitWorktree).toHaveBeenCalledWith("agent/m-01-t-02-api"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove worktree agent-fix-97" }));
+    await waitFor(() => expect(commands.removeGitWorktree).toHaveBeenCalledWith("agent-fix-97"));
+    expect(screen.queryByRole("button", { name: "Remove worktree agent-stale" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Prune" }));
+    await waitFor(() => expect(commands.pruneGitWorktrees).toHaveBeenCalled());
+    // The dirty worktree is not a removal candidate.
+    expect(screen.queryByText("REMOVABLE")).toBeNull();
 
     const scope = screen.getByLabelText("Changed files scope") as HTMLSelectElement;
     // The prunable worktree is not selectable as a scope.

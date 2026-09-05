@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentHost,
+  BrowserStatus,
+  ClaudeModel,
+  InsightsData,
+  SubagentDispatchOutcome,
+  SubagentRequest,
+  SubagentSettings,
+  TakeoverResult,
   DesignMockup,
   DesignMockupHtml,
   DirEntry,
@@ -30,7 +37,6 @@ import type {
   ModelRoute,
   OllamaModel,
   ParsedDocument,
-  PiPreparationResult,
   ProjectStatistics,
   PulseData,
   Roadmap,
@@ -53,16 +59,17 @@ export async function initializeWorkspaceKit(path: string): Promise<WorkspaceInf
   return invoke("initialize_workspace_kit", { path });
 }
 
+/** The mechanical take-over of an LMBrain standard project (#23); `.lmbrain/` is never written. */
+export async function takeoverStandardProject(path: string): Promise<TakeoverResult> {
+  return invoke("takeover_standard_project", { path });
+}
+
 export async function listRecentWorkspaces(): Promise<WorkspaceSummary[]> {
   return invoke("list_recent_workspaces");
 }
 
 export async function removeRecentWorkspace(path: string): Promise<void> {
   return invoke("remove_recent_workspace", { path });
-}
-
-export async function preparePiIntegration(): Promise<PiPreparationResult> {
-  return invoke("prepare_pi_integration");
 }
 
 // ─── Files ───────────────────────────────────────────────────────
@@ -130,6 +137,12 @@ export async function getDiagnostics(): Promise<KitDiagnostic[]> {
   return invoke("get_diagnostics");
 }
 
+// ─── Insights (#21) ──────────────────────────────────────────────
+
+export async function getInsights(): Promise<InsightsData> {
+  return invoke("get_insights");
+}
+
 // ─── Design ──────────────────────────────────────────────────────
 
 export async function getDesignMockups(): Promise<DesignMockup[]> {
@@ -189,6 +202,20 @@ export async function getGitWorktrees(): Promise<GitWorktree[]> {
   return invoke("get_git_worktrees");
 }
 
+// Worktree writes (#18): the backend resolves every target through git's registry.
+
+export async function createGitWorktree(branch: string): Promise<GitWorktree> {
+  return invoke("create_git_worktree", { branch });
+}
+
+export async function removeGitWorktree(name: string): Promise<GitWorktree[]> {
+  return invoke("remove_git_worktree", { name });
+}
+
+export async function pruneGitWorktrees(): Promise<GitWorktree[]> {
+  return invoke("prune_git_worktrees");
+}
+
 export async function getGitHubPatConfigured(): Promise<boolean> {
   return invoke("get_github_pat_configured");
 }
@@ -225,8 +252,10 @@ export interface SessionStartRequest {
   host: AgentHost;
   route: ModelRoute;
   model?: string;
+  claude_model?: ClaudeModel;
   label?: string;
-  codex_bin?: string;
+  /** A linked worktree to run in, by the name git registers (#18). */
+  worktree?: string;
 }
 
 export async function sessionStart(request: SessionStartRequest): Promise<string> {
@@ -261,10 +290,50 @@ export async function listOllamaModels(): Promise<OllamaModel[]> {
   return invoke("list_ollama_models");
 }
 
+// ─── App-hosted browser (#16) ────────────────────────────────────
+
+export async function browserStatus(): Promise<BrowserStatus> {
+  return invoke("browser_status");
+}
+
+export async function browserStart(): Promise<BrowserStatus> {
+  return invoke("browser_start");
+}
+
+export async function browserStop(): Promise<BrowserStatus> {
+  return invoke("browser_stop");
+}
+
+// ─── Sub-agents (#17) ────────────────────────────────────────────
+
+export async function subagentList(): Promise<SubagentRequest[]> {
+  return invoke("subagent_list");
+}
+
+export async function subagentDispatch(id: string, model: ClaudeModel, worktree = false): Promise<SubagentDispatchOutcome> {
+  return invoke("subagent_dispatch", { id, model, worktree });
+}
+
+export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {
+  return invoke("subagent_decline", { id, reason });
+}
+
+export async function subagentClose(id: string): Promise<SubagentRequest> {
+  return invoke("subagent_close", { id });
+}
+
+export async function getSubagentSettings(): Promise<SubagentSettings> {
+  return invoke("get_subagent_settings");
+}
+
+export async function setSubagentMaxConcurrent(value: number): Promise<SubagentSettings> {
+  return invoke("set_subagent_max_concurrent", { value });
+}
+
 // ─── Harnesses ───────────────────────────────────────────────────
 
-export async function probeHarnesses(codexBin?: string): Promise<HarnessStatus[]> {
-  return invoke("probe_harnesses", { codexBin });
+export async function probeHarnesses(): Promise<HarnessStatus[]> {
+  return invoke("probe_harnesses");
 }
 
 export async function updateHarness(request: HarnessUpdateRequest): Promise<HarnessUpdateResult> {

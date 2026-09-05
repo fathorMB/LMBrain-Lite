@@ -75,6 +75,172 @@ export type ProjectDigest = { project: string, kit_version: string, milestones: 
  */
 progress: number, };
 
+export type SubagentTier = "implementation" | "mechanical" | "research";
+
+export type SubagentState = "pending" | "dispatched" | "declined" | "closed";
+
+export type ReworkRoute = "live" | "resumed" | "fresh";
+
+export type SubagentRequest = { id: string, 
+/**
+ * `M-NN` or `M-NN/T-NN`.
+ */
+task: string, title: string, 
+/**
+ * The `sub:<name>` the session is labelled with and the sub-agent logs as.
+ */
+name: string, tier: SubagentTier, state: SubagentState, created: string, updated: string, by: string, 
+/**
+ * Workspace-relative paths the sub-agent may touch.
+ */
+files: Array<string>, brief: string, done_when: string, 
+/**
+ * The operator confirmed the dispatch while every slot was taken; the app
+ * opens the session on its own once one frees.
+ */
+queued: boolean, 
+/**
+ * LMBrain session id that served the request, once dispatched.
+ */
+session_id: string | null, host: string | null, 
+/**
+ * The model the tier resolved to (or the operator chose), once dispatched
+ * or queued. Informational for the lead; never a string it supplied.
+ */
+model: string | null, declined_reason: string | null, closed_reason: string | null, 
+/**
+ * The host's own session id, assigned by the app at launch (#22). Route 2
+ * of a rework resumes it after the LMBrain session is gone.
+ */
+host_session_id: string | null, 
+/**
+ * The earlier request this one reworks (#22). Rework goes back to the
+ * sub-agent that did the work.
+ */
+rework_of: string | null, 
+/**
+ * How a rework reached its sub-agent: `live` (into the running session),
+ * `resumed` (the host reopened its own session), or `fresh` (a new
+ * session that had to be told everything).
+ */
+route: ReworkRoute | null, 
+/**
+ * Set on every dispatched rework: `false` means the sub-agent does not
+ * remember the previous attempt and the lead must restate what matters.
+ */
+context_reused: boolean | null, 
+/**
+ * The sub-agent logged a `report`; the session stays open for review.
+ */
+awaiting_review: boolean, 
+/**
+ * The git worktree the sub-agent was given (#18), by the name git
+ * registers; `None` when it works in the main tree. A rework goes back
+ * into the same worktree.
+ */
+worktree: string | null, 
+/**
+ * The operator asked for a dedicated worktree while the request queued.
+ */
+worktree_requested: boolean, path: string, malformed: boolean, };
+
+export type ActorCount = { 
+/**
+ * `lead`, `sub`, `operator`, or `other`.
+ */
+kind: string, count: number, };
+
+export type ActivityBucket = { 
+/**
+ * `YYYY-MM-DD`.
+ */
+day: string, total: number, by_kind: Array<ActorCount>, };
+
+export type ActivitySeries = { 
+/**
+ * One bucket per day that has entries, oldest first.
+ */
+buckets: Array<ActivityBucket>, 
+/**
+ * Calendar days between the first and the last entry, inclusive.
+ */
+span_days: number, 
+/**
+ * Entries with a parseable timestamp: the denominator of the chart.
+ */
+denominator: number, 
+/**
+ * Enough distinct days to draw; below that the section says so.
+ */
+enough: boolean, };
+
+export type MilestoneLeadTime = { id: string, title: string, created: string, done_at: string, days: number, 
+/**
+ * `logged`: from the `status` entry that set it done. `updated-date`:
+ * no such entry, so the milestone's `updated` date stands in (lower
+ * confidence).
+ */
+confidence: string, };
+
+export type Exclusion = { id: string, reason: string, };
+
+export type LeadTimeReport = { milestones: Array<MilestoneLeadTime>, excluded: Array<Exclusion>, median_days: number | null, 
+/**
+ * Milestones marked done: the denominator.
+ */
+denominator: number, low_confidence: number, };
+
+export type BlockedTask = { milestone_id: string, task_id: string, title: string, reason: string | null, };
+
+export type IdleMilestone = { id: string, title: string, 
+/**
+ * Timestamp of the last log entry against it, or `None` when nothing was
+ * ever logged against it.
+ */
+last_entry: string | null, 
+/**
+ * Days since that entry, or since `created` when nothing was logged.
+ */
+days_idle: number | null, stalled: boolean, };
+
+export type StalledReport = { blocked_tasks: Array<BlockedTask>, 
+/**
+ * Every `active` milestone, longest idle first.
+ */
+active: Array<IdleMilestone>, stalled_after_days: number, };
+
+export type ActorStat = { 
+/**
+ * The exact `by` value: `lead`, `sub:<name>`, `operator`, ...
+ */
+actor: string, kind: string, entries: number, targets_touched: number, };
+
+export type ActorSplit = { actors: Array<ActorStat>, 
+/**
+ * All parsed entries: the denominator.
+ */
+denominator: number, };
+
+export type Cadence = { last_entry: string | null, hours_since_last: number | null, longest_gap_hours: number | null, longest_gap_from: string | null, longest_gap_to: string | null, 
+/**
+ * At least two timestamped entries, so a gap exists.
+ */
+enough: boolean, };
+
+export type Count = { key: string, count: number, };
+
+export type DelegationReport = { total: number, by_state: Array<Count>, by_tier: Array<Count>, by_host: Array<Count>, reworks: number, context_not_reused: number, };
+
+export type WorktreeReport = { requests_in_worktrees: number, distinct_worktrees: number, requests_total: number, };
+
+export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number, 
+/**
+ * One line per exclusion, naming the metric and the count.
+ */
+notes: Array<string>, };
+
+export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, delegation: DelegationReport | null, worktrees: WorktreeReport | null, reliability: Reliability, };
+
 export type Skill = { id: string, title: string, 
 /**
  * Free text from frontmatter; defaults to `active`.
@@ -99,21 +265,79 @@ export type GitInfo = { branch: string | null, is_clean: boolean | null, current
 
 export type ParsedDocument = { path: string, frontmatter: Record<string, unknown>, body: string, wikilinks: Array<string>, diagnostics: Array<string>, malformed: boolean, };
 
-export type AgentHost = "claude" | "codex" | "pi";
+export type AgentHost = "claude";
+
+export type ClaudeModel = "opus" | "sonnet" | "haiku";
 
 export type ModelRoute = "native" | "ollama";
 
 export type SessionStatus = "running" | "exited";
 
-export type SessionStartRequest = { host: AgentHost, route: ModelRoute, model: string | null, label: string | null, codex_bin: string | null, };
+export type SessionStartRequest = { host: AgentHost, route: ModelRoute, 
+/**
+ * The Ollama model on the Ollama route.
+ */
+model: string | null, 
+/**
+ * The Claude model on the native route; `None` leaves the host's default.
+ */
+claude_model: ClaudeModel | null, label: string | null, 
+/**
+ * A linked git worktree to run in, by the name git registers (#18). The
+ * path is resolved through git's registry, never taken from the client.
+ */
+worktree: string | null, };
 
-export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, model: string | null, status: SessionStatus, exit_code: number | null, };
+export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, 
+/**
+ * The model the session runs on, for display: the Ollama model or the
+ * Claude alias. `None` when the host's default is in use.
+ */
+model: string | null, status: SessionStatus, exit_code: number | null, 
+/**
+ * The sub-agent request (`SA-NN`) this session was dispatched for, if any.
+ */
+subagent_request: string | null, 
+/**
+ * The host's own session id, assigned by the app at launch (#22). Claude
+ * Code stores its sessions itself, so this survives the LMBrain session.
+ */
+host_session_id: string | null, 
+/**
+ * The worktree the session runs in (#18); `None` for the main tree. A
+ * session on another tree must never look like one on the main tree.
+ */
+worktree: string | null, };
 
 export type SessionOutputPayload = { id: string, data: string, };
 
 export type SessionExitPayload = { id: string, code: number | null, };
 
 export type OllamaModel = { name: string, cloud: boolean, capabilities: Array<string>, };
+
+export type SubagentSettings = { max_concurrent: number, };
+
+export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };
+
+export type BrowserState = "not-started" | "starting" | "running" | "stopped";
+
+export type NavigationEntry = { at: string, url: string, title: string, };
+
+export type BrowserStatus = { state: BrowserState, 
+/**
+ * Why it is in that state, when that is worth saying.
+ */
+reason: string | null, url: string | null, title: string | null, history: Array<NavigationEntry>, headed: boolean, 
+/**
+ * The workspace the browser belongs to, when running.
+ */
+workspace: string | null, };
+
+export type BrowserFramePayload = { 
+/**
+ * Base64 JPEG, straight from CDP.
+ */
+data: string, width: number, height: number, };
 
 export type StatusCount = { status: string, count: number, };
 
@@ -133,7 +357,38 @@ export type KitMigrationStatus = "up-to-date" | "migration-available" | "project
 
 export type WorkspaceSummary = { path: string, name: string, health: KitHealth, last_opened: string, branch: string | null, is_clean: boolean | null, };
 
-export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, };
+export type FamilyCount = { family: string, count: number, 
+/**
+ * Where it goes in Lite, or why it goes nowhere.
+ */
+note: string, };
+
+export type StandardMilestone = { id: string, title: string, status: string, 
+/**
+ * Specs the standard roadmap references from this milestone.
+ */
+specs: number, };
+
+export type StandardProjectInventory = { milestones: Array<StandardMilestone>, specs_by_state: Array<FamilyCount>, specs_total: number, 
+/**
+ * Families carried across as files: knowledge, skills, design, reports.
+ */
+carried: Array<FamilyCount>, 
+/**
+ * Families with no destination in Lite at all.
+ */
+left_behind: Array<FamilyCount>, has_status: boolean, has_project: boolean, };
+
+export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, 
+/**
+ * Present when the repository holds an LMBrain standard `.lmbrain/`
+ * (#23). With no `.lmbrain-lite/` beside it, the picker offers the
+ * take-over instead of a bare initialize; with one, the archive is
+ * only reported.
+ */
+standard_project: StandardProjectInventory | null, };
+
+export type TakeoverResult = { info: WorkspaceInfo, carried: Array<FamilyCount>, agents_md_rewritten: boolean, mcp_registered: boolean, baseline_recorded: boolean, };
 
 export type WorkspaceRegistry = { recent: Array<WorkspaceSummary>, pinned: Array<string>, };
 
@@ -143,7 +398,7 @@ export type HarnessProbeState = "installed" | "missing" | "error";
 
 export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, };
 
-export type HarnessUpdateRequest = { host: AgentHost, codex_bin: string | null, };
+export type HarnessUpdateRequest = { host: AgentHost, };
 
 export type HarnessUpdateResult = { host: AgentHost, success: boolean, already_current: boolean, before: HarnessStatus, after: HarnessStatus, exit_code: number | null, timed_out: boolean, stdout: string, stderr: string, };
 

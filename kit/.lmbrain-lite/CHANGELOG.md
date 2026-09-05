@@ -2,6 +2,17 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.2.0 — 2026-09-05
+
+- `UPGRADING.md`: describes the assisted Pulse migration, confirmation and backup, and the agent/manual fallback for locally edited or unverified files.
+- `AGENT.md`: the sub-agent section is rewritten around the request flow. The lead asks with `lite_subagent_request`, the operator dispatches or declines in Sessions, the lead reads the outcome back with `lite_subagent_list`. Sub-agents still own no project state and cannot request sub-agents (#17).
+- `templates/subagent-brief.md`: what a request must contain; `templates/carve-out-prompt.md` now routes the carved-out slice through a request instead of a chat prompt (#17).
+- `AGENT.md`: a project taken over from LMBrain standard keeps `.lmbrain/` as legacy, read-only material; project state lives in `.lmbrain-lite/` and changes only through the `lite_*` tools. `templates/takeover-prompt.md` drives the conversion of the standard roadmap, specs and status through the tools, without inventing work (#23).
+- `AGENT.md`: a Worktrees section. Sessions may run in a linked git worktree; project state stays in the main tree through the `lite_*` tools, and the `.lmbrain-lite/` copy inside a worktree is a stale copy never to be read or edited directly. `templates/subagent-brief.md` states the same rule for the sub-agent (#18).
+- `AGENT.md`: rework goes back to the sub-agent that did the work, with `rework_of` and only the feedback in the brief; the three routes and what `context_reused: false` means for the lead. A sub-agent that logged its `report` stays open, awaiting review (#22).
+- `mcp/README.md`: the two sub-agent tools (#17).
+- `OPERATOR.md`, `mcp/README.md`: Claude Code is the only host the app launches. The Codex and Pi hosts and their registration files are gone (#19).
+
 ## 0.1.2 — 2026-09-05
 
 - `templates/dreaming-session-prompt.md`: operator invitation to a bounded dreaming session, with the limits `dream_capture` assumes.

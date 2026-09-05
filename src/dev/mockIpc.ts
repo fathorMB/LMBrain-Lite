@@ -35,27 +35,27 @@ const visualHarnesses = [
     install_url: "https://example.com/claude",
     install_command: "npm install -g @anthropic-ai/claude-code",
   },
+];
+const visualSubagents = [
   {
-    host: "codex",
-    label: "Codex",
-    state: "installed",
-    executable: "C:\\Tools\\codex.exe",
-    version: "0.144.1",
-    detail: null,
-    probed_at: "2026-07-11T10:00:00+02:00",
-    install_url: "https://example.com/codex",
-    install_command: "npm install -g @openai/codex",
+    id: "SA-01", task: "M-02/T-03", title: "Refresh-token rotation", name: "refresh-token-rotation", tier: "implementation", state: "pending",
+    created: "2026-09-05T10:12", updated: "2026-09-05T10:12", by: "lead",
+    files: ["src/auth/refresh.ts", "src/auth/refresh.test.ts"],
+    brief: "Implement rotation of refresh tokens on every use. The contract is in knowledge/auth.md; keep the existing session cookie shape.",
+    done_when: "vitest passes and the new test covers a reused token.",
+    queued: false, session_id: null, host: null, model: null, declined_reason: null, closed_reason: null,
+    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
+    worktree: null, worktree_requested: false,
+    path: ".lmbrain-lite/subagents/SA-01.md", malformed: false,
   },
   {
-    host: "pi",
-    label: "Pi",
-    state: "missing",
-    executable: null,
-    version: null,
-    detail: "Executable not found",
-    probed_at: "2026-07-11T10:00:00+02:00",
-    install_url: "https://example.com/pi",
-    install_command: "npm install -g @earendil-works/pi-coding-agent",
+    id: "SA-02", task: "M-02", title: "Audit dependencies", name: "audit-dependencies", tier: "research", state: "declined",
+    created: "2026-09-04T16:40", updated: "2026-09-04T16:45", by: "lead", files: [],
+    brief: "List every dependency with a known advisory.", done_when: "A table in knowledge/deps.md.",
+    queued: false, session_id: null, host: null, model: null, declined_reason: "Not now: finish M-02 first", closed_reason: null,
+    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
+    worktree: null, worktree_requested: false,
+    path: ".lmbrain-lite/subagents/SA-02.md", malformed: false,
   },
 ];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:
@@ -151,7 +151,7 @@ const wikilinkIndex: Record<string, string[]> = {
 
 const workspace: WorkspaceInfo = {
   path: "C:\\Git\\atlas-api", name: "atlas-api", kit_version: "0.1.0", health: "ok", diagnostics: [], branch: "feat/login", is_clean: false,
-  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: "0.1.0", bundled_kit_version: "0.1.0", bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: "up-to-date",
+  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: "0.1.0", bundled_kit_version: "0.1.0", bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: "up-to-date", standard_project: null,
 };
 const recent: WorkspaceSummary[] = [
   { path: "C:\\Git\\atlas-api", name: "atlas-api", health: "ok", last_opened: "today 11:52", branch: null, is_clean: null },
@@ -177,7 +177,27 @@ export function installMockIpc() {
       case "get_git_info": return { branch: "feat/login", is_clean: false, current_commit: "a41c9e2" };
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
-      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null }];
+      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null, host_session_id: null, worktree: null }];
+      case "subagent_list": return visualSubagents;
+      case "get_insights": return {
+        generated_at: "2026-09-05T12:00",
+        activity: { buckets: [
+          { day: "2026-09-01", total: 3, by_kind: [{ kind: "lead", count: 2 }, { kind: "operator", count: 1 }] },
+          { day: "2026-09-02", total: 5, by_kind: [{ kind: "lead", count: 4 }, { kind: "sub", count: 1 }] },
+          { day: "2026-09-04", total: 2, by_kind: [{ kind: "lead", count: 2 }] },
+        ], span_days: 4, denominator: 10, enough: true },
+        lead_time: { milestones: [{ id: "M-01", title: "Login", created: "2026-09-01", done_at: "2026-09-04T09:00", days: 3.4, confidence: "logged" }], excluded: [], median_days: 3.4, denominator: 1, low_confidence: 0 },
+        stalled: { blocked_tasks: [], active: [{ id: "M-02", title: "Search", last_entry: "2026-09-04T18:00", days_idle: 0.7, stalled: false }], stalled_after_days: 21 },
+        actors: { actors: [{ actor: "lead", kind: "lead", entries: 8, targets_touched: 5 }, { actor: "sub:tests", kind: "sub", entries: 1, targets_touched: 1 }, { actor: "operator", kind: "operator", entries: 1, targets_touched: 1 }], denominator: 10 },
+        cadence: { last_entry: "2026-09-04T18:00", hours_since_last: 18, longest_gap_hours: 40, longest_gap_from: "2026-09-02T18:00", longest_gap_to: "2026-09-04T10:00", enough: true },
+        delegation: { total: 2, by_state: [{ key: "declined", count: 1 }, { key: "pending", count: 1 }], by_tier: [{ key: "implementation", count: 1 }, { key: "research", count: 1 }], by_host: [], reworks: 0, context_not_reused: 0 },
+        worktrees: null,
+        reliability: { log_lines_parsed: 10, unparseable_timestamps: 0, milestones_total: 2, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
+      };
+      case "browser_status": return { state: "not-started", reason: null, url: null, title: null, history: [], headed: true, workspace: null };
+      case "browser_start": return { state: "stopped", reason: "no Chromium in the mock", url: null, title: null, history: [], headed: true, workspace: null };
+      case "browser_stop": return { state: "stopped", reason: "stopped by the operator", url: null, title: null, history: [], headed: true, workspace: null };
+      case "get_subagent_settings": return { max_concurrent: 2 };
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
       case "get_project_log": return log;

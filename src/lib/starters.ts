@@ -25,9 +25,9 @@ export const STARTERS: Array<{ title: string; hint: string; template: string; te
   },
   {
     title: "Carve out an isolated feature",
-    hint: "Hand a slice to a second agent · review it here after",
+    hint: "Request a sub-agent for a slice · dispatch it here · review after",
     template: "carve-out-prompt.md",
-    text: "Call lite_digest first. From the work in progress, carve out one small feature that another agent could build in isolation, with no access to this session: narrow surface, few dependencies on what is currently in flight, and a result I can drop back into the branch. Then write me, in this chat only, a self-contained prompt for that agent — what to build, which files it may touch, the contract it must respect, and how it can tell it is done. Do not write it into the kit, do not build it yourself, and do not change the roadmap. I will bring the resulting code back to you for review; you own that review against this brief and its acceptance criteria.",
+    text: "Call lite_digest first. From the work in progress, carve out one small feature that another agent could build in isolation, with no access to this session: narrow surface, few dependencies on what is currently in flight, and a result that drops back into the branch. Then request a sub-agent for it with lite_subagent_request: the task it serves, a self-contained brief (what to build, what is already decided, what not to touch), the files it may touch, how it can tell it is done, and the tier that names the kind of work. Do not build it yourself and do not change the roadmap. I will dispatch or decline the request in Sessions; read the outcome back with lite_subagent_list. When the work comes back, you own the review against your brief and its exit criterion.",
   },
 ];
 

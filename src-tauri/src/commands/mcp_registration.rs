@@ -31,11 +31,19 @@ pub fn build_mcp_config(
 /// Write/refresh `.mcp.json` at the workspace root. Idempotent: it rewrites only
 /// when the resulting content differs from what is already on disk.
 pub fn register_mcp_server(root: &Path, command: &str) -> Result<PathBuf, AppError> {
-    let config_path = root.join(".mcp.json");
+    register_mcp_server_in(root, command, root)
+}
+
+/// Write `.mcp.json` into `dir` with the sidecar's `--root` pinned to `root`
+/// (#18). A session in a git worktree gets its `.mcp.json` in the worktree,
+/// but every `lite_*` call lands in the main tree's `.lmbrain-lite/`: the
+/// checked-out copy inside the worktree is a decoy the tools never write.
+pub fn register_mcp_server_in(dir: &Path, command: &str, root: &Path) -> Result<PathBuf, AppError> {
+    let config_path = dir.join(".mcp.json");
     let existing = std::fs::read_to_string(&config_path).ok();
     let content = build_mcp_config(existing.as_deref(), command, &root.to_string_lossy())?;
     if existing.as_deref() != Some(content.as_str()) {
-        let temp = root.join(".mcp.json.tmp");
+        let temp = dir.join(".mcp.json.tmp");
         std::fs::write(&temp, &content)?;
         std::fs::rename(&temp, &config_path)?;
     }

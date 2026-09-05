@@ -17,10 +17,27 @@ use lmbrain_core::{
     build_digest, canonical_manifest_digest, capture_dream, load_harness_manifest, log_append,
     log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
     parse_harness_manifest, read_kit_feedback, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, set_harness_manifest, task_add, task_set, DreamCreateInput,
-    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, MilestoneCreate,
-    TaskState, MILESTONE_STATUSES,
+    record_kit_feedback_resolution, set_harness_manifest, subagent_list, subagent_read,
+    subagent_request, task_add, task_set, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput, MilestoneCreate, SubagentRequestInput, SubagentState,
+    SubagentTier, TaskState, MILESTONE_STATUSES,
 };
+
+/// Set by the app on every session it dispatches for a sub-agent request
+/// (#17). The sidecar inherits it from the host and uses it to refuse a
+/// second level of dispatch: a sub-agent cannot ask for sub-agents.
+pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
+
+/// One level only. The app enforces it through the environment it gives the
+/// dispatched session; this is the check the tool makes against that value.
+pub fn refuse_nested_dispatch(subagent_session: Option<&str>) -> Result<(), String> {
+    match subagent_session.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(request) => Err(format!(
+            "this session serves sub-agent request {request}; sub-agents cannot request sub-agents (one level only). Report to the lead instead."
+        )),
+        None => Ok(()),
+    }
+}
 
 pub struct ToolSpec {
     pub name: &'static str,
@@ -301,6 +318,81 @@ pub static TOOLS: &[ToolSpec] = &[
             note_set(root, text_value, by(args))
                 .map(|outcome| text(json!(outcome)))
                 .map_err(|error| error.to_string())
+        },
+    },
+    // Sub-agents (#17)
+    ToolSpec {
+        name: "lite_subagent_request",
+        category: "Lite",
+        description: "Ask the operator to dispatch a sub-agent for one bounded job. Writes a pending request under .lmbrain-lite/subagents/; the app shows it in Sessions with Dispatch and Decline, nothing starts on its own. State `tier` as the kind of work (implementation, mechanical, research): the app picks the model and never the expensive one. For rework, pass `rework_of` with the earlier request id and put only the review feedback in `brief`: the rework goes back to the sub-agent that did the work, and task, files, tier, done_when and the name are inherited. Sub-agents cannot call this.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["brief"],
+            "properties":{
+                "task":{"type":"string","description":"M-NN or M-NN/T-NN the job serves. Must exist. Required unless rework_of is given."},
+                "title":{"type":"string","description":"Short title; the session label is derived from it. Required unless rework_of is given."},
+                "brief":{"type":"string","description":"Self-contained: what to build, the contract to respect, what is already decided. The sub-agent sees nothing else. For a rework: only what changed, the review feedback."},
+                "files":{"type":"array","items":{"type":"string"},"description":"Workspace-relative paths the sub-agent may touch. Empty means: the scope the brief describes (or, for a rework, the original's files)."},
+                "done_when":{"type":"string","description":"How the sub-agent can tell it is done (tests, a command, an observable result). Required unless rework_of is given."},
+                "tier":{"enum": SubagentTier::ALL, "description":"Required unless rework_of is given."},
+                "rework_of":{"type":"string","description":"SA-NN of the earlier request this reworks. Read the outcome's `route` and `context_reused` back with lite_subagent_list: when context was not reused, restate what matters."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?;
+            let rework_of = opt_str(args, "rework_of").map(str::to_string);
+            let tier = match opt_str(args, "tier") {
+                Some(value) => SubagentTier::parse(value)
+                    .ok_or("tier must be implementation, mechanical, or research")?,
+                None => match &rework_of {
+                    Some(original) => subagent_read(root, original).map_err(|error| error.to_string())?.tier,
+                    None => return Err("tier missing".into()),
+                },
+            };
+            let required_unless_rework = |key: &str| -> Result<String, String> {
+                match opt_str(args, key) {
+                    Some(value) => Ok(value.to_string()),
+                    None if rework_of.is_some() => Ok(String::new()),
+                    None => Err(format!("{key} missing")),
+                }
+            };
+            let input = SubagentRequestInput {
+                task: required_unless_rework("task")?,
+                title: required_unless_rework("title")?,
+                brief: req_str(args, "brief")?.to_string(),
+                files: match args.get("files") {
+                    Some(_) => req_str_vec(args, "files")?,
+                    None if rework_of.is_some() => Vec::new(),
+                    None => return Err("files missing".into()),
+                },
+                done_when: required_unless_rework("done_when")?,
+                tier,
+                by: by(args).to_string(),
+                rework_of,
+            };
+            subagent_request(root, input)
+                .map(|request| text(json!(request)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_subagent_list",
+        category: "Lite",
+        description: "Read every sub-agent request with its state (pending, dispatched, declined, closed), the session and model that served it, the reason when declined, whether it is awaiting review, and for a rework the route taken and `context_reused`. Read-only; use it to wait, retry, or replan.",
+        schema_fn: || json!({
+            "type":"object",
+            "properties":{"state":{"enum":["pending","dispatched","declined","closed"],"description":"Optional filter."}},
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let filter = opt_str(args, "state").and_then(SubagentState::parse);
+            let requests: Vec<_> = subagent_list(root)
+                .into_iter()
+                .filter(|request| filter.map_or(true, |state| request.state == state))
+                .collect();
+            Ok(text(json!(requests)))
         },
     },
     // Dream journal
@@ -705,6 +797,71 @@ mod tests {
         assert_eq!(clear, json!({"note":null,"cleared":true}));
         let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
         assert!(digest["note"].is_null());
+    }
+
+    #[test]
+    fn subagent_requests_are_written_listed_and_never_nested() {
+        let dir = workspace();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users can log in","tasks":["Form","API"]}),
+        )
+        .unwrap();
+        let request = payload(
+            &call_tool(
+                dir.path(),
+                "lite_subagent_request",
+                json!({"task":"M-01/T-02","title":"API client","brief":"Write the client.","files":["src/api.ts"],"done_when":"vitest passes","tier":"mechanical"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(request["id"], "SA-01");
+        assert_eq!(request["state"], "pending");
+        assert_eq!(request["tier"], "mechanical");
+        assert!(request["model"].is_null(), "no model is chosen by the agent");
+
+        let bad_tier = call_tool(
+            dir.path(),
+            "lite_subagent_request",
+            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"opus"}),
+        )
+        .unwrap_err();
+        assert!(bad_tier.contains("tier"));
+        let from_sub = call_tool(
+            dir.path(),
+            "lite_subagent_request",
+            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"research","by":"sub:api"}),
+        )
+        .unwrap_err();
+        assert!(from_sub.contains("sub-agent"));
+
+        let listed = payload(&call_tool(dir.path(), "lite_subagent_list", json!({})).unwrap());
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        // A rework of work that was never dispatched is refused; one of
+        // dispatched work inherits the original's shape (#22).
+        let premature = call_tool(dir.path(), "lite_subagent_request", json!({"rework_of":"SA-01","brief":"Handle 401s."})).unwrap_err();
+        assert!(premature.contains("never dispatched"), "{premature}");
+        lmbrain_core::subagent_mark_dispatched(
+            dir.path(),
+            "SA-01",
+            &lmbrain_core::SubagentDispatch { session_id: "s".into(), host: "claude".into(), model: "haiku".into(), host_session_id: Some("s".into()), route: None, worktree: None },
+        )
+        .unwrap();
+        let rework = payload(&call_tool(dir.path(), "lite_subagent_request", json!({"rework_of":"SA-01","brief":"Handle 401s."})).unwrap());
+        assert_eq!(rework["id"], "SA-02");
+        assert_eq!(rework["rework_of"], "SA-01");
+        assert_eq!(rework["task"], "M-01/T-02");
+        assert_eq!(rework["tier"], "mechanical");
+        assert_eq!(rework["name"], "api-client");
+        assert_eq!(rework["files"], json!(["src/api.ts"]));
+        let none = payload(&call_tool(dir.path(), "lite_subagent_list", json!({"state":"declined"})).unwrap());
+        assert!(none.as_array().unwrap().is_empty());
+
+        assert!(refuse_nested_dispatch(None).is_ok());
+        assert!(refuse_nested_dispatch(Some("  ")).is_ok());
+        let nested = refuse_nested_dispatch(Some("SA-01")).unwrap_err();
+        assert!(nested.contains("SA-01") && nested.contains("one level"));
     }
 
     #[test]

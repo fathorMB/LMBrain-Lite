@@ -1,6 +1,6 @@
 # Agent Hosts
 
-LMBrain supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server.
+LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
 
 All agent starts remain user-controlled. LMBrain registers tools and instruction pointers; it does not autonomously launch agents.
 
@@ -40,42 +40,6 @@ If automatic discovery would otherwise fall back to bare `lmbrain-lite-mcp`, LMB
 preserves an existing absolute `.mcp.json` command while that file still exists.
 
 The write is best-effort and idempotent.
-
-## Codex
-
-LMBrain also writes project-scoped Codex configuration at `.codex/config.toml`:
-
-```toml
-[mcp_servers.lmbrain-lite]
-command = "lmbrain-lite-mcp"
-args = ["--root", "<workspace>"]
-```
-
-Because Codex only loads project config for trusted workspaces, LMBrain ensures a missing trusted-project entry in the user Codex config:
-
-```toml
-[projects."<workspace>"]
-trust_level = "trusted"
-```
-
-The user config is personal. LMBrain preserves existing content and only adds a missing trust entry.
-
-## Pi through Ollama
-
-Pi sessions are launched only through the operator-selected local Ollama
-daemon using `ollama launch pi --model <model>`. LMBrain does not install or
-upgrade Pi, Ollama, or models. Pi reads the same root `AGENTS.md` instruction
-pointer as other hosts.
-
-Pi's core distribution does not include an MCP client. During visible workspace
-preparation, LMBrain therefore checks and, only when missing, installs the
-operator-approved exact project-local package pin:
-
-```text
-pi install npm:pi-mcp-extension@1.5.0 -l --approve
-```
-
-The command never targets global settings and never selects an unpinned version.
 
 ## Antigravity
 
@@ -132,40 +96,18 @@ Behavior and limitations:
 The Settings → Harnesses tab manages only the agent CLI itself, not project packages or authentication. It probes the exact resolved executable with `--version` and exposes these explicitly confirmed self-update commands:
 
 - Claude Code: `claude update`
-- Codex: `codex update`
-- Pi: `pi update --self --no-approve`
 
 LMBrain passes fixed argv directly to the resolved executable, runs outside the workspace, never elevates privileges, and never guesses npm/Homebrew/native ownership. Only one update may run at a time, and sessions using the selected host must be closed first. A zero updater exit is not sufficient: LMBrain probes the executable again and reports the verified before/after version and path. Missing harnesses receive official installation guidance but are not installed automatically.
 
-Pi's project-local pinned MCP extension is a separate integration dependency. Updating Pi itself never updates project extensions or changes `.pi/settings.json`.
-LMBrain first verifies both project `.pi/settings.json` and an offline `pi list`,
-so an already-ready project is not reinstalled. Installation failure does not
-block workspace access: Pulse opens with a persistent Pi warning. LMBrain also
-safely merges only `mcpServers.lmbrain-lite` into generated `.pi/mcp.json`, preserving
-unrelated servers and settings. Immediately before Pi PTY creation it repeats a
-defensive offline readiness check.
-
-Pi sessions run with `PI_OFFLINE=1`, `PI_SKIP_VERSION_CHECK=1`, and
-`PI_TELEMETRY=0` so session startup cannot install/update Pi packages or perform
-Pi update/telemetry network operations. Model traffic still goes through the
-operator's Ollama daemon; cloud-backed Ollama models remain remote inference.
-
-Troubleshooting starts with the non-mutating checks: confirm `ollama` and `pi` are on
-the desktop app's `PATH`, confirm `http://localhost:11434/api/tags` lists the
-selected model with `tools`, and run `pi list` in the workspace to inspect the
-exact package pin. To roll back Pi support for a project, close Pi sessions and
-run `pi remove npm:pi-mcp-extension -l`; the next workspace open will reinstall
-the approved dependency unless automatic preparation is removed by policy. The
-generated `.pi/mcp.json` contains no credential and may be deleted while LMBrain
-is closed, although workspace open will recreate it.
-
 ## Governed project harness environment
 
-LMBrain 2.8 adds the optional `.lmbrain-lite/HARNESSES.json` source of project intent. Its strict schema permits enabled hosts, portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
+The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
+
+A manifest that still declares a host a previous release supported (`codex` or `pi`, dropped in 0.2.0; `open-code`, dropped earlier) does not fail as a generic unknown field. Validation reports one issue per removed host that names it, the `hosts.<key>` section to delete, and the version that dropped it. The app reports; the operator edits. Nothing is rewritten on their behalf.
 
 The Environment page in the sidebar shows the effective configuration, deterministic native-file plan, approval state, and drift — strictly read-only. Since 4.0.2 (#87) the Project Lead manages the whole lifecycle through the MCP server: `harness_config_set` proposes the manifest, `harness_plan_preview` shows the exact native-file plan, `harness_manifest_approve` approves the previewed canonical digest for this machine/workspace identity, `harness_config_apply` materializes it, and `harness_approval_revoke` withdraws the approval. Apply uses a shared mutation lock, staged multi-file replacement, structural ownership, rollback, and machine-local applied-content hashes for drift detection (`harness_drift_status`). Approve and apply are digest-bound — a manifest that changed since the preview is refused — and every action is audited with its actor in `.lmbrain-lite/HARNESSES.audit.jsonl`.
 
-## Governed browser capability (phase 1)
+## Governed browser capability
 
 `HARNESSES.json` host configurations for Claude Code may declare a typed, allow-listed browser capability:
 
@@ -173,7 +115,18 @@ The Environment page in the sidebar shows the effective configuration, determini
 { "browser_mcp": { "provider": "playwright", "mode": "isolated", "headed": true } }
 ```
 
-The schema accepts only the `playwright` provider and `isolated` mode; commands, arguments, URLs, environment variables, and browser-profile paths are rejected as unknown fields. Host adapters derive a fixed `.mcp.json` entry (`mcpServers.lmbrain-browser`) from the profile — `node node_modules/@playwright/mcp/cli.js --isolated --browser chromium` (`--headless` appended when `headed` is `false`) — and never serialize agent-supplied strings.
+The schema accepts only the `playwright` provider and two modes, `isolated` (the default, phase 1) and `app-hosted` (#16); commands, arguments, URLs, environment variables, and browser-profile paths are rejected as unknown fields. Host adapters derive a fixed `.mcp.json` entry (`mcpServers.lmbrain-browser`) from the profile and never serialize agent-supplied strings:
+
+- `isolated`: `node node_modules/@playwright/mcp/cli.js --isolated --browser chromium` (`--headless` appended when `headed` is `false`). The provider spawns its own throwaway Chromium in its own OS window; the app never sees it.
+- `app-hosted`: `node node_modules/@playwright/mcp/cli.js --cdp-endpoint ${LMBRAIN_BROWSER_CDP} --browser chromium`. LMBrain Lite launches the same Playwright-provisioned Chromium itself, bound to loopback on an ephemeral port in a throwaway profile under the app's data directory, and hands the endpoint to the session as the `LMBRAIN_BROWSER_CDP` environment variable, which Claude Code expands when it spawns the server. The value is per run and per workspace and is never written into any file. `--cdp-endpoint` replaces `--isolated`: verified against `@playwright/mcp` 0.0.79, whose browser factory consults the CDP endpoint before the isolated flag, so the provider attaches instead of spawning. Headedness is the app's to decide when it launches, so `--headless` is not passed.
+
+### The Browser page (app-hosted)
+
+With an approved and applied `app-hosted` capability, the **Browser** page shows the agent's Chromium live: a `Page.startScreencast` feed painted on a canvas, the current URL and title, the navigation history of the session, and the browser's state (not started, starting, running, stopped, with the reason). The browser starts on demand with a native Claude session, or from the page; it is supervised and reaped by the app, dies with the workspace, and leaves no orphan process and no residual profile directory. Without the capability the page explains what to approve rather than showing a dead frame.
+
+Read-only in this release: the operator watches and can stop the browser. No clicks, keys, credentials or take-over are forwarded; screencast frames are pixels, and nothing flows back. Operator take-over is a later issue. Nothing remote enters the app webview: the frame travels over the existing IPC as JPEG bytes, so `default-src 'self'` stands and no `frame-src` is widened.
+
+The sidecar has no browser tools, and this is deliberate: it is stateless and file-only, with no channel to the running app, so browser state could not live there; and a Tauri webview is not drivable at agent grade (no CDP, no accessibility tree). Playwright stays the automation engine; the app owns the Chromium.
 
 **Operator provisioning is a prerequisite; LMBrain never installs anything.** Before approving a manifest that declares the capability:
 
@@ -187,18 +140,18 @@ npx playwright install chromium
 
 The plan preview reports discovery-only readiness (package presence and version under the project-local `node_modules`, and a best-effort Chromium runtime probe honoring `PLAYWRIGHT_BROWSERS_PATH`). A missing prerequisite marks the capability `failed` and the host not ready; absence is never reported as active. The same digest approval, atomic apply, preservation, rollback, and drift rules that govern the rest of the manifest apply to the browser entry, and dropping the capability from an approved manifest removes only the LMBrain-owned `lmbrain-browser` entry.
 
-Privacy boundary: the first profile always runs an isolated browser context. It never attaches to the operator's personal browser or profile, never exposes a remote-debugging endpoint, and never injects secrets. Chrome DevTools MCP and built-in-browser attachment remain out of scope for this phase. Hosts other than Claude Code reject the capability in phase 1.
+Privacy boundary: both modes run an isolated browser context. Neither attaches to the operator's personal browser or profile, and neither injects secrets. The `isolated` mode never exposes a remote-debugging endpoint; the `app-hosted` mode exposes one bound to loopback only, known to the app and the session environment and to no file. Chrome DevTools MCP and attachment to the operator's own browser remain out of scope. Hosts other than Claude Code reject the capability.
 
 ## AGENTS.md
 
-LMBrain scaffolds a concise managed block in root `AGENTS.md` so Codex can discover the project-brain instructions. The block points to `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/CONTRACT.md`, and `.lmbrain-lite/QUALITY.md`.
+LMBrain scaffolds a concise managed block in root `AGENTS.md` so any host that reads `AGENTS.md` natively (Antigravity does) discovers the Lite contract. The block points to `.lmbrain-lite/AGENT.md` and names the `lite_*` tools to use.
 
 `AGENTS.md` is local generated host state in this repository and is ignored by Git.
 
 ## V3 context-pack tools
 
-All MCP-enabled agent hosts (Claude Code, Codex, Antigravity, and a
-correctly provisioned Pi session) can use the new context-pack MCP tools:
+All MCP-enabled agent hosts (Claude Code and Antigravity) can use the
+context-pack MCP tools:
 
 - `lmbrain_project_digest` — project overview (no parameters)
 - `lmbrain_spec_context` — spec handoff context (requires `spec` parameter)
@@ -218,7 +171,6 @@ Skills are documented procedures, not executable MCP tools. The MCP server does 
 These files are machine-specific and should not be committed:
 
 - `.mcp.json`
-- `.codex/`
 - `.claude/`
 - `AGENTS.md`
 - root `.lmbrain-lite/` dogfooding state

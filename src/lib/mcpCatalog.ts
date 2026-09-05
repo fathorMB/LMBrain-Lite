@@ -16,6 +16,8 @@ export const LMBRAIN_MCP_TOOLS: McpToolEntry[] = [
   { name: "lite_task_set", category: "Lite", description: "Set a task open, done, or blocked (with reason)." },
   { name: "lite_log", category: "Lite", description: "Append one log line." },
   { name: "lite_note_set", category: "Lite", description: "Replace the note shown on Pulse." },
+  { name: "lite_subagent_request", category: "Lite", description: "Ask the operator to dispatch a sub-agent for one bounded job; the app picks the model from the tier." },
+  { name: "lite_subagent_list", category: "Lite", description: "Read every sub-agent request, its state, and the operator's reason when declined." },
   { name: "dream_capture", category: "Dream", description: "Capture a tentative observation during an invited dreaming session." },
   { name: "lmbrain_feedback_record", category: "Feedback", description: "Append an evidence-backed note about LMBrain Lite itself." },
   { name: "lmbrain_feedback_report", category: "Feedback", description: "Read the kit feedback report." },

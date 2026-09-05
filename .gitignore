@@ -38,13 +38,7 @@ Thumbs.db
 # Generated, machine-specific MCP host registration (written by the app on open)
 /AGENTS.md
 /.mcp.json
-/.pi/mcp.json
-/.pi/mcp.json.tmp
-/.pi/mcp.json.bak
-/.pi/npm/
-/.codex/
 /.claude/
 
 # Local dogfooding kit state for this checkout (never versioned)
 /.lmbrain-lite/
-/.pi/settings.json

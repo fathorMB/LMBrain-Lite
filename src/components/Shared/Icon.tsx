@@ -54,6 +54,8 @@ const PATHS: Record<string, string> = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hex: '<path d="M12 3 21 8v8l-9 5-9-5V8z"/>',
+  insights: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  browser: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/><circle cx="12" cy="14.5" r="3"/><path d="M9 14.5h6M12 11.5c1.2 1 1.2 5 0 6M12 11.5c-1.2 1-1.2 5 0 6"/>',
 };
 
 PATHS.hourglass_top = PATHS.hourglass_bottom!;

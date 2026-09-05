@@ -1,13 +1,21 @@
-import { useState } from "react";
-import { listOllamaModels } from "../../lib/commands";
-import type { AgentHost, ModelRoute, OllamaModel } from "../../types";
+import { useEffect, useState } from "react";
+import { getGitWorktrees, listOllamaModels } from "../../lib/commands";
+import type { AgentHost, ClaudeModel, GitWorktree, ModelRoute, OllamaModel } from "../../types";
 import { Eyebrow } from "../Shared/Card";
 
 export interface NewSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; label?: string }) => Promise<void>;
+  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string; worktree?: string }) => Promise<void>;
 }
+
+/** The closed set `--model` may receive; "default" leaves Claude Code's own choice. */
+const CLAUDE_MODELS: Array<{ value: ClaudeModel | "default"; label: string; hint: string }> = [
+  { value: "default", label: "Default", hint: "Whatever Claude Code is configured to use" },
+  { value: "opus", label: "Opus", hint: "Most capable, most expensive" },
+  { value: "sonnet", label: "Sonnet", hint: "Balanced" },
+  { value: "haiku", label: "Haiku", hint: "Fastest and cheapest" },
+];
 
 function ModeButton({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
@@ -18,9 +26,29 @@ function ModeButton({ label, selected, onClick }: { label: string; selected: boo
 }
 
 export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalProps) {
-  const [host, setHost] = useState<AgentHost>("claude");
+  const host: AgentHost = "claude";
   const [route, setRoute] = useState<ModelRoute>("native");
   const [model, setModel] = useState("");
+  const [claudeModel, setClaudeModel] = useState<ClaudeModel | "default">("default");
+  const [worktree, setWorktree] = useState("");
+  const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
+
+  // Linked worktrees a session may run in (#18): read from git's registry
+  // each time the modal opens, so a worktree created a moment ago shows up.
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    getGitWorktrees()
+      .then((list) => {
+        if (!cancelled) setWorktrees(list.filter((entry) => !entry.prunable));
+      })
+      .catch(() => {
+        if (!cancelled) setWorktrees([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
   const [label, setLabel] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -48,25 +76,18 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
     if (models.length === 0 && !modelsLoading) void refreshModels();
   };
 
-  const selectHost = (next: AgentHost) => {
-    setHost(next);
-    if (next === "pi") {
-      setRoute("ollama");
-      ensureModelsLoaded();
-      return;
-    }
-    if (next === "codex") {
-      setRoute("native");
-      return;
-    }
-    if (route === "ollama") ensureModelsLoaded();
-  };
-
   const handleStart = async () => {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await onSubmit({ host, route, model: route === "ollama" ? model : undefined, label });
+      await onSubmit({
+        host,
+        route,
+        model: route === "ollama" ? model : undefined,
+        claude_model: route === "native" && claudeModel !== "default" ? claudeModel : undefined,
+        label,
+        worktree: worktree || undefined,
+      });
       setLabel("");
     } catch (error) {
       setSubmitError(typeof error === "string" ? error : "Failed to start session");
@@ -91,29 +112,42 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
     >
       <div role="dialog" aria-modal="true" aria-labelledby="start-session-title" className="lt-modal-box" style={{ width: "min(480px, 100%)" }}>
         <h2 id="start-session-title">Start a session</h2>
-        <p>An interactive terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
-
-        <Eyebrow>Agent</Eyebrow>
-        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          <ModeButton label="Claude Code" selected={host === "claude"} onClick={() => selectHost("claude")} />
-          <ModeButton label="Codex" selected={host === "codex"} onClick={() => selectHost("codex")} />
-          <ModeButton label="Pi" selected={host === "pi"} onClick={() => selectHost("pi")} />
-        </div>
+        <p>An interactive Claude Code terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
 
         <Eyebrow>Connection</Eyebrow>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          {host !== "pi" && <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />}
-          {host !== "codex" && (
-            <ModeButton
-              label="Ollama"
-              selected={route === "ollama"}
-              onClick={() => {
-                setRoute("ollama");
-                ensureModelsLoaded();
-              }}
-            />
-          )}
+          <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />
+          <ModeButton
+            label="Ollama"
+            selected={route === "ollama"}
+            onClick={() => {
+              setRoute("ollama");
+              ensureModelsLoaded();
+            }}
+          />
         </div>
+
+        {route === "native" && (
+          <>
+            <Eyebrow>Model</Eyebrow>
+            <select
+              className="app-select lt-input"
+              aria-label="Claude model"
+              value={claudeModel}
+              onChange={(event) => setClaudeModel(event.target.value as ClaudeModel | "default")}
+              style={{ width: "100%", marginBottom: 6 }}
+            >
+              {CLAUDE_MODELS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label} · {entry.hint}
+                </option>
+              ))}
+            </select>
+            <div className="lt-dim" style={{ fontSize: 11.5, marginBottom: 12 }}>
+              Passed to <code>claude --model</code>. Your own session may run on any model; sub-agents never run on Opus.
+            </div>
+          </>
+        )}
 
         {route === "ollama" && (
           <>
@@ -144,6 +178,23 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
                 {models.find((entry) => entry.name === model)?.cloud ? "Cloud-backed model" : "Local model"}
               </div>
             )}
+          </>
+        )}
+
+        {worktrees.length > 0 && (
+          <>
+            <Eyebrow>Working tree</Eyebrow>
+            <select className="app-select lt-input" aria-label="Working tree" value={worktree} onChange={(event) => setWorktree(event.target.value)} style={{ width: "100%", marginBottom: 6 }}>
+              <option value="">Main tree</option>
+              {worktrees.map((entry) => (
+                <option key={entry.name} value={entry.name}>
+                  {entry.branch ?? entry.name} · {entry.name}
+                </option>
+              ))}
+            </select>
+            <div className="lt-dim" style={{ fontSize: 11.5, marginBottom: 12 }}>
+              Code work happens in the worktree; <code>lite_*</code> calls still land in the main tree&apos;s <code>.lmbrain-lite/</code>.
+            </div>
           </>
         )}
 
