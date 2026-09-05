@@ -14,6 +14,7 @@ use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::HarnessManager;
 use commands::sessions::SessionManager;
 use commands::snapshot;
+use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use commands::watcher::FileWatcherService;
 use commands::workspace::WorkspaceService;
 use models::design::{DesignMockup, DesignMockupHtml};
@@ -35,6 +36,7 @@ pub struct AppState {
     pub harnesses: HarnessManager,
     pub harness_approvals: HarnessApprovalStore,
     pub claude_eli5: ClaudeEli5Service,
+    pub updates: UpdateService,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -131,6 +133,31 @@ fn remove_recent_workspace(state: State<'_, AppState>, path: String) -> Result<(
 #[tauri::command(async)]
 fn get_claude_eli5_preference(state: State<'_, AppState>) -> ClaudeEli5Preference {
     state.claude_eli5.preference()
+}
+
+// ─── Updates ──────────────────────────────────────────────────────
+
+#[tauri::command]
+async fn check_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+    Ok(updates::check(&app, &state.updates).await)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app).await
+}
+
+#[tauri::command]
+fn get_update_settings(state: State<'_, AppState>) -> UpdateSettings {
+    state.updates.settings()
+}
+
+#[tauri::command]
+fn set_update_check_on_launch(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<UpdateSettings, String> {
+    state.updates.set_check_on_launch(enabled)
 }
 
 #[tauri::command(async)]
@@ -625,6 +652,7 @@ pub fn run() {
             design_preview_protocol(ctx.app_handle(), request)
         })
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -647,6 +675,8 @@ pub fn run() {
                 .expect("Failed to initialize harness approval store");
             let claude_eli5 = ClaudeEli5Service::initialize(&app_data_dir)
                 .expect("Failed to initialize Claude ELI5 preference");
+            let updates = UpdateService::initialize(&app_data_dir)
+                .expect("Failed to initialize update preferences");
 
             app.manage(AppState {
                 path_guard: PathGuard::new(),
@@ -656,6 +686,7 @@ pub fn run() {
                 harnesses: HarnessManager::new(),
                 harness_approvals,
                 claude_eli5,
+                updates,
             });
 
             Ok(())
@@ -665,6 +696,10 @@ pub fn run() {
             initialize_workspace_kit,
             list_recent_workspaces,
             remove_recent_workspace,
+            check_for_update,
+            install_update,
+            get_update_settings,
+            set_update_check_on_launch,
             get_claude_eli5_preference,
             set_claude_eli5_preference,
             prepare_pi_integration,
