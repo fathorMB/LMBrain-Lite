@@ -9,6 +9,7 @@ use lmbrain_core::{
     Task, TaskRef, TaskState,
 };
 
+use lmbrain_lib::commands::browser::{BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry};
 use lmbrain_lib::commands::subagents::{SubagentDispatchOutcome, SubagentSettings};
 use lmbrain_lib::models::{
     design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
@@ -85,6 +86,10 @@ fn generate_typescript() -> String {
         OllamaModel::decl(),
         SubagentSettings::decl(),
         SubagentDispatchOutcome::decl(),
+        BrowserState::decl(),
+        NavigationEntry::decl(),
+        BrowserStatus::decl(),
+        BrowserFramePayload::decl(),
         StatusCount::decl(),
         ProjectStatistics::decl(),
         WikiNodeKind::decl(),

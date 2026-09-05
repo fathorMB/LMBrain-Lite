@@ -116,10 +116,17 @@ pub enum BrowserMcpProvider {
     Playwright,
 }
 
+/// `isolated` (the default since phase 1): the provider spawns its own
+/// throwaway Chromium. `app-hosted` (#16): LMBrain Lite launches and
+/// supervises the Chromium and the provider attaches to it over a loopback
+/// CDP endpoint the app hands to the session environment, so the operator
+/// can watch the agent browse in the Browser page. Attachment is an explicit,
+/// reviewable manifest change, never a loophole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BrowserMcpMode {
     Isolated,
+    AppHosted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -626,6 +633,13 @@ mod tests {
         assert_eq!(capability.provider, BrowserMcpProvider::Playwright);
         assert_eq!(capability.mode, BrowserMcpMode::Isolated);
         assert!(capability.headed, "headed defaults to true");
+        let hosted = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"app-hosted","headed":false}}}}"#,
+        )
+        .unwrap();
+        let hosted = hosted.hosts[&HarnessHost::ClaudeCode].browser_mcp.as_ref().unwrap();
+        assert_eq!(hosted.mode, BrowserMcpMode::AppHosted);
+        assert!(!hosted.headed);
 
         // Arbitrary providers, commands, and unknown fields are schema errors.
         for rejected in [

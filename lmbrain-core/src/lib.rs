@@ -64,6 +64,7 @@ pub use lite::{
     ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
+pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
 pub use path::{read_artifact, ArtifactReadError};
 pub use subagents::{
     subagent_close, subagent_decline, subagent_list, subagent_log_entries,
