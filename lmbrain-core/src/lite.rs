@@ -800,6 +800,26 @@ fn render_milestone_file(
     )
 }
 
+// Retain failed writes for inspection. Errors always identify the on-disk file.
+fn validate_milestone(root: &Path, path: &Path) -> Result<Milestone, LiteError> {
+    let mut diagnostics = Vec::new();
+    let milestone = parse_milestone(root, path, &mut diagnostics);
+    if milestone.malformed {
+        return Err(LiteError::Invalid(format!(
+            "{}: {} (file retained for inspection)",
+            path.display(),
+            diagnostics.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join("; ")
+        )));
+    }
+    Ok(milestone)
+}
+
+// Validate before logging success or regenerating the roadmap.
+fn write_milestone(root: &Path, path: &Path, content: &str) -> Result<Milestone, LiteError> {
+    atomic_write(path, content)?;
+    validate_milestone(root, path)
+}
+
 /// Create a `proposed` milestone with its task list.
 pub fn milestone_create(
     root: impl AsRef<Path>,
@@ -863,7 +883,7 @@ pub fn milestone_create(
         &tasks,
         &today(),
     );
-    atomic_write(&path, &content)?;
+    write_milestone(root, &path, &content)?;
     append_log_line(
         root,
         &input.by,
@@ -873,8 +893,7 @@ pub fn milestone_create(
     )?;
     render_roadmap_index(root)?;
 
-    let mut diagnostics = Vec::new();
-    Ok(parse_milestone(root, &path, &mut diagnostics))
+    validate_milestone(root, &path)
 }
 
 fn load_milestone_document(root: &Path, id: &str) -> Result<(PathBuf, Document), LiteError> {
@@ -884,6 +903,7 @@ fn load_milestone_document(root: &Path, id: &str) -> Result<(PathBuf, Document),
     for candidate in candidates {
         let path = root.join(MILESTONES_DIR).join(format!("{candidate}.md"));
         if path.is_file() {
+            validate_milestone(root, &path)?;
             let source = fs::read_to_string(&path)?;
             return Ok((path, Document::parse(&source)?));
         }
@@ -915,8 +935,7 @@ pub fn milestone_set_status(
     let (path, mut document) = load_milestone_document(root, id)?;
     let current = document.value("status").unwrap_or_default().trim().to_lowercase();
     if current == status {
-        let mut diagnostics = Vec::new();
-        return Ok(parse_milestone(root, &path, &mut diagnostics));
+        return validate_milestone(root, &path);
     }
     if !ALLOWED_TRANSITIONS.contains(&(current.as_str(), status.as_str())) {
         return Err(LiteError::Illegal {
@@ -932,7 +951,7 @@ pub fn milestone_set_status(
     let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
     document.set("status", &status);
     document.set("updated", &today());
-    atomic_write(&path, &document.render())?;
+    write_milestone(root, &path, &document.render())?;
     let message = match reason.map(str::trim).filter(|r| !r.is_empty()) {
         Some(reason) => format!("{current} -> {status}: {reason}"),
         None => format!("{current} -> {status}"),
@@ -940,8 +959,7 @@ pub fn milestone_set_status(
     append_log_line(root, by, Some(&milestone_id), "status", &message)?;
     render_roadmap_index(root)?;
 
-    let mut diagnostics = Vec::new();
-    Ok(parse_milestone(root, &path, &mut diagnostics))
+    validate_milestone(root, &path)
 }
 
 /// Rewrite priorities so `ids` come first in the given order (1, 2, 3, ...).
@@ -983,7 +1001,7 @@ pub fn milestones_reorder(
         if document.value("priority").as_deref() != Some(priority.as_str()) {
             document.set("priority", &priority);
             document.set("updated", &today());
-            atomic_write(&path, &document.render())?;
+            write_milestone(root, &path, &document.render())?;
         }
     }
     append_log_line(
@@ -1059,7 +1077,7 @@ pub fn task_add(
     }
     document.body = lines.join("\n") + "\n";
     document.set("updated", &today());
-    atomic_write(&path, &document.render())?;
+    write_milestone(root, &path, &document.render())?;
     append_log_line(
         root,
         by,
@@ -1069,8 +1087,7 @@ pub fn task_add(
     )?;
     render_roadmap_index(root)?;
 
-    let mut diagnostics = Vec::new();
-    let milestone = parse_milestone(root, &path, &mut diagnostics);
+    let milestone = validate_milestone(root, &path)?;
     milestone
         .tasks
         .into_iter()
@@ -1116,7 +1133,7 @@ pub fn task_set(
     lines[existing.line] = render_task_line(&updated);
     document.body = lines.join("\n") + "\n";
     document.set("updated", &today());
-    atomic_write(&path, &document.render())?;
+    write_milestone(root, &path, &document.render())?;
     let message = match (&state, reason.as_deref()) {
         (TaskState::Blocked, Some(reason)) => format!("blocked: {reason}"),
         (state, Some(reason)) => format!("{}: {reason}", state.as_str()),
@@ -1146,6 +1163,10 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
     } else {
         out.push_str("| Priority | ID | Milestone | Status | Tasks | Progress |\n| --- | --- | --- | --- | --- | --- |\n");
         for m in &roadmap.milestones {
+            if m.malformed {
+                out.push_str(&format!("| ! | {} | **Malformed** | invalid file | unavailable | unavailable |\n", m.id));
+                continue;
+            }
             let priority = if m.priority == u32::MAX {
                 "-".to_string()
             } else {
@@ -1168,6 +1189,13 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
         }
         out.push('\n');
         for m in &roadmap.milestones {
+            if m.malformed {
+                out.push_str(&format!("## {} — Malformed milestone\n\nFile: `{}`\n\n", m.id, m.path));
+                for diagnostic in roadmap.diagnostics.iter().filter(|d| d.path.as_deref() == Some(m.path.as_str())) {
+                    out.push_str(&format!("> {}\n\n", diagnostic.message.replace('\n', "\n> ")));
+                }
+                continue;
+            }
             out.push_str(&format!(
                 "## {} — {}\n\n- `status`: {}\n- `priority`: {}\n- `file`: milestones/{}.md\n",
                 m.id,
@@ -1217,6 +1245,66 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn broken_write_is_an_error_and_remains_inspectable() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let broken = "---\nid: M-01\ntitle: broken: title\n---\n";
+        let error = write_milestone(dir.path(), &path, broken).unwrap_err().to_string();
+        assert!(error.contains(&path.display().to_string()), "{error}");
+        assert!(error.contains("Cannot parse") && error.contains("mapping values"), "{error}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        let index = render_roadmap_index(dir.path()).unwrap();
+        assert!(index.contains("**Malformed**"));
+        assert!(index.contains("Cannot parse"));
+        assert!(index.contains("milestones/M-01.md"));
+        assert!(!index.contains("## M-01 — M-01"));
+        assert!(!index.contains("0/0"));
+    }
+
+    #[test]
+    fn every_milestone_mutation_refuses_malformed_state_with_path() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        fs::write(&path, "---\nid: wrong\ntitle: Broken\nstatus: proposed\npriority: 1\n---\n## Tasks\n- [ ] T-01 One\n").unwrap();
+        let before = fs::read(&path).unwrap();
+        let errors = [
+            milestone_set_status(dir.path(), "M-01", "approved", "operator", None).unwrap_err(),
+            milestones_reorder(dir.path(), &["M-01".into()], "lead").unwrap_err(),
+            task_add(dir.path(), "M-01", "Two", "lead").unwrap_err(),
+            task_set(dir.path(), "M-01", "T-01", TaskState::Done, None, "lead").unwrap_err(),
+        ];
+        for error in errors {
+            assert!(error.to_string().contains(&path.display().to_string()));
+            assert!(error.to_string().contains("does not match"));
+        }
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+
+    #[test]
+    fn parallel_creates_are_complete_and_serialized() {
+        let dir = workspace();
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..8).map(|i| {
+                let dir = &dir;
+                scope.spawn(move || create(dir, &format!("Parallel: {i}"), &["One", "Two"]))
+            }).collect();
+            for handle in handles {
+                let milestone = handle.join().unwrap();
+                assert!(!milestone.malformed);
+                assert_eq!(milestone.total, 2);
+                assert!(milestone.title.starts_with("Parallel: "));
+            }
+        });
+        let roadmap = read_roadmap(dir.path());
+        assert_eq!(roadmap.milestones.len(), 8);
+        assert!(roadmap.diagnostics.is_empty());
+        for (index, milestone) in roadmap.milestones.iter().enumerate() {
+            assert_eq!(milestone.priority, index as u32 + 1);
+            assert_eq!(milestone.id, format_milestone_id(index as u32 + 1));
+        }
     }
 
     #[test]
