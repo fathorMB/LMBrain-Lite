@@ -1,3 +1,5 @@
+import "./HarnessesView.css";
+import { Icon } from "../Shared/Icon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { probeHarnesses, updateHarness } from "../../lib/commands";
@@ -85,32 +87,30 @@ export function HarnessesView() {
     <PageShell archetype="dense">
       <PageHeader
         title="Local Harnesses"
-        description="User-level agent CLIs available to LMBrain. Updates are manual, use each harness's supported self-updater, and never modify project files."
+        description="User-level agent CLIs available to LMBrain Lite. Updates are manual, use each harness's supported self-updater, and never modify project files."
         actions={
-          <button type="button" onClick={() => void loadStatuses()} disabled={loading || updating !== null} style={secondaryButtonStyle}>
-            <i className={`material-symbols-outlined${loading ? " lmbrain-loading-spinner" : ""}`} aria-hidden="true" style={{ fontSize: 15 }}>
-              refresh
-            </i>
+          <button type="button" onClick={() => void loadStatuses()} disabled={loading || updating !== null} className="lt-btn lt-harnesses-view-secondary-button-style">
+            <Icon name="refresh" size={15} className={`${loading ? " lmbrain-loading-spinner" : ""}`} />
             Reprobe
           </button>
         }
       />
 
-        <div role="note" style={{ display: "flex", gap: 9, padding: "10px 12px", marginBottom: 16, border: "1px solid rgba(91,141,239,.2)", borderRadius: 8, background: "rgba(91,141,239,.07)", color: "var(--text-secondary)", fontSize: "var(--text-xs)", lineHeight: 1.5 }}>
-          <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16, color: "#72a1ff" }}>shield</i>
-          LMBrain never updates these tools automatically. A confirmed update may access the network and change software in your user profile. Matching running sessions must be closed first.
+        <div role="note" className="lt-harnesses-view-1">
+          <Icon name="shield" size={16} className="lt-harnesses-view-2"  />
+          LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile. Matching running sessions must be closed first.
         </div>
 
-        <label style={{ display: "block", padding: 12, marginBottom: 16, border: "1px solid var(--border-secondary)", borderRadius: 8, background: "var(--bg-tertiary)" }}>
-          <span style={{ display: "block", marginBottom: 4, fontSize: "var(--text-sm)", fontWeight: 700 }}>Codex executable override</span>
-          <span style={{ display: "block", marginBottom: 8, fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>Machine-local path used by both probing and new Codex sessions.</span>
-          <input aria-label="Codex executable override" value={codexBinValue} onChange={(event) => updateCodexBin(event.target.value)} placeholder="Optional path to codex executable" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 7, border: "1px solid var(--border-secondary)", background: "var(--bg-primary)", color: "var(--text-primary)" }} />
+        <label className="lt-harnesses-view-3">
+          <span className="lt-harnesses-view-4">Codex executable override</span>
+          <span className="lt-harnesses-view-5">Machine-local path used by both probing and new Codex sessions.</span>
+          <input aria-label="Codex executable override" value={codexBinValue} onChange={(event) => updateCodexBin(event.target.value)} placeholder="Optional path to codex executable" className="lt-harnesses-view-6"  />
         </label>
 
-        {loadError && <div role="alert" style={errorBannerStyle}>{loadError}</div>}
+        {loadError && <div role="alert" className="lt-harnesses-view-error-banner-style">{loadError}</div>}
 
         {loading && statuses.length === 0 ? (
-          <div role="status" style={{ padding: 34, textAlign: "center", color: "var(--text-tertiary)" }}>
+          <div role="status" className="lt-harnesses-view-7">
             Inspecting local harnesses...
           </div>
         ) : (
@@ -167,46 +167,44 @@ function HarnessCard({
   const presentation = statusPresentation(status.state);
   const blocked = runningSessions.length > 0;
   return (
-    <section style={{ display: "flex", flexDirection: "column", minHeight: 310, padding: 16, borderRadius: 10, border: "1px solid var(--border-secondary)", borderTop: `2px solid ${presentation.color}`, background: "var(--bg-tertiary)" }}>
-      <div style={{ display: "flex", alignItems: "start", justifyContent: "space-between", gap: 12 }}>
+    <section className="lt-card lt-card--flat lt-harnesses-view-8" data-state={status.state}>
+      <div className="lt-harnesses-view-9">
         <div>
-          <div style={{ fontSize: "var(--text-lg)", fontWeight: 800, color: "var(--text-primary)" }}>{status.label}</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 5, fontSize: "var(--text-xs)", color: presentation.color }}>
-            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: presentation.color }} />
+          <div className="lt-harnesses-view-10">{status.label}</div>
+          <div className="lt-harnesses-view-11">
+            <span aria-hidden="true" className="lt-harnesses-view-12" />
             {presentation.label}
           </div>
         </div>
-        {status.version && <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#c9bdf9" }}>{status.version}</span>}
+        {status.version && <span className="lt-harnesses-view-13">{status.version}</span>}
       </div>
 
-      <div style={{ marginTop: 16, flex: 1 }}>
+      <div className="lt-harnesses-view-14">
         <Detail label="Executable" value={status.executable ?? "Not found"} mono />
         <Detail label="Last checked" value={formatProbeTime(status.probed_at)} />
-        {status.detail && <div role={status.state === "error" ? "alert" : undefined} style={{ marginTop: 10, fontSize: "var(--text-xs)", lineHeight: 1.45, color: status.state === "error" ? "#e9857b" : "var(--text-tertiary)" }}>{status.detail}</div>}
+        {status.detail && <div role={status.state === "error" ? "alert" : undefined} className={["lt-harnesses-view-17", (status.state === "error" ? "lt-harnesses-view-15" : "lt-harnesses-view-16")].filter(Boolean).join(" ")} >{status.detail}</div>}
         {blocked && (
-          <div role="alert" style={{ marginTop: 10, padding: "7px 8px", borderRadius: 6, background: "rgba(224,162,58,.08)", color: "#d9b86d", fontSize: "var(--text-xs)", lineHeight: 1.4 }}>
+          <div role="alert" className="lt-harnesses-view-18">
             Close running session{runningSessions.length === 1 ? "" : "s"}: {runningSessions.join(", ")}
           </div>
         )}
-        {error && <div role="alert" style={{ marginTop: 10, color: "#e9857b", fontSize: "var(--text-xs)", lineHeight: 1.45 }}>{error}</div>}
+        {error && <div role="alert" className="lt-harnesses-view-19">{error}</div>}
         {result && <UpdateResultDetails result={result} />}
       </div>
 
       {status.state === "installed" ? (
-        <button type="button" disabled={blocked || updating || anotherUpdateRunning} onClick={onUpdate} style={{ ...primaryButtonStyle, opacity: blocked || anotherUpdateRunning ? 0.55 : 1 }}>
-          <i className={`material-symbols-outlined${updating ? " lmbrain-loading-spinner" : ""}`} aria-hidden="true" style={{ fontSize: 15 }}>
-            {updating ? "progress_activity" : "system_update_alt"}
-          </i>
+        <button type="button" disabled={blocked || updating || anotherUpdateRunning} onClick={onUpdate} className={["lt-btn lt-btn--primary lt-harnesses-view-22", (blocked || anotherUpdateRunning ? "lt-harnesses-view-20" : "lt-harnesses-view-21")].filter(Boolean).join(" ")} >
+          <Icon name={updating ? "progress_activity" : "system_update_alt"} size={15} className={`${updating ? " lmbrain-loading-spinner" : ""}`} />
           {updating ? "Updating..." : blocked ? "Close sessions first" : "Check & update"}
         </button>
       ) : (
-        <div style={{ display: "flex", gap: 7 }}>
-          <button type="button" onClick={onCopyInstall} style={{ ...secondaryButtonStyle, flex: 1 }}>
-            <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 14 }}>{copied ? "check" : "content_copy"}</i>
+        <div className="lt-harnesses-view-23">
+          <button type="button" onClick={onCopyInstall} className="lt-btn lt-harnesses-view-24">
+            <Icon name={copied ? "check" : "content_copy"} size={14} />
             {copied ? "Copied" : "Copy install command"}
           </button>
-          <a href={status.install_url} target="_blank" rel="noreferrer" aria-label={`Open ${status.label} installation guide`} style={{ ...secondaryButtonStyle, textDecoration: "none", padding: "7px 9px" }}>
-            <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 15 }}>open_in_new</i>
+          <a href={status.install_url} target="_blank" rel="noreferrer" aria-label={`Open ${status.label} installation guide`} className="lt-btn lt-harnesses-view-25">
+            <Icon name="open_in_new" size={15} />
           </a>
         </div>
       )}
@@ -218,14 +216,13 @@ function UpdateResultDetails({ result }: { result: HarnessUpdateResult }) {
   const label = result.success
     ? result.already_current ? "Already up to date" : "Update verified"
     : result.timed_out ? "Update timed out" : "Update failed";
-  const color = result.success ? "#70c99a" : "#e9857b";
   return (
-    <details style={{ marginTop: 11, border: "1px solid rgba(255,255,255,.07)", borderRadius: 6, background: "rgba(255,255,255,.025)" }}>
-      <summary style={{ cursor: "pointer", padding: "7px 8px", color, fontSize: "var(--text-xs)", fontWeight: 700 }}>{label}</summary>
-      <div style={{ padding: "0 8px 8px", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", lineHeight: 1.45 }}>
+    <details className="lt-harnesses-view-26">
+      <summary className={`lt-harnesses-view-27 ${result.success ? "lt-harnesses-view-success" : "lt-harnesses-view-failure"}`}>{label}</summary>
+      <div className="lt-harnesses-view-28">
         <div>{result.before.version ?? "unknown"} → {result.after.version ?? "unknown"}</div>
         {(result.stdout || result.stderr) && (
-          <pre style={{ margin: "7px 0 0", maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--text-secondary)", fontFamily: "var(--font-mono)", fontSize: "var(--text-2xs)" }}>
+          <pre className="lt-harnesses-view-29">
             {[result.stdout, result.stderr].filter(Boolean).join("\n")}
           </pre>
         )}
@@ -236,18 +233,18 @@ function UpdateResultDetails({ result }: { result: HarnessUpdateResult }) {
 
 function UpdateConfirmation({ status, onCancel, onConfirm }: { status: HarnessStatus; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <div role="presentation" style={{ position: "fixed", inset: 0, zIndex: 12000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(4,3,6,.72)", backdropFilter: "blur(5px)" }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="harness-update-title" style={{ width: "min(500px, 100%)", padding: 20, borderRadius: 12, border: "1px solid #332d3e", background: "#15111b", boxShadow: "0 20px 70px rgba(0,0,0,.5)" }}>
-        <h2 id="harness-update-title" style={{ margin: "0 0 9px", fontSize: "var(--text-xl)" }}>Update {status.label}?</h2>
-        <p style={{ margin: "0 0 12px", color: "var(--text-secondary)", fontSize: "var(--text-sm)", lineHeight: 1.55 }}>
-          This runs the harness&apos;s own self-updater against <span style={{ fontFamily: "var(--font-mono)" }}>{status.executable}</span>. It may access the network and replace software in your user profile.
+    <div role="presentation" className="lt-harnesses-view-30">
+      <div role="dialog" aria-modal="true" aria-labelledby="harness-update-title" className="lt-harnesses-view-31">
+        <h2 id="harness-update-title" className="lt-harnesses-view-32">Update {status.label}?</h2>
+        <p className="lt-harnesses-view-33">
+          This runs the harness&apos;s own self-updater against <span className="lt-harnesses-view-34">{status.executable}</span>. It may access the network and replace software in your user profile.
         </p>
-        <div style={{ padding: "9px 10px", borderRadius: 7, background: "rgba(224,162,58,.08)", color: "#d9b86d", fontSize: "var(--text-xs)", lineHeight: 1.5 }}>
-          LMBrain will not elevate privileges, run arbitrary package-manager commands, or modify the workspace. Do not close the app until the updater finishes.
+        <div className="lt-harnesses-view-35">
+          LMBrain Lite will not elevate privileges, run arbitrary package-manager commands, or modify the workspace. Do not close the app until the updater finishes.
         </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 17 }}>
-          <button type="button" onClick={onCancel} style={secondaryButtonStyle}>Cancel</button>
-          <button type="button" onClick={onConfirm} style={primaryButtonStyle}>Confirm update</button>
+        <div className="lt-harnesses-view-36">
+          <button type="button" onClick={onCancel} className="lt-btn lt-harnesses-view-secondary-button-style">Cancel</button>
+          <button type="button" onClick={onConfirm} className="lt-btn lt-btn--primary lt-harnesses-view-22">Confirm update</button>
         </div>
       </div>
     </div>
@@ -256,9 +253,9 @@ function UpdateConfirmation({ status, onCancel, onConfirm }: { status: HarnessSt
 
 function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div style={{ marginBottom: 9 }}>
-      <div style={{ fontSize: "var(--text-2xs)", textTransform: "uppercase", letterSpacing: ".07em", color: "var(--text-muted)", marginBottom: 3 }}>{label}</div>
-      <div title={value} style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontFamily: mono ? "var(--font-mono)" : undefined, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+    <div className="lt-harnesses-view-37">
+      <div className="lt-harnesses-view-38">{label}</div>
+      <div title={value} className={["lt-harnesses-view-39", (mono ? "lt-harnesses-view-34" : "")].filter(Boolean).join(" ")} >{value}</div>
     </div>
   );
 }
@@ -279,43 +276,3 @@ function errorMessage(error: unknown, fallback: string) {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }
-
-const primaryButtonStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 6,
-  border: "none",
-  borderRadius: 7,
-  background: "linear-gradient(135deg,#806cf6,#557ff2)",
-  color: "#fff",
-  padding: "7px 11px",
-  fontSize: "var(--text-xs)",
-  fontWeight: 700,
-  cursor: "pointer",
-} as const;
-
-const secondaryButtonStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 6,
-  border: "1px solid #302a39",
-  borderRadius: 7,
-  background: "#19151f",
-  color: "var(--text-secondary)",
-  padding: "7px 11px",
-  fontSize: "var(--text-xs)",
-  fontWeight: 650,
-  cursor: "pointer",
-} as const;
-
-const errorBannerStyle = {
-  marginBottom: 14,
-  padding: "10px 12px",
-  border: "1px solid rgba(224,88,74,.25)",
-  borderRadius: 8,
-  background: "rgba(224,88,74,.08)",
-  color: "#e9857b",
-  fontSize: "var(--text-sm)",
-} as const;

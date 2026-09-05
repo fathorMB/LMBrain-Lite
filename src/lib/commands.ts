@@ -10,6 +10,10 @@ import type {
   GitDiffTarget,
   GitFileDiff,
   GitHubDashboard,
+  KitMigrationPreview,
+  KitMigrationResult,
+  UpdateSettings,
+  UpdateStatus,
   GitInfo,
   GitWorktree,
   HarnessApprovalStatus,
@@ -277,4 +281,32 @@ export async function planHarnessConfiguration(): Promise<HarnessConfigurationPl
 
 export async function getHarnessDrift(): Promise<HarnessDriftEntry[]> {
   return invoke("get_harness_drift");
+}
+
+// ─── Updates ─────────────────────────────────────────────────────
+
+export async function checkForUpdate(): Promise<UpdateStatus> {
+  return invoke("check_for_update");
+}
+
+export async function installUpdate(): Promise<void> {
+  return invoke("install_update");
+}
+
+export async function getUpdateSettings(): Promise<UpdateSettings> {
+  return invoke("get_update_settings");
+}
+
+export async function setUpdateCheckOnLaunch(enabled: boolean): Promise<UpdateSettings> {
+  return invoke("set_update_check_on_launch", { enabled });
+}
+
+// ─── Kit migration ───────────────────────────────────────────────
+
+export async function previewKitMigration(): Promise<KitMigrationPreview> {
+  return invoke("preview_kit_migration");
+}
+
+export async function migrateKit(expectedDigest: string, confirmed: boolean): Promise<KitMigrationResult> {
+  return invoke("migrate_kit", { expectedDigest, confirmed });
 }

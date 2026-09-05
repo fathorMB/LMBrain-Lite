@@ -1,3 +1,4 @@
+import "./WikiView.css";
 import { useEffect, useState, useMemo } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { getWikiTree, getWikiPage, getWikilinkIndex } from "../../lib/commands";
@@ -94,33 +95,17 @@ export function WikiView() {
   };
 
   return (
-    <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
+    <div className="lt-wiki-view-1">
       {/* Tree sidebar */}
       <div
-        style={{
-          width: 236,
-          flex: "none",
-          minHeight: 0,
-          borderRight: "1px solid var(--border-primary)",
-          overflowY: "auto",
-          padding: "var(--space-4) var(--space-3)",
-          background: "#0e0c12",
-        }}
+        className="lt-wiki-view-2"
       >
         <div
-          style={{
-            fontSize: "var(--text-2xs)",
-            letterSpacing: ".09em",
-            textTransform: "uppercase",
-            color: "var(--text-tertiary)",
-            fontWeight: 600,
-            marginBottom: 10,
-            paddingLeft: 8,
-          }}
+          className="lt-wiki-view-3"
         >
           Documentation
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+        <div className="lt-wiki-view-4">
           {tree ? (
             <TreeNode
               node={tree.root}
@@ -129,11 +114,7 @@ export function WikiView() {
             />
           ) : (
             <div
-              style={{
-                color: "var(--text-tertiary)",
-                fontSize: "var(--text-sm)",
-                padding: "8px",
-              }}
+              className="lt-wiki-view-5"
             >
               Loading tree…
             </div>

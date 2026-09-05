@@ -1,3 +1,4 @@
+import "./FilterBar.css";
 import { type CSSProperties, type ReactNode } from "react";
 
 export interface FilterBarProps {
@@ -10,18 +11,7 @@ export function FilterBar({ children, ariaLabel = "Filters", style }: FilterBarP
   return (
     <section
       aria-label={ariaLabel}
-      style={{
-        display: "flex",
-        alignItems: "flex-end",
-        flexWrap: "wrap",
-        gap: 12,
-        padding: 14,
-        marginBottom: 14,
-        border: "1px solid var(--border-secondary, #25202e)",
-        borderRadius: 9,
-        background: "var(--bg-secondary, #15111b)",
-        ...style,
-      }}
+      className="lt-filter-bar-1" style={{ ...style }}
     >
       {children}
     </section>
@@ -51,37 +41,15 @@ export function FilterSelect({
 }: FilterSelectProps) {
   return (
     <label
-      style={{
-        display: "grid",
-        gap: 6,
-        flex: "1 1 120px",
-        minWidth: 0,
-        color: "var(--text-tertiary)",
-        fontSize: "var(--text-xs)",
-        fontWeight: 650,
-        ...style,
-      }}
+      className="lt-filter-bar-2" style={{ ...style }}
     >
       {label}
       <select
-        className={className}
+        className={[className, "lt-filter-bar-3"].filter(Boolean).join(" ")}
         aria-label={ariaLabel || label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={{
-          minWidth: 0,
-          height: 34,
-          boxSizing: "border-box",
-          border: "1px solid var(--border-primary, #332d3e)",
-          borderRadius: 7,
-          outline: "none",
-          background: "var(--bg-tertiary, #1c1824)",
-          color: "var(--text-primary)",
-          colorScheme: "dark",
-          padding: "0 9px",
-          fontFamily: "inherit",
-          fontSize: "var(--text-sm)",
-        }}
+
       >
         {allLabel && <option value="all">{allLabel}</option>}
         {options.map((opt) => {
@@ -117,16 +85,7 @@ export function FilterSearchInput({
 }: FilterSearchInputProps) {
   return (
     <label
-      style={{
-        display: "grid",
-        gap: 6,
-        flex: "1 1 240px",
-        minWidth: 0,
-        color: "var(--text-tertiary)",
-        fontSize: "var(--text-xs)",
-        fontWeight: 650,
-        ...style,
-      }}
+      className="lt-filter-bar-4" style={{ ...style }}
     >
       {label}
       <input
@@ -135,20 +94,7 @@ export function FilterSearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel || label}
-        style={{
-          width: "100%",
-          height: 34,
-          boxSizing: "border-box",
-          border: "1px solid var(--border-primary, #332d3e)",
-          borderRadius: 7,
-          outline: "none",
-          background: "var(--bg-tertiary, #1c1824)",
-          color: "var(--text-primary)",
-          colorScheme: "dark",
-          padding: "0 10px",
-          fontFamily: "inherit",
-          fontSize: "var(--text-sm)",
-        }}
+        className="lt-filter-bar-5"
       />
     </label>
   );

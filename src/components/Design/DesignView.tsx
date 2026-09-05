@@ -1,3 +1,5 @@
+import "./DesignView.css";
+import { Icon } from "../Shared/Icon";
 import { useEffect, useMemo, useState } from "react";
 import { getDesignMockups } from "../../lib/commands";
 import { designPreviewUrl } from "../../lib/designPreview";
@@ -81,67 +83,32 @@ export function DesignView() {
   }
 
   return (
-    <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
+    <div className="lt-design-view-1">
       <div
-        style={{
-          width: 328,
-          flex: "none",
-          minHeight: 0,
-          overflowY: "auto",
-          borderRight: "1px solid var(--border-primary)",
-          background: "#0e0c12",
-          padding: "var(--space-4) var(--space-3)",
-        }}
+        className="lt-design-view-2"
       >
         <div
-          style={{
-            fontSize: "var(--text-xs)",
-            letterSpacing: ".09em",
-            textTransform: "uppercase",
-            color: "var(--text-tertiary)",
-            fontWeight: 600,
-            margin: "0 0 10px 4px",
-          }}
+          className="lt-design-view-3"
         >
           Design Mockups
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="lt-design-view-4">
           {mockups.map((mockup) => (
             <button
               key={mockup.id}
               onClick={() => handleSelectMockup(mockup.id)}
-              style={{
-                textAlign: "left",
-                border: `1px solid ${
-                  selectedId === mockup.id ? "rgba(124,108,246,.55)" : "var(--border-secondary)"
-                }`,
-                background: selectedId === mockup.id ? "#17131f" : "var(--bg-tertiary)",
-                borderRadius: 8,
-                padding: "12px 13px",
-                color: "var(--text-primary)",
-                cursor: "pointer",
-              }}
+              className={["lt-design-view-9", (selectedId === mockup.id ? "lt-design-view-5" : "lt-design-view-6"), (selectedId === mockup.id ? "lt-design-view-7" : "lt-design-view-8")].filter(Boolean).join(" ")}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                <i
-                  className="material-symbols-outlined"
-                  style={{ fontSize: 18, color: "var(--accent-light)" }}
-                >
-                  {mockup.kind === "package" ? "folder_special" : "html"}
-                </i>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "var(--text-md)", fontWeight: 700 }}>
+              <div className="lt-design-view-10">
+                <Icon name={mockup.kind === "package" ? "folder_special" : "html"} size={18}
+                  className="lt-design-view-11"
+                 />
+                <div className="lt-design-view-12">
+                  <div className="lt-design-view-13">
                     {mockup.manifest_title || mockup.name}
                   </div>
                   <div
-                    style={{
-                      fontFamily: "var(--font-mono)",
-                      fontSize: "var(--text-xs)",
-                      color: "var(--text-tertiary)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
+                    className="lt-design-view-14"
                   >
                     {mockup.entry_path}
                   </div>
@@ -149,12 +116,7 @@ export function DesignView() {
               </div>
               {mockup.summary && (
                 <div
-                  style={{
-                    fontSize: "var(--text-sm)",
-                    color: "var(--text-tertiary)",
-                    lineHeight: 1.45,
-                    marginTop: 8,
-                  }}
+                  className="lt-design-view-15"
                 >
                   {mockup.summary}
                 </div>
@@ -164,31 +126,17 @@ export function DesignView() {
         </div>
       </div>
 
-      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <div className="lt-design-view-16">
         {selected && (
           <div
-            style={{
-              borderBottom: "1px solid var(--border-primary)",
-              padding: "16px 22px",
-              display: "flex",
-              alignItems: "center",
-              gap: 18,
-              background: "#0c0b0f",
-            }}
+            className="lt-design-view-17"
           >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 style={{ fontSize: 21, fontWeight: 800, margin: "0 0 4px" }}>
+            <div className="lt-design-view-12">
+              <h1 className="lt-design-view-18">
                 {selected.manifest_title || selected.name}
               </h1>
               <div
-                style={{
-                  display: "flex",
-                  gap: 12,
-                  color: "var(--text-tertiary)",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--text-xs)",
-                  flexWrap: "wrap",
-                }}
+                className="lt-design-view-19"
               >
                 <span>{selected.kind === "package" ? "package" : "html"}</span>
                 <span>{formatBytes(Number(selected.size))}</span>
@@ -199,38 +147,18 @@ export function DesignView() {
             </div>
             <button
               onClick={() => navigator.clipboard?.writeText(selected.entry_path)}
-              style={{
-                border: "1px solid var(--border-secondary)",
-                background: "var(--bg-tertiary)",
-                color: "var(--text-secondary)",
-                borderRadius: 8,
-                padding: "8px 10px",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                fontSize: "var(--text-sm)",
-              }}
+              className="lt-design-view-20"
               title="Copy entry path"
             >
-              <i className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                content_copy
-              </i>
+              <Icon name="content_copy" size={16} />
               Copy path
             </button>
           </div>
         )}
 
-        <div style={{ flex: 1, minHeight: 0, padding: 18, background: "#09080b" }}>
+        <div className="lt-design-view-21">
           <div
-            style={{
-              height: "100%",
-              minHeight: 0,
-              border: "1px solid var(--border-secondary)",
-              borderRadius: 8,
-              overflow: "hidden",
-              background: "#fff",
-            }}
+            className="lt-design-view-22"
           >
             {previewError ? (
               <CenteredState icon="visibility_off" title={previewError} light />
@@ -241,7 +169,7 @@ export function DesignView() {
                 sandbox="allow-scripts allow-forms allow-pointer-lock allow-same-origin"
                 src={previewSrc}
                 onError={() => setPreviewError("Preview unavailable for this design mockup.")}
-                style={{ width: "100%", height: "100%", border: 0, background: "#fff" }}
+                className="lt-design-view-23"
               />
             ) : (
               <CenteredState icon="visibility_off" title="No preview selected" light />
@@ -266,23 +194,14 @@ function CenteredState({
 }) {
   return (
     <div
-      style={{
-        height: "100%",
-        minHeight: 260,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: light ? "#36323c" : "var(--text-tertiary)",
-      }}
+      className={["lt-design-view-26", (light ? "lt-design-view-24" : "lt-design-view-25")].filter(Boolean).join(" ")}
     >
-      <div style={{ textAlign: "center", maxWidth: 360, padding: 24 }}>
-        <i className="material-symbols-outlined" style={{ fontSize: 30, marginBottom: 10 }}>
-          {icon}
-        </i>
-        <div style={{ fontSize: "var(--text-lg)", fontWeight: 700, marginBottom: description ? 6 : 0 }}>
+      <div className="lt-design-view-27">
+        <Icon name={icon} size={30} className="lt-design-view-28"  />
+        <div className={["lt-design-view-31", (description ? "lt-design-view-29" : "lt-design-view-30")].filter(Boolean).join(" ")} >
           {title}
         </div>
-        {description && <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.5 }}>{description}</div>}
+        {description && <div className="lt-design-view-32">{description}</div>}
       </div>
     </div>
   );

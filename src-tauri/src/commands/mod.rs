@@ -16,5 +16,6 @@ pub mod parser;
 pub mod pi_registration;
 pub mod process;
 pub mod sessions;
+pub mod updates;
 pub mod watcher;
 pub mod workspace;

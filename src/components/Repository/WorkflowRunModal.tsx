@@ -1,3 +1,5 @@
+import "./WorkflowRunModal.css";
+import { Icon } from "../Shared/Icon";
 import { useDialog } from "../../hooks/useDialog";
 import type { GitHubWorkflowRun } from "../../types";
 import { getWorkflowRunStatusStyle } from "../../lib/workflowRunStatus";
@@ -23,13 +25,13 @@ function text(value: string | null | undefined): string {
 function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="repository-run-field">
-      <div style={{ fontSize: "var(--text-2xs)", textTransform: "uppercase", letterSpacing: ".06em", color: "var(--text-muted)", marginBottom: 4 }}>
+      <div className="lt-workflow-run-modal-1">
         {label}
       </div>
       <div
-        className="repository-ellipsis"
+        className={["repository-ellipsis", "lt-workflow-run-modal-3", (mono ? "lt-workflow-run-modal-2" : "")].filter(Boolean).join(" ")}
         title={value}
-        style={{ fontSize: "var(--text-md)", fontWeight: 650, color: "var(--text-secondary)", fontFamily: mono ? "var(--font-mono)" : undefined }}
+
       >
         {value}
       </div>
@@ -62,39 +64,25 @@ export function WorkflowRunModal({ run, onClose }: WorkflowRunModalProps) {
       >
         <div className="repository-diff-header">
           <div className="repository-diff-header-copy">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-              <h2 id="repository-run-title" className="repository-ellipsis" title={run.name} style={{ margin: 0, fontSize: "var(--text-lg)", color: "var(--text-primary)" }}>
+            <div className="lt-workflow-run-modal-4">
+              <h2 id="repository-run-title" className={["repository-ellipsis", "lt-workflow-run-modal-5"].filter(Boolean).join(" ")} title={run.name} >
                 {text(run.name)}
                 {run.run_number > 0 && (
-                  <span style={{ color: "var(--text-tertiary)", fontWeight: 500 }}> #{run.run_number}</span>
+                  <span className="lt-workflow-run-modal-6"> #{run.run_number}</span>
                 )}
                 {run.run_attempt > 1 && (
-                  <span style={{ color: "var(--text-tertiary)", fontWeight: 500 }}> · attempt {run.run_attempt}</span>
+                  <span className="lt-workflow-run-modal-6"> · attempt {run.run_attempt}</span>
                 )}
               </h2>
               <span
-                style={{
-                  flexShrink: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  padding: "2px 8px",
-                  borderRadius: 5,
-                  background: s.bg,
-                  color: s.color,
-                  fontSize: "var(--text-2xs)",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                }}
+                className={["lt-workflow-run-modal-7", "lt-workflow-badge", s.className].join(" ")}
               >
-                <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 13 }}>
-                  {s.icon}
-                </i>
+                <Icon name={s.icon} size={13} />
                 {s.label}
               </span>
             </div>
             {run.display_title && run.display_title !== run.name && (
-              <div className="repository-ellipsis" title={run.display_title} style={{ marginTop: 3, color: "var(--text-tertiary)", fontSize: "var(--text-xs)" }}>
+              <div className={["repository-ellipsis", "lt-workflow-run-modal-8"].filter(Boolean).join(" ")} title={run.display_title} >
                 {run.display_title}
               </div>
             )}
@@ -103,9 +91,9 @@ export function WorkflowRunModal({ run, onClose }: WorkflowRunModalProps) {
             type="button"
             aria-label="Close run details"
             onClick={onClose}
-            style={{ flexShrink: 0, display: "grid", placeItems: "center", border: "none", borderRadius: 7, padding: 6, background: "transparent", color: "var(--text-secondary)", cursor: "pointer" }}
+            className="lt-workflow-run-modal-9"
           >
-            <i className="material-symbols-outlined" style={{ fontSize: 20 }}>close</i>
+            <Icon name="close" size={20} />
           </button>
         </div>
 
@@ -125,22 +113,9 @@ export function WorkflowRunModal({ run, onClose }: WorkflowRunModalProps) {
             href={run.html_url}
             target="_blank"
             rel="noopener noreferrer"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              marginTop: 16,
-              border: "none",
-              borderRadius: 7,
-              background: "var(--cyan)",
-              color: "#06111a",
-              padding: "8px 14px",
-              fontSize: "var(--text-sm)",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
+            className="lt-workflow-run-modal-10"
           >
-            <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>open_in_new</i>
+            <Icon name="open_in_new" size={16} />
             Open on GitHub
           </a>
         </div>

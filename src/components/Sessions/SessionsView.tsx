@@ -7,24 +7,14 @@ import { SessionTerminal } from "./SessionTerminal";
 import { SessionTab } from "./SessionTab";
 import { EmptySessionsState } from "./EmptySessionsState";
 import { NewSessionModal } from "./NewSessionModal";
+import { readFile } from "../../lib/commands";
+import { STARTERS, starterText } from "../../lib/starters";
 import "./sessions.css";
 
 interface SessionsViewProps {
   active: boolean;
 }
 
-const STARTERS: Array<{ title: string; text: string; hint: string }> = [
-  {
-    title: "Lead bootstrap prompt",
-    hint: "First session in a fresh kit",
-    text: "Read .lmbrain-lite/templates/lead-bootstrap-prompt.md and follow it.",
-  },
-  {
-    title: "Resume the active milestone",
-    hint: "Any later session",
-    text: "Call lite_digest, then continue the active milestone task by task. Log as you go.",
-  },
-];
 
 export function SessionsView({ active }: SessionsViewProps) {
   const { state, createSession, closeSession, setActiveSession, showToast } = useWorkspace();
@@ -39,6 +29,19 @@ export function SessionsView({ active }: SessionsViewProps) {
       label: params.label,
     });
     setModalOpen(false);
+  };
+
+  const templateExists = async (path: string) => {
+    try {
+      await readFile(path);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const copyStarter = async (starter: (typeof STARTERS)[number]) => {
+    await copy(await starterText(starter, state.currentWorkspace?.path, templateExists));
   };
 
   const copy = async (text: string) => {
@@ -78,7 +81,7 @@ export function SessionsView({ active }: SessionsViewProps) {
           <Icon name="plus" size={14} />
           New session
         </button>
-        <Card flat>
+        <Card flat className="lt-starters">
           <Eyebrow>Start with</Eyebrow>
           <div className="lt-list">
             {STARTERS.map((starter) => (
@@ -87,7 +90,7 @@ export function SessionsView({ active }: SessionsViewProps) {
                   <div className="lt-item-t">{starter.title}</div>
                   <div className="lt-item-s">{starter.hint}</div>
                 </div>
-                <button type="button" className="lt-btn lt-btn--ghost" onClick={() => void copy(starter.text)}>
+                <button type="button" className="lt-btn lt-btn--ghost" aria-label={`Copy ${starter.title}`} onClick={() => void copyStarter(starter)}>
                   Copy
                 </button>
               </div>

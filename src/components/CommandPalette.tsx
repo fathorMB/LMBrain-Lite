@@ -1,3 +1,4 @@
+import "./CommandPalette.css";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { getWikiPage, searchContent } from "../lib/commands";
@@ -56,16 +57,16 @@ export function CommandPalette() {
         type="button"
         aria-label="Close palette"
         onClick={closeCmdk}
-        style={{ position: "fixed", inset: 0, background: "rgba(6,9,12,.6)", backdropFilter: "blur(4px)", zIndex: 50, border: "none", cursor: "default" }}
+        className="lt-command-palette-1"
       />
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="lt-modal-box"
-        style={{ position: "fixed", top: "14vh", left: "50%", transform: "translateX(-50%)", width: 580, maxWidth: "92vw", padding: 0, overflow: "hidden", zIndex: 51 }}
+        className={["lt-modal-box", "lt-command-palette-2"].filter(Boolean).join(" ")}
+
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "14px 17px", borderBottom: "1px solid var(--line)" }}>
-          <Icon name="search" size={16} style={{ color: "var(--dim)" }} />
+        <div className="lt-command-palette-3">
+          <Icon name="search" size={16} className="lt-command-palette-4"  />
           <input
             ref={inputRef}
             type="text"
@@ -76,54 +77,54 @@ export function CommandPalette() {
             }}
             placeholder="Search the brain…"
             aria-label="Search the brain"
-            style={{ flex: 1, fontSize: 13.5, color: "var(--text)", background: "transparent", border: "none", outline: "none", fontFamily: "inherit" }}
+            className="lt-command-palette-5"
           />
-          <kbd className="lt-mono lt-dim" style={{ fontSize: 10.5, border: "1px solid var(--line-2)", borderRadius: 4, padding: "0 5px" }}>
+          <kbd className={["lt-mono lt-dim", "lt-command-palette-6"].filter(Boolean).join(" ")} >
             ESC
           </kbd>
         </div>
 
         {query.length < 2 && (
-          <div style={{ padding: 8 }}>
-            <div className="lt-eyebrow" style={{ padding: "8px 10px 4px", margin: 0 }}>
+          <div className="lt-command-palette-7">
+            <div className={["lt-eyebrow", "lt-command-palette-8"].filter(Boolean).join(" ")} >
               Navigate
             </div>
             {NAV_ITEMS.map((item) => (
-              <button type="button" key={item.key} className="lt-nb" style={{ padding: "8px 11px", fontSize: 13 }} onClick={() => go(item.key)}>
-                <Icon name={item.icon} size={15} style={{ color: "var(--cyan)" }} />
-                <span style={{ flex: 1, color: "var(--text)" }}>{item.label}</span>
+              <button type="button" key={item.key} className={["lt-nb", "lt-command-palette-9"].filter(Boolean).join(" ")}  onClick={() => go(item.key)}>
+                <Icon name={item.icon} size={15} className="lt-command-palette-10"  />
+                <span className="lt-command-palette-11">{item.label}</span>
               </button>
             ))}
-            <div className="lt-eyebrow" style={{ padding: "12px 10px 4px", margin: 0 }}>
+            <div className={["lt-eyebrow", "lt-command-palette-12"].filter(Boolean).join(" ")} >
               Actions
             </div>
-            <button type="button" className="lt-nb" style={{ padding: "8px 11px", fontSize: 13 }} onClick={() => go("settings")}>
+            <button type="button" className={["lt-nb", "lt-command-palette-9"].filter(Boolean).join(" ")}  onClick={() => go("settings")}>
               <Icon name="settings" size={15} />
-              <span style={{ flex: 1, color: "var(--text)" }}>Settings</span>
+              <span className="lt-command-palette-11">Settings</span>
             </button>
             <button
               type="button"
-              className="lt-nb"
-              style={{ padding: "8px 11px", fontSize: 13 }}
+              className={["lt-nb", "lt-command-palette-9"].filter(Boolean).join(" ")}
+
               onClick={() => {
                 triggerLeaveWorkspace();
                 closeCmdk();
               }}
             >
               <Icon name="leave" size={15} />
-              <span style={{ flex: 1, color: "var(--text)" }}>Leave workspace…</span>
+              <span className="lt-command-palette-11">Leave workspace…</span>
             </button>
           </div>
         )}
 
         {query.length >= 2 && (
-          <div style={{ padding: 8, maxHeight: 320, overflowY: "auto" }}>
-            {searching && <div className="lt-empty" style={{ textAlign: "center" }}>Searching…</div>}
-            {!searching && results.length === 0 && <div className="lt-empty" style={{ textAlign: "center" }}>No results found.</div>}
+          <div className="lt-command-palette-13">
+            {searching && <div className={["lt-empty", "lt-command-palette-14"].filter(Boolean).join(" ")} >Searching…</div>}
+            {!searching && results.length === 0 && <div className={["lt-empty", "lt-command-palette-14"].filter(Boolean).join(" ")} >No results found.</div>}
             {results.map((r) => (
-              <button type="button" key={r.path} className="lt-nb" style={{ flexDirection: "column", alignItems: "flex-start", gap: 3, padding: "8px 11px" }} onClick={() => void openResult(r)}>
+              <button type="button" key={r.path} className={["lt-nb", "lt-command-palette-15"].filter(Boolean).join(" ")}  onClick={() => void openResult(r)}>
                 <span className="lt-id">{r.path}</span>
-                <span className="lt-muted" style={{ fontSize: 12, lineHeight: 1.4 }}>
+                <span className={["lt-muted", "lt-command-palette-16"].filter(Boolean).join(" ")} >
                   {r.snippet}
                 </span>
               </button>

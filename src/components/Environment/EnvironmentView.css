@@ -1,0 +1,100 @@
+/* Lite presentation for EnvironmentView; page geometry is preserved. */
+.lt-environment-view-1 {
+  height: 100%;
+  overflow: auto;
+  padding: 24px 26px 40px;
+}
+
+.lt-environment-view-2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.lt-environment-view-3 {
+  font-size: 12.5px;
+  max-width: 70ch;
+}
+
+.lt-environment-view-4 {
+  margin-left: auto;
+}
+
+.lt-environment-view-5 {
+  font-size: 12.5px;
+}
+
+.lt-environment-view-6 {
+  font-size: var(--text-md);
+  margin: 4px 0 0;
+}
+
+.lt-environment-view-7 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.lt-environment-view-8 {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.lt-environment-view-9 {
+  margin-top: var(--space-3);
+}
+
+.lt-environment-view-10 {
+  font-size: var(--text-sm);
+}
+
+.lt-environment-view-11 {
+  margin-top: 10px;
+}
+
+.lt-environment-view-12 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lt-environment-view-13 {
+  font-size: 12.5px;
+  margin-top: 6px;
+}
+
+.lt-environment-view-14 {
+  font-size: var(--text-sm);
+  margin-top: var(--space-1);
+}
+
+.lt-environment-view-15 {
+  color: var(--good);
+}
+
+.lt-environment-view-16 {
+  color: var(--warn);
+}
+
+.lt-environment-view-17 {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.lt-environment-view-18 {
+  font-size: 11.5px;
+}
+
+.lt-environment-view-19 {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--r-s);
+  background: rgba(128,168,196,.05);
+  font-size: var(--text-sm);
+}
+
+.lt-environment-view-20 {
+  margin-top: var(--space-1);
+}

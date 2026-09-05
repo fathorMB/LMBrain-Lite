@@ -1,0 +1,13 @@
+/* Lite presentation for inlineRichText; page geometry is preserved. */
+.lt-inline-rich-text-1 {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lt-inline-rich-text-2 {
+  color: var(--cyan-light);
+  border-bottom: 1px dashed var(--cyan-soft);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}

@@ -1,0 +1,188 @@
+/* Lite presentation for FeedbackView; page geometry is preserved. */
+.lt-feedback-view-error-style {
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: var(--r-s);
+  background: rgba(224,88,74,.10);
+  color: var(--crit);
+  font-size: var(--text-sm);
+}
+
+.lt-feedback-view-muted {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.lt-empty.lt-feedback-view-empty {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  padding: var(--space-5);
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-s);
+}
+
+.lt-feedback-view-1 {
+  display: flex;
+  justify-content: flex-end;
+  margin: 18px 0 0;
+}
+
+.lt-btn.lt-feedback-view-export-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 8px 11px;
+  background: var(--bg-2);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.lt-feedback-view-export-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin: 10px 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--bg-2);
+}
+
+.lt-btn.lt-feedback-view-export-option-button {
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 7px 9px;
+  background: var(--surface-solid);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+
+.lt-feedback-view-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 9px;
+  margin: 18px 0;
+}
+
+.lt-card.lt-feedback-view-card {
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--glass);
+}
+
+.lt-feedback-view-summary-value {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.lt-card.lt-feedback-view-finding-card {
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--glass);
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+}
+
+.lt-feedback-view-2 {
+  cursor: pointer;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  padding: 0;
+}
+
+.lt-feedback-view-3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.lt-feedback-view-4 {
+  font-family: var(--font-mono);
+  color: var(--cyan);
+}
+
+.lt-feedback-view-tag-badge-style {
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: var(--text-xs);
+}
+
+.lt-feedback-view-5 {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: var(--text-xs);
+  color: var(--good);
+}
+
+.lt-feedback-view-6 {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: var(--text-xs);
+  color: var(--warn);
+}
+
+.lt-feedback-view-7 {
+  font-weight: 650;
+  margin-top: 7px;
+}
+
+.lt-feedback-view-8 {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+  font-size: var(--text-md);
+}
+
+.lt-feedback-view-9 {
+  margin-bottom: var(--space-2);
+}
+
+.lt-feedback-view-10 {
+  color: var(--soft);
+  display: block;
+  margin-bottom: var(--space-0);
+}
+
+.lt-feedback-view-11 {
+  white-space: pre-wrap;
+}
+
+.lt-feedback-view-12 {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.lt-feedback-view-13 {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+}

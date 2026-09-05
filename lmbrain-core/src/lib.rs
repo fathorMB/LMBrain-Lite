@@ -10,6 +10,7 @@ pub mod frontmatter;
 pub mod harness_environment;
 pub mod harness_manifest;
 pub mod kit_feedback;
+pub mod kit_migration;
 pub mod lite;
 pub mod markdown;
 mod mutation_lock;
@@ -51,10 +52,14 @@ pub use kit_feedback::{
     KitFeedbackReport, KitFeedbackResolution, KitFeedbackResolutionInput,
     KitFeedbackResolutionMutation, KIT_FEEDBACK_REPORT_PATH, KIT_FEEDBACK_SCHEMA_VERSION,
 };
+pub use kit_migration::{
+    kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationError, KitMigrationItem,
+    KitMigrationPreview, KitMigrationResult,
+};
 pub use lite::{
     build_digest, log_append, log_read, milestone_create, milestone_set_status,
     milestones_reorder, note_read, note_set, read_roadmap, render_roadmap_index, task_add,
-    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note,
+    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note, NoteSetOutcome,
     ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };

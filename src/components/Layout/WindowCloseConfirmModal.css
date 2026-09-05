@@ -1,0 +1,124 @@
+/* Lite presentation for WindowCloseConfirmModal; page geometry is preserved. */
+.lt-window-close-confirm-modal-1 {
+  position: fixed;
+  inset: 0;
+  z-index: 13000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: rgba(4,3,6,.76);
+  backdrop-filter: blur(6px);
+}
+
+.lt-window-close-confirm-modal-2 {
+  width: min(440px, 100%);
+  padding: 22px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-2);
+  background: var(--surface-solid);
+  box-shadow: 0 24px 80px rgba(0,0,0,.58);
+  color: var(--text);
+}
+
+.lt-window-close-confirm-modal-3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.lt-window-close-confirm-modal-4 {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-s);
+  display: grid;
+  place-items: center;
+  background: rgba(224,162,58,.10);
+  border: 1px solid rgba(224,162,58,.24);
+  color: var(--warn);
+}
+
+.lt-window-close-confirm-modal-5 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 750;
+}
+
+.lt-window-close-confirm-modal-6 {
+  margin-top: 3px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.lt-window-close-confirm-modal-7 {
+  margin: 0 0 17px;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--soft);
+}
+
+.lt-window-close-confirm-modal-8 {
+  margin-bottom: var(--space-4);
+  color: var(--cyan);
+  font-size: var(--text-sm);
+}
+
+.lt-window-close-confirm-modal-9 {
+  margin-bottom: var(--space-4);
+  padding: 10px 12px;
+  border-radius: var(--r-s);
+  background: rgba(224,88,74,.08);
+  border: 1px solid rgba(224,88,74,.24);
+  color: var(--crit-light);
+  font-size: var(--text-xs);
+}
+
+.lt-window-close-confirm-modal-10 {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.lt-window-close-confirm-modal-11 {
+  cursor: wait;
+}
+
+.lt-window-close-confirm-modal-12 {
+  cursor: pointer;
+}
+
+.lt-window-close-confirm-modal-13 {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+  background: var(--bg-2);
+  color: var(--soft);
+  padding: 8px 13px;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.lt-window-close-confirm-modal-14 {
+  background: linear-gradient(135deg,var(--crit),var(--crit));
+}
+
+.lt-window-close-confirm-modal-15 {
+  background: linear-gradient(135deg,var(--cyan),var(--cyan-2));
+}
+
+.lt-window-close-confirm-modal-16 {
+  opacity: 0.65;
+}
+
+.lt-window-close-confirm-modal-17 {
+  opacity: 1;
+}
+
+.lt-window-close-confirm-modal-18 {
+  border: none;
+  border-radius: var(--r-s);
+  color: var(--paper);
+  padding: 8px 13px;
+  font-size: var(--text-sm);
+  font-weight: 750;
+}

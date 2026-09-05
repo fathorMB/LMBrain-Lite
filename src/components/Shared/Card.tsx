@@ -18,7 +18,7 @@ interface CardProps {
 export function Card({ children, className, style, accent, active, dashed, flat, noTrace, onClick, role }: CardProps) {
   const classes = [
     "lt-card",
-    accent ? "lt-card--accent" : "",
+    accent ? "lt-card--cyan" : "",
     active ? "lt-card--active" : "",
     dashed ? "lt-card--dashed" : "",
     flat ? "lt-card--flat" : "",

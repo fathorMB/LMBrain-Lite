@@ -1,6 +1,8 @@
+import { Icon } from "../Shared/Icon";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { UpdateBadge } from "../Updates/UpdateBadge";
 import "./titlebar.css";
 
 /**
@@ -54,11 +56,7 @@ export function TitleBar() {
   return (
     <header className="lt-titlebar" data-tauri-drag-region>
       <div className="lt-titlebar-brand" data-tauri-drag-region>
-        <svg viewBox="0 0 32 32" fill="none" stroke="#22D3EE" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" data-tauri-drag-region>
-          <path d="M16 3 L28 9.5 V22.5 L16 29 L4 22.5 V9.5 Z" />
-          <path d="M16 3 V29 M4 9.5 L28 22.5 M28 9.5 L4 22.5" opacity=".45" />
-          <circle cx="16" cy="16" r="3.2" fill="#22D3EE" stroke="none" />
-        </svg>
+        <Icon name="logo" size={32} className="lt-brand-icon" dragRegion />
         <span data-tauri-drag-region>
           LMBrain <b>Lite</b>
         </span>
@@ -67,28 +65,21 @@ export function TitleBar() {
             <i /> {ws.name}
           </span>
         )}
+        <UpdateBadge />
       </div>
       <div className="lt-titlebar-controls">
         <button type="button" aria-label="Minimize" title="Minimize" onClick={call("minimize")}>
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1 5h8" />
-          </svg>
+          <Icon name="remove" size={10} />
         </button>
         <button type="button" aria-label={maximized ? "Restore" : "Maximize"} title={maximized ? "Restore" : "Maximize"} onClick={call("toggleMaximize")}>
           {maximized ? (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M3 1.5h5.5V7M1.5 3h5.5v5.5H1.5z" />
-            </svg>
+            <Icon name="restore" size={10} />
           ) : (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="7" height="7" />
-            </svg>
+            <Icon name="maximize" size={10} />
           )}
         </button>
         <button type="button" className="lt-titlebar-close" aria-label="Close" title="Close" onClick={call("close")}>
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
-          </svg>
+          <Icon name="close" size={10} />
         </button>
       </div>
     </header>

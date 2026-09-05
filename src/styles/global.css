@@ -1,7 +1,6 @@
 /* ─── LMBrain Lite global styles ─────────────────────────────────────
    Dark-first theme: blue-black ground, glass panels, one cyan accent.
-   The legacy variable names (--bg-primary, --accent, …) are kept and
-   mapped onto the new palette so inherited views blend in. */
+   Views use the Lite palette and shared presentation classes. */
 
 * {
   box-sizing: border-box;
@@ -33,28 +32,24 @@
   --r-s: 8px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* ── Legacy names used by inherited views ── */
-  --bg-primary: var(--bg);
-  --bg-secondary: var(--bg-2);
-  --bg-tertiary: #121a23;
-  --bg-hover: rgba(128, 168, 196, 0.06);
-  --bg-active: var(--cyan-soft);
-  --border-primary: var(--line);
-  --border-secondary: var(--line);
-  --border-hover: var(--line-2);
-  --text-primary: var(--text);
-  --text-secondary: #b6c3cd;
-  --text-tertiary: var(--muted);
-  --text-muted: #6f7f8c;
-  --accent: var(--cyan);
-  --accent-primary: var(--cyan);
-  --accent-light: #5fe3f5;
-  --accent-gradient: linear-gradient(180deg, #4fe0f5, var(--cyan-2));
-  --green: var(--good);
-  --blue: #5b8def;
-  --yellow: var(--warn);
-  --red: var(--crit);
-  --red-light: #fca5a5;
+  /* Additional existing palette shades used by shared controls. */
+  --surface-solid: #121a23;
+  --hover: rgba(128, 168, 196, 0.06);
+  --soft: #b6c3cd;
+  --faint: #6f7f8c;
+  --cyan-light: #5fe3f5;
+  --cyan-gradient: linear-gradient(180deg, #4fe0f5, var(--cyan-2));
+  --info: #5b8def;
+  /* Text on a cyan fill; the app's one high-contrast inversion. */
+  --on-cyan: #06111a;
+  /* Recessed surfaces: terminals, diffs, code. Deeper than the page ground. */
+  --bg-sunken: #070a0e;
+  /* Readable warm text on the amber notice banner. */
+  --warn-text: #e6d9b0;
+  /* An operator-loaded mockup renders on real white paper, not on the app ground. */
+  --paper: #ffffff;
+  --paper-ink: #36323c;
+  --crit-light: #fca5a5;
   --font-sans: "Manrope", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 
@@ -185,14 +180,10 @@ select.app-select {
 }
 .modal-close-button:hover {
   color: var(--text);
-  background: var(--bg-hover);
+  background: var(--hover);
   border-color: var(--line-2);
 }
-.modal-close-button .material-symbols-outlined {
-  font-size: 20px;
-}
-
-/* ── Animations ── */
+.modal-close-button /* ── Animations ── */
 @keyframes lmfade {
   from {
     opacity: 0;
@@ -344,7 +335,7 @@ select.app-select {
 .lt-card--flat:hover {
   transform: none;
 }
-.lt-card--accent {
+.lt-card--cyan {
   background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(17, 24, 33, 0.7) 55%);
 }
 .lt-card--active {
@@ -525,13 +516,13 @@ select.app-select {
 }
 .lt-btn--primary {
   background: var(--cyan);
-  color: #06111a;
+  color: var(--on-cyan);
   border-color: var(--cyan);
   box-shadow: 0 0 18px var(--cyan-glow);
 }
 .lt-btn--primary:hover:not(:disabled) {
   background: #4fe0f5;
-  color: #06111a;
+  color: var(--on-cyan);
 }
 .lt-btn--ghost {
   background: transparent;
@@ -649,7 +640,7 @@ select.app-select {
 .lt-task--done .lt-box {
   background: var(--good);
   border-color: var(--good);
-  color: #06111a;
+  color: var(--on-cyan);
 }
 .lt-task--blocked .lt-box {
   border-color: var(--warn);
@@ -1012,3 +1003,31 @@ select.app-select {
     display: none;
   }
 }
+
+/* Four measured lines, with native ellipsis; metadata is outside the clamp. */
+.lt-note-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  max-height: 6em;
+  line-height: 1.5;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lt-note-full { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.lt-note-markdown { overflow-wrap: anywhere; user-select: text; }
+.lt-note-markdown > p { white-space: pre-wrap; }
+.lt-note-markdown > :first-child { margin-top: 0; }
+.lt-note-markdown > :last-child { margin-bottom: 0; }
+
+.lt-workflow-10b981 { color: #10b981; }
+.lt-workflow-ef4444 { color: #ef4444; }
+.lt-workflow-9ca3af { color: #9ca3af; }
+.lt-workflow-f59e0b { color: #f59e0b; }
+.lt-workflow-6366f1 { color: #6366f1; }
+.lt-workflow-badge { background: color-mix(in srgb, currentColor 12%, transparent); }
+
+.lt-brand-icon { color: var(--cyan); }

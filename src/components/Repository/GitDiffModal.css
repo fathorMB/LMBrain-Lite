@@ -1,0 +1,59 @@
+/* Lite presentation for GitDiffModal; page geometry is preserved. */
+.lt-git-diff-modal-1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.lt-git-diff-modal-2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.lt-git-diff-modal-3 {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: var(--r-s);
+  background: rgba(34,211,238,.14);
+  color: var(--cyan-light);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.lt-git-diff-modal-4 {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.lt-git-diff-modal-5 {
+  padding: 8px 18px;
+  border-bottom: 1px solid rgba(245,158,11,.22);
+  background: rgba(245,158,11,.08);
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.lt-git-diff-modal-6 {
+  padding: 40px;
+  text-align: center;
+  color: var(--muted);
+  font-family: var(--font-sans);
+}
+
+.lt-git-diff-modal-7 {
+  padding: 40px;
+  text-align: center;
+  color: var(--crit-light);
+  font-family: var(--font-sans);
+}
+
+.lt-git-diff-modal-8 {
+  padding: 40px;
+  text-align: center;
+  color: var(--soft);
+  font-family: var(--font-sans);
+}

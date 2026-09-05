@@ -1,0 +1,81 @@
+/* Lite presentation for WorkflowRunModal; page geometry is preserved. */
+.lt-workflow-run-modal-1 {
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--faint);
+  margin-bottom: var(--space-1);
+}
+
+.lt-workflow-run-modal-2 {
+  font-family: var(--font-mono);
+}
+
+.lt-workflow-run-modal-3 {
+  font-size: var(--text-md);
+  font-weight: 650;
+  color: var(--soft);
+}
+
+.lt-workflow-run-modal-4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.lt-workflow-run-modal-5 {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.lt-workflow-run-modal-6 {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.lt-workflow-run-modal-7 {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  border-radius: var(--r-s);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.lt-workflow-run-modal-8 {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.lt-workflow-run-modal-9 {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--r-s);
+  padding: 6px;
+  background: transparent;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.lt-workflow-run-modal-10 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-4);
+  border: none;
+  border-radius: var(--r-s);
+  background: var(--cyan);
+  color: var(--on-cyan);
+  padding: 8px 14px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+}

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SessionsView } from "../components/Sessions/SessionsView";
-import { listOllamaModels } from "../lib/commands";
+import { listOllamaModels, readFile } from "../lib/commands";
 import type { SessionInfo } from "../types";
 
 const mockWorkspace = vi.hoisted(() => ({
+  currentWorkspace: null as null | { path: string },
+  showToast: vi.fn(),
   closeSession: vi.fn(),
   createSession: vi.fn(),
   setActiveSession: vi.fn(),
@@ -42,6 +44,7 @@ const failedSession: SessionInfo = {
 
 vi.mock("../lib/commands", () => ({
   listOllamaModels: vi.fn(),
+  readFile: vi.fn(),
 }));
 
 vi.mock("../hooks/useWorkspace", () => ({
@@ -49,7 +52,11 @@ vi.mock("../hooks/useWorkspace", () => ({
     state: {
       sessions: [runningSession, exitedSession, failedSession],
       activeSessionId: "session-1",
+      get currentWorkspace() {
+        return mockWorkspace.currentWorkspace;
+      },
     },
+    showToast: mockWorkspace.showToast,
     createSession: mockWorkspace.createSession,
     closeSession: mockWorkspace.closeSession,
     setActiveSession: mockWorkspace.setActiveSession,
@@ -69,6 +76,42 @@ describe("SessionsView", () => {
       { name: "qwen3.5:cloud", cloud: true, capabilities: ["tools"] },
     ]);
     mockWorkspace.createSession.mockResolvedValue("session-pi");
+  });
+
+  it("copies the template pointer when the workspace kit has the template", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    vi.mocked(readFile).mockResolvedValue({ path: "", content: "" } as never);
+    mockWorkspace.currentWorkspace = { path: "E:/project" };
+    render(<SessionsView active />);
+    const starters = [
+      ["Lead bootstrap prompt", "lead-bootstrap-prompt"],
+      ["Resume the active milestone", "resume-milestone-prompt"],
+      ["Invite a dreaming session", "dreaming-session-prompt"],
+      ["Carve out an isolated feature", "carve-out-prompt"],
+    ];
+    for (const [title, template] of starters) {
+      expect(screen.getByText(title)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: `Copy ${title}` }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`Read .lmbrain-lite/templates/${template}.md and follow it.`));
+    }
+    await waitFor(() => expect(mockWorkspace.showToast).toHaveBeenCalledTimes(4));
+    expect(mockWorkspace.showToast).toHaveBeenLastCalledWith("Copied. Paste it into the agent session.");
+    expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
+  });
+
+  // A workspace can be on an older kit than the app: the starter must still work.
+  it("copies the full prompt when the workspace kit lacks the template", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    vi.mocked(readFile).mockRejectedValue(new Error("not found"));
+    mockWorkspace.currentWorkspace = { path: "E:/project" };
+    render(<SessionsView active />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Resume the active milestone" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).not.toContain("Read .lmbrain-lite/templates/");
+    expect(copied).toContain("lite_digest");
   });
 
   it("renders tabs for each session", () => {
