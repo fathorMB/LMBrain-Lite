@@ -71,6 +71,7 @@ impl Document {
     /// Replaces only top-level scalar fields, retaining line order, comments, unrelated
     /// fields, and newline style.
     pub fn set(&mut self, key: &str, value: &str) {
+        let scalar = yaml_scalar(value);
         let mut found = false;
         let mut depth = 0usize;
         let lines: Vec<String> = self
@@ -99,7 +100,7 @@ impl Document {
                     } else {
                         0
                     };
-                    format!("{key}: {value}")
+                    format!("{key}: {scalar}")
                 } else if found && depth > 0 && indent > 0 {
                     String::new()
                 } else {
@@ -114,11 +115,11 @@ impl Document {
             if !self.frontmatter.is_empty() {
                 self.frontmatter.push_str(self.newline);
             }
-            self.frontmatter.push_str(&format!("{key}: {value}"));
+            self.frontmatter.push_str(&format!("{key}: {scalar}"));
         }
         self.fields.insert(
             key.to_string(),
-            parse_inline_value(value).unwrap_or_else(|_| Value::String(value.to_string())),
+            Value::String(value.to_string()),
         );
     }
 
@@ -460,7 +461,7 @@ fn parse_mapping(input: &str) -> Result<Map<String, Value>, FrontmatterError> {
 fn normalize_yaml_value(value: Value) -> Value {
     match value {
         Value::Number(value) => Value::String(value.to_string()),
-        Value::String(value) => Value::String(value.trim_end_matches('\n').to_string()),
+        Value::String(value) => Value::String(value),
         Value::Array(items) => Value::Array(items.into_iter().map(normalize_yaml_value).collect()),
         Value::Object(map) => Value::Object(
             map.into_iter()
@@ -469,113 +470,6 @@ fn normalize_yaml_value(value: Value) -> Value {
         ),
         value => value,
     }
-}
-
-pub(crate) fn parse_inline_value(input: &str) -> Result<Value, FrontmatterError> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return Ok(Value::Null);
-    }
-    if trimmed == "true" {
-        return Ok(Value::Bool(true));
-    }
-    if trimmed == "false" {
-        return Ok(Value::Bool(false));
-    }
-    if trimmed == "null" || trimmed == "~" {
-        return Ok(Value::Null);
-    }
-    if trimmed.starts_with('[') {
-        return parse_inline_array(trimmed);
-    }
-    if trimmed.starts_with('"') || trimmed.starts_with('\'') {
-        return parse_quoted_scalar(trimmed).map(Value::String);
-    }
-    Ok(Value::String(trim_inline_comment(trimmed).to_string()))
-}
-
-fn parse_inline_array(input: &str) -> Result<Value, FrontmatterError> {
-    if !input.ends_with(']') {
-        return Err(FrontmatterError::Invalid(
-            "unterminated inline array".to_string(),
-        ));
-    }
-
-    let inner = &input[1..input.len() - 1];
-    let mut items = Vec::new();
-    let mut current = String::new();
-    let mut quote = None;
-
-    for ch in inner.chars() {
-        match (quote, ch) {
-            (Some(active), c) if c == active => {
-                quote = None;
-                current.push(c);
-            }
-            (Some(_), c) => current.push(c),
-            (None, '\'' | '"') => {
-                quote = Some(ch);
-                current.push(ch);
-            }
-            (None, ',') => {
-                if !current.trim().is_empty() {
-                    items.push(parse_inline_value(current.trim())?);
-                }
-                current.clear();
-            }
-            (None, c) => current.push(c),
-        }
-    }
-
-    if quote.is_some() {
-        return Err(FrontmatterError::Invalid(
-            "unterminated quoted value".to_string(),
-        ));
-    }
-
-    if !current.trim().is_empty() {
-        items.push(parse_inline_value(current.trim())?);
-    }
-
-    Ok(Value::Array(items))
-}
-
-fn parse_quoted_scalar(input: &str) -> Result<String, FrontmatterError> {
-    let mut chars = input.chars();
-    let quote = chars.next().ok_or(FrontmatterError::Malformed)?;
-    let mut escaped = false;
-    let mut out = String::new();
-
-    for ch in chars.by_ref() {
-        if escaped {
-            out.push(match ch {
-                'n' => '\n',
-                'r' => '\r',
-                't' => '\t',
-                other => other,
-            });
-            escaped = false;
-            continue;
-        }
-        if ch == '\\' && quote == '"' {
-            escaped = true;
-            continue;
-        }
-        if ch == quote {
-            let remainder: String = chars.collect();
-            if !trim_inline_comment(remainder.trim()).is_empty() {
-                return Err(FrontmatterError::Invalid(
-                    "unexpected trailing characters after quoted value".to_string(),
-                ));
-            }
-            return Ok(out);
-        }
-        out.push(ch);
-    }
-
-    Err(FrontmatterError::Invalid(
-        "unterminated quoted value".to_string(),
-    ))
 }
 
 fn value_as_string(value: &Value) -> Option<String> {
@@ -616,28 +510,18 @@ fn indent_width(line: &str) -> usize {
     line.chars().take_while(|ch| *ch == ' ').count()
 }
 
-fn trim_inline_comment(value: &str) -> &str {
-    let mut quote = None;
-    for (index, ch) in value.char_indices() {
-        match (quote, ch) {
-            (Some(active), c) if c == active => quote = None,
-            (Some(_), _) => {}
-            (None, '\'' | '"') => quote = Some(ch),
-            (None, '#') => return value[..index].trim_end(),
-            _ => {}
-        }
+pub(crate) fn yaml_scalar(value: &str) -> String {
+    // A conservative plain subset avoids YAML indicators and implicit scalar types.
+    // JSON string escapes are also valid in YAML double-quoted scalars.
+    if value.starts_with(|c: char| c.is_ascii_alphabetic())
+        && value.trim() == value
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || " _-/".contains(c))
+        && matches!(serde_saphyr::from_str::<Value>(value), Ok(Value::String(ref parsed)) if parsed == value)
+    {
+        value.to_string()
+    } else {
+        serde_json::to_string(value).expect("serializing a string cannot fail")
     }
-    value
-}
-
-fn yaml_scalar(value: &str) -> String {
-    let escaped = value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t");
-    format!("\"{escaped}\"")
 }
 
 fn render_object_item(fields: &[(String, Value)]) -> Vec<String> {
@@ -733,7 +617,7 @@ mod tests {
         let document = parse("---\nnote: |\n  line one\n  line two\n---\n");
         assert_eq!(
             document.value("note").as_deref(),
-            Some("line one\nline two")
+            Some("line one\nline two\n")
         );
     }
 
@@ -970,6 +854,19 @@ mod tests {
         let status_pos = rendered.find("status: ready").unwrap();
         assert!(id_pos < title_pos);
         assert!(title_pos < status_pos);
+    }
+
+    #[test]
+    fn set_round_trips_free_text_as_strings() {
+        for value in ["Core: foundations", "# hash", "- dash", "[list]", "{map}", "*alias", "&anchor", "!tag", "%directive", "@name", "`code`", "'quote", "\"quote", "true", "false", "null", "~", "123", "2026-09-04", "a\\b", "two\nlines", "", " padded ", "a\u{0001}b", "ends\n"] {
+            for source in ["---\ntitle: old\n---\n", "---\nid: X\n---\n"] {
+                let mut doc = parse(source);
+                doc.set("title", value);
+                assert_eq!(doc.value("title").as_deref(), Some(value));
+                let reparsed = parse(&doc.render());
+                assert_eq!(reparsed.fields().get("title"), Some(&Value::String(value.into())));
+            }
+        }
     }
 
     #[test]
