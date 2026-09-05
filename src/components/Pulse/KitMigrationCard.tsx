@@ -48,7 +48,13 @@ export function KitMigrationCard() {
   // The effect only fetches while behind; ignore a preview left from before.
   const plan = behind ? preview : null;
   const modified = plan?.locally_modified.length ?? 0;
-  const lossless = Boolean(plan?.can_migrate) && modified === 0;
+  // A file with no baseline entry is not "unmodified" — it is unknown. A kit
+  // installed before baselines existed has no baseline at all, so treating
+  // unverified as safe would offer a one-click migration over edits nobody
+  // can see. Only an entirely verified plan is offered for one click.
+  const unverified =
+    plan?.items.filter((item) => item.classification === "kit-owned-unverified").length ?? 0;
+  const lossless = Boolean(plan?.can_migrate) && modified === 0 && unverified === 0;
 
   const copyPrompt = async () => {
     const prompt = buildMigrationPrompt({
@@ -99,6 +105,11 @@ export function KitMigrationCard() {
           {plan && modified > 0 ? (
             <span className="lt-kitmig-warn">
               {modified} carr{modified === 1 ? "ies" : "y"} local edits a migration would discard.
+            </span>
+          ) : plan && unverified > 0 ? (
+            <span className="lt-kitmig-warn">
+              {unverified} cannot be checked for local edits: this kit was installed before the app
+              recorded a baseline. Use the prompt so an agent can compare them with you.
             </span>
           ) : plan ? (
             "None carry local edits."
