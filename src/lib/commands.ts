@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentHost,
+  BrowserStatus,
   ClaudeModel,
   SubagentDispatchOutcome,
   SubagentRequest,
@@ -274,6 +275,20 @@ export async function sessionGetTranscript(id: string): Promise<string> {
 
 export async function listOllamaModels(): Promise<OllamaModel[]> {
   return invoke("list_ollama_models");
+}
+
+// ─── App-hosted browser (#16) ────────────────────────────────────
+
+export async function browserStatus(): Promise<BrowserStatus> {
+  return invoke("browser_status");
+}
+
+export async function browserStart(): Promise<BrowserStatus> {
+  return invoke("browser_start");
+}
+
+export async function browserStop(): Promise<BrowserStatus> {
+  return invoke("browser_stop");
 }
 
 // ─── Sub-agents (#17) ────────────────────────────────────────────

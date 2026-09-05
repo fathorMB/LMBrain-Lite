@@ -312,6 +312,7 @@ fn open_session(
         worktree: worktree.clone(),
     };
     preflight_session(&start).map_err(|error| error.to_string())?;
+    let env = crate::commands::browser::session_env(app, &state.browser, &state.harness_approvals, root)?;
     let route = original
         .as_ref()
         .map(|original| match rework_route(original, &state.sessions.list()) {
@@ -324,7 +325,7 @@ fn open_session(
     };
     let session_id = state
         .sessions
-        .start_subagent(&cwd, app.clone(), start, &request.id, resume.as_deref())
+        .start_subagent(&cwd, app.clone(), start, &request.id, resume.as_deref(), &env)
         .map_err(|error| error.to_string())?;
     let host_session_id = state
         .sessions

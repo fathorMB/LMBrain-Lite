@@ -81,8 +81,9 @@ impl SessionManager {
         cwd: &Path,
         app: AppHandle,
         request: SessionStartRequest,
+        env: &[(String, String)],
     ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, None, None)
+        self.start_with(cwd, app, request, None, None, env)
     }
 
     /// Start a session that serves a sub-agent request: labelled for it,
@@ -96,8 +97,9 @@ impl SessionManager {
         request: SessionStartRequest,
         subagent_request: &str,
         resume: Option<&str>,
+        env: &[(String, String)],
     ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, Some(subagent_request), resume)
+        self.start_with(cwd, app, request, Some(subagent_request), resume, env)
     }
 
     fn start_with(
@@ -107,6 +109,7 @@ impl SessionManager {
         request: SessionStartRequest,
         subagent_request: Option<&str>,
         resume: Option<&str>,
+        env: &[(String, String)],
     ) -> Result<String, AppError> {
         let id = Uuid::new_v4().to_string();
         let label = default_label(&request);
@@ -117,6 +120,9 @@ impl SessionManager {
         let mut cmd = build_command(&request, cwd, &host_session)?;
         if let Some(subagent_request) = subagent_request {
             cmd.env(SUBAGENT_SESSION_ENV, subagent_request);
+        }
+        for (key, value) in env {
+            cmd.env(key, value);
         }
 
         let pty_system = native_pty_system();

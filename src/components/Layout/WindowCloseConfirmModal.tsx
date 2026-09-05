@@ -31,6 +31,7 @@ export function WindowCloseConfirmModal() {
     if (!force) {
       try {
         await commands.stopWatcher();
+        await commands.browserStop().catch(() => {});
       } catch (error) {
         errors.push(`File watcher: ${String(error)}`);
       }

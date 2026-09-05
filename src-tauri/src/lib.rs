@@ -4,6 +4,7 @@ pub mod models;
 
 use std::path::{Path, PathBuf};
 
+use commands::browser::{BrowserStatus, BrowserSupervisor};
 use commands::claude_eli5::{ClaudeEli5Preference, ClaudeEli5Service};
 use commands::design;
 use commands::filesystem::PathGuard;
@@ -40,6 +41,7 @@ pub struct AppState {
     pub claude_eli5: ClaudeEli5Service,
     pub updates: UpdateService,
     pub subagents: SubagentService,
+    pub browser: BrowserSupervisor,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -76,6 +78,9 @@ fn open_workspace(
         .validate_workspace(&path, bundled_path.as_deref())
         .map_err(|e| e.to_string())?;
 
+    // The app-hosted browser belongs to one workspace: leaving it behind
+    // would leak a process and a profile (#16).
+    state.browser.stop(Some(&app));
     state.path_guard.set_root(root);
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(root);
@@ -564,9 +569,17 @@ fn session_start(
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
     let _ = commands::mcp_registration::register_mcp_server_in(&cwd, &mcp_command, &root);
     commands::sessions::preflight_session(&request).map_err(|err| err.to_string())?;
+    // An approved app-hosted browser rides into the session as its loopback
+    // endpoint in the environment, never in a file (#16).
+    let env = match request.route {
+        models::session::ModelRoute::Native => {
+            commands::browser::session_env(&app, &state.browser, &state.harness_approvals, &root)?
+        }
+        models::session::ModelRoute::Ollama => Vec::new(),
+    };
     state
         .sessions
-        .start(&cwd, app, request)
+        .start(&cwd, app, request, &env)
         .map_err(|err| err.to_string())
 }
 
@@ -616,6 +629,36 @@ fn session_get_transcript(state: State<'_, AppState>, id: String) -> Result<Stri
         .sessions
         .get_transcript(&id)
         .map_err(|err| err.to_string())
+}
+
+// ─── App-hosted browser (#16) ─────────────────────────────────────
+
+#[tauri::command]
+fn browser_status(state: State<'_, AppState>) -> BrowserStatus {
+    state.browser.status()
+}
+
+/// Start the supervised Chromium for the open workspace. Requires an approved
+/// `app-hosted` capability; absence is reported, never worked around.
+#[tauri::command(async)]
+fn browser_start(app: AppHandle, state: State<'_, AppState>) -> Result<BrowserStatus, String> {
+    let root = workspace_root(&state)?;
+    let Some(capability) = commands::browser::app_hosted_capability(&root, &state.harness_approvals) else {
+        return Err("no approved app-hosted browser capability: declare browser_mcp with mode app-hosted under claude-code in .lmbrain-lite/HARNESSES.json, then approve and apply it".into());
+    };
+    let executable = commands::browser::chromium_executable(&root).ok_or_else(|| {
+        "the Playwright Chromium runtime is not provisioned; run `npx playwright install chromium` in the workspace".to_string()
+    })?;
+    state
+        .browser
+        .ensure_started(&app, &root, &executable, capability.headed)?;
+    Ok(state.browser.status())
+}
+
+#[tauri::command(async)]
+fn browser_stop(app: AppHandle, state: State<'_, AppState>) -> BrowserStatus {
+    state.browser.stop(Some(&app));
+    state.browser.status()
 }
 
 // ─── Sub-agents (#17) ─────────────────────────────────────────────
@@ -791,6 +834,7 @@ pub fn run() {
                 .expect("Failed to initialize update preferences");
             let subagents = SubagentService::initialize(&app_data_dir)
                 .expect("Failed to initialize sub-agent preferences");
+            let browser = BrowserSupervisor::new(&app_data_dir);
 
             app.manage(AppState {
                 path_guard: PathGuard::new(),
@@ -802,6 +846,7 @@ pub fn run() {
                 claude_eli5,
                 updates,
                 subagents,
+                browser,
             });
 
             // A sub-agent session that exits frees a slot: close its request
@@ -892,6 +937,9 @@ pub fn run() {
             session_attach,
             session_list,
             session_get_transcript,
+            browser_status,
+            browser_start,
+            browser_stop,
             subagent_list,
             subagent_dispatch,
             subagent_decline,

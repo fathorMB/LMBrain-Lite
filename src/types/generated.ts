@@ -222,6 +222,26 @@ export type SubagentSettings = { max_concurrent: number, };
 
 export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };
 
+export type BrowserState = "not-started" | "starting" | "running" | "stopped";
+
+export type NavigationEntry = { at: string, url: string, title: string, };
+
+export type BrowserStatus = { state: BrowserState, 
+/**
+ * Why it is in that state, when that is worth saying.
+ */
+reason: string | null, url: string | null, title: string | null, history: Array<NavigationEntry>, headed: boolean, 
+/**
+ * The workspace the browser belongs to, when running.
+ */
+workspace: string | null, };
+
+export type BrowserFramePayload = { 
+/**
+ * Base64 JPEG, straight from CDP.
+ */
+data: string, width: number, height: number, };
+
 export type StatusCount = { status: string, count: number, };
 
 export type ProjectStatistics = { milestones_total: number, milestones_by_status: Array<StatusCount>, tasks_total: number, tasks_done: number, tasks_blocked: number, tasks_by_state: Array<StatusCount>, progress: number, log_entries: number, dreams: number, skills: number, diagnostics_total: number, diagnostics_by_severity: Array<StatusCount>, };

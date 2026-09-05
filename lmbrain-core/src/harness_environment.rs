@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 
 use crate::harness_manifest::{
     canonical_manifest_digest, load_harness_manifest, workspace_identity, BrowserMcpCapability,
-    CapabilityState, HarnessHost, HarnessManifestError, HostConfiguration,
+    BrowserMcpMode, CapabilityState, HarnessHost, HarnessManifestError, HostConfiguration,
 };
 
 const STORE_SCHEMA_VERSION: u32 = 1;
@@ -27,6 +27,13 @@ const APP_IDENTIFIER: &str = "com.lmbrain.lite";
 
 /// Key of the LMBrain-owned browser MCP entry in `.mcp.json` (#86).
 pub const BROWSER_MCP_SERVER_KEY: &str = "lmbrain-browser";
+
+/// The environment variable that carries the app-hosted browser's loopback
+/// CDP endpoint into a session (#16). The derived `.mcp.json` entry references
+/// it as `${LMBRAIN_BROWSER_CDP}`, which Claude Code expands when it spawns
+/// the server; the value itself is per run and per workspace and is never
+/// written into any file.
+pub const BROWSER_CDP_ENV: &str = "LMBRAIN_BROWSER_CDP";
 
 // ---------------------------------------------------------------------------
 // Host adapter builders
@@ -45,15 +52,31 @@ pub enum BrowserEntry<'a> {
 /// the operator pre-provisions `@playwright/mcp` project-locally and no
 /// agent-supplied string is ever serialized here.
 fn browser_server_definition(capability: &BrowserMcpCapability) -> Value {
-    let mut args = vec![
-        "node_modules/@playwright/mcp/cli.js".to_string(),
-        "--isolated".to_string(),
-        "--browser".to_string(),
-        "chromium".to_string(),
-    ];
-    if !capability.headed {
-        args.push("--headless".to_string());
-    }
+    let args = match capability.mode {
+        BrowserMcpMode::Isolated => {
+            let mut args = vec![
+                "node_modules/@playwright/mcp/cli.js".to_string(),
+                "--isolated".to_string(),
+                "--browser".to_string(),
+                "chromium".to_string(),
+            ];
+            if !capability.headed {
+                args.push("--headless".to_string());
+            }
+            args
+        }
+        // `--cdp-endpoint` replaces `--isolated`: in @playwright/mcp the CDP
+        // endpoint is consulted before the isolated flag, so the provider
+        // attaches instead of spawning. Headedness is the app's to decide
+        // when it launches the Chromium, so `--headless` is not passed.
+        BrowserMcpMode::AppHosted => vec![
+            "node_modules/@playwright/mcp/cli.js".to_string(),
+            "--cdp-endpoint".to_string(),
+            format!("${{{BROWSER_CDP_ENV}}}"),
+            "--browser".to_string(),
+            "chromium".to_string(),
+        ],
+    };
     json!({ "command": "node", "args": args })
 }
 
@@ -645,7 +668,7 @@ fn browser_mcp_readiness(
                 .and_then(Value::as_str)
                 .map(str::to_string)
         });
-    let browser_runtime_found = playwright_chromium_found_with_path(root, browsers_path);
+    let browser_runtime_found = playwright_chromium_executable(root, browsers_path).is_some();
     let (state, detail) = if !package_available {
         (
             CapabilityState::Failed,
@@ -657,17 +680,19 @@ fn browser_mcp_readiness(
             "the Playwright-managed Chromium executable the provider launches is missing; the operator must provision it (npx @playwright/mcp install-browser, or npx playwright install chromium) before approval".to_string(),
         )
     } else {
+        let headed = if capability.headed { "headed" } else { "headless" };
         (
             CapabilityState::PrerequisiteReady,
-            format!(
-                "@playwright/mcp {} provisioned with a Chromium runtime; isolated {} profile",
-                package_version.as_deref().unwrap_or("(unknown version)"),
-                if capability.headed {
-                    "headed"
-                } else {
-                    "headless"
-                }
-            ),
+            match capability.mode {
+                BrowserMcpMode::Isolated => format!(
+                    "@playwright/mcp {} provisioned with a Chromium runtime; isolated {headed} profile",
+                    package_version.as_deref().unwrap_or("(unknown version)"),
+                ),
+                BrowserMcpMode::AppHosted => format!(
+                    "@playwright/mcp {} provisioned with a Chromium runtime; app-hosted {headed}: LMBrain Lite starts and supervises the Chromium in a throwaway profile and hands its loopback CDP endpoint to the session environment. The Browser page shows whether the app can start and reach it.",
+                    package_version.as_deref().unwrap_or("(unknown version)"),
+                ),
+            },
         )
     };
     BrowserMcpReadiness {
@@ -680,7 +705,12 @@ fn browser_mcp_readiness(
     }
 }
 
-fn playwright_chromium_found_with_path(root: &Path, browsers_path: Option<&str>) -> bool {
+/// The Chromium executable the provisioned Playwright would launch: the
+/// pinned revision under the browsers directory, honoring
+/// `PLAYWRIGHT_BROWSERS_PATH`. `None` when it is not provisioned. The app
+/// launches exactly this binary for the app-hosted mode (#16), so the
+/// operator watches the same Chromium the provider would have used.
+pub fn playwright_chromium_executable(root: &Path, browsers_path: Option<&str>) -> Option<PathBuf> {
     let candidates: Vec<PathBuf> = match browsers_path {
         Some("0") => vec![root
             .join("node_modules")
@@ -707,7 +737,7 @@ fn playwright_chromium_found_with_path(root: &Path, browsers_path: Option<&str>)
     let required_revision = playwright_required_chromium_revision(root);
     candidates
         .iter()
-        .any(|directory| chromium_executable_present(directory, required_revision.as_deref()))
+        .find_map(|directory| chromium_executable_in_dir(directory, required_revision.as_deref()))
 }
 
 /// The Chromium revision pinned by the provisioned `playwright-core`, read from
@@ -739,21 +769,23 @@ fn playwright_required_chromium_revision(root: &Path) -> Option<String> {
 /// platform executable the provider launches. A bare revision directory left
 /// behind by another Playwright install must not count as a runtime
 /// (issue #96 / KIT-NOTE-013).
-fn chromium_executable_present(directory: &Path, required_revision: Option<&str>) -> bool {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
+fn chromium_executable_in_dir(directory: &Path, required_revision: Option<&str>) -> Option<PathBuf> {
+    let entries = fs::read_dir(directory).ok()?;
+    entries.flatten().find_map(|entry| {
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
         let matches = match required_revision {
             Some(revision) => name == format!("chromium-{revision}"),
             None => name.starts_with("chromium-"),
         };
-        matches && chromium_executable_in(&entry.path())
+        if matches {
+            chromium_executable_in(&entry.path())
+        } else {
+            None
+        }
     })
 }
 
-fn chromium_executable_in(revision_dir: &Path) -> bool {
+fn chromium_executable_in(revision_dir: &Path) -> Option<PathBuf> {
     let candidates: &[&[&str]] = if cfg!(windows) {
         &[
             &["chrome-win64", "chrome.exe"],
@@ -779,12 +811,12 @@ fn chromium_executable_in(revision_dir: &Path) -> bool {
     } else {
         &[&["chrome-linux", "chrome"], &["chrome-linux64", "chrome"]]
     };
-    candidates.iter().any(|segments| {
+    candidates.iter().find_map(|segments| {
         let mut path = revision_dir.to_path_buf();
         for segment in *segments {
             path.push(segment);
         }
-        path.is_file()
+        path.is_file().then_some(path)
     })
 }
 
@@ -1350,13 +1382,15 @@ mod tests {
 
         // A different revision, even fully installed, is not the runtime the
         // provisioned provider launches.
-        assert!(!playwright_chromium_found_with_path(dir.path(), Some("0")));
+        assert!(playwright_chromium_executable(dir.path(), Some("0")).is_none());
 
         let pinned_executable = local.join("chromium-1237").join(executable_tail);
         fs::create_dir_all(pinned_executable.parent().unwrap()).unwrap();
         fs::write(&pinned_executable, "").unwrap();
-        let found = playwright_chromium_found_with_path(dir.path(), Some("0"));
-        assert!(found);
+        assert_eq!(
+            playwright_chromium_executable(dir.path(), Some("0")).unwrap(),
+            pinned_executable
+        );
     }
 
     #[test]
@@ -1424,6 +1458,49 @@ mod tests {
         assert!(value["mcpServers"]["lmbrain-browser"].is_null());
         assert_eq!(value["mcpServers"]["other"]["command"], "x");
         assert_eq!(value["keep"], true);
+    }
+
+    /// #16: the app-hosted mode derives `--cdp-endpoint ${LMBRAIN_BROWSER_CDP}`
+    /// in place of `--isolated`, still entirely from the profile. No loopback
+    /// address or profile path is serialized; the app supplies the value
+    /// through the session environment. `isolated` is unchanged.
+    #[test]
+    fn app_hosted_mode_derives_a_cdp_entry_without_an_endpoint_literal() {
+        let dir = workspace();
+        let hosted = manifest(json!({
+            "schema_version": 1,
+            "hosts": {"claude-code": {"enabled": true, "browser_mcp": {"provider": "playwright", "mode": "app-hosted", "headed": false}}}
+        }));
+        set_harness_manifest(dir.path(), &hosted).unwrap();
+        let digest = canonical_manifest_digest(&hosted).unwrap();
+        apply_harness_configuration(dir.path(), "lmbrain-lite-mcp", &digest).unwrap();
+        let content = fs::read_to_string(dir.path().join(".mcp.json")).unwrap();
+        let value: Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(
+            value["mcpServers"]["lmbrain-browser"]["args"],
+            json!(["node_modules/@playwright/mcp/cli.js", "--cdp-endpoint", "${LMBRAIN_BROWSER_CDP}", "--browser", "chromium"])
+        );
+        assert!(!content.contains("--isolated"));
+        assert!(!content.contains("--headless"));
+        assert!(!content.contains("127.0.0.1") && !content.contains("localhost"));
+        assert!(!content.contains("user-data"));
+
+        let isolated = manifest(json!({
+            "schema_version": 1,
+            "hosts": {"claude-code": {"enabled": true, "browser_mcp": {"provider": "playwright", "mode": "isolated"}}}
+        }));
+        set_harness_manifest(dir.path(), &isolated).unwrap();
+        let digest = canonical_manifest_digest(&isolated).unwrap();
+        apply_harness_configuration(dir.path(), "lmbrain-lite-mcp", &digest).unwrap();
+        let value: Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join(".mcp.json")).unwrap()).unwrap();
+        assert_eq!(
+            value["mcpServers"]["lmbrain-browser"]["args"],
+            json!(["node_modules/@playwright/mcp/cli.js", "--isolated", "--browser", "chromium"])
+        );
+        // The planner names the mode in its readiness detail.
+        let plan = plan_harness_configuration_with_browser_path(dir.path(), "lmbrain-lite-mcp", Some("0")).unwrap();
+        assert!(plan.hosts[0].browser_mcp.as_ref().unwrap().detail.contains("not provisioned"));
     }
 
     #[test]

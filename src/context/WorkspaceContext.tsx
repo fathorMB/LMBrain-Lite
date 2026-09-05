@@ -637,6 +637,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const goToPicker = useCallback(async () => {
     commands.stopWatcher().catch(() => {});
+    // The app-hosted browser dies with the workspace (#16).
+    commands.browserStop().catch(() => {});
     dispatch({ type: "SET_WATCHER", active: false });
     await Promise.all(state.sessions.map((session) => commands.sessionKill(session.id).catch(() => {})));
     dispatch({ type: "CLEAR_SESSIONS" });

@@ -179,6 +179,9 @@ export function installMockIpc() {
       case "watcher_status": return true;
       case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null, host_session_id: null, worktree: null }];
       case "subagent_list": return visualSubagents;
+      case "browser_status": return { state: "not-started", reason: null, url: null, title: null, history: [], headed: true, workspace: null };
+      case "browser_start": return { state: "stopped", reason: "no Chromium in the mock", url: null, title: null, history: [], headed: true, workspace: null };
+      case "browser_stop": return { state: "stopped", reason: "stopped by the operator", url: null, title: null, history: [], headed: true, workspace: null };
       case "get_subagent_settings": return { max_concurrent: 2 };
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();

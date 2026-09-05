@@ -45,7 +45,8 @@ export interface HarnessToolReadiness {
 
 export interface HarnessBrowserMcpCapability {
   provider: "playwright";
-  mode: "isolated";
+  /** `isolated` spawns its own Chromium; `app-hosted` attaches to the one LMBrain Lite supervises (#16). */
+  mode: "isolated" | "app-hosted";
   headed?: boolean;
 }
 
@@ -101,6 +102,7 @@ export type AppView =
   | "dreams"
   | "feedback"
   | "design"
+  | "browser"
   | "mcp"
   | "repository"
   | "environment"

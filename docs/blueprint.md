@@ -109,9 +109,10 @@ Pulse · Sessions · Wiki · Roadmap · Dream Journal · Kit Feedback · Design 
 - **Roadmap** shows milestones and tasks. Operator actions: `approve_milestone`, `reorder_milestones`. Nothing else.
 - **Sessions** also shows the lead's sub-agent requests with Dispatch and Decline.
 - Sub-agents appear through the `by:` field in the log and through their request files.
+- **Browser** (#16) mirrors the agent's Chromium when the harness manifest declares `browser_mcp` in `app-hosted` mode: the app launches the Playwright-provisioned Chromium on a loopback CDP port in a throwaway profile, hands the endpoint to the session as `LMBRAIN_BROWSER_CDP` (the derived `.mcp.json` entry references `${LMBRAIN_BROWSER_CDP}`; the value is never in a file), and paints its screencast on a canvas. Read-only; no input is forwarded. The sidecar has no browser tools: it is file-only with no channel to the app, and a Tauri webview is not agent-grade.
 
 ### Tauri commands (Lite-specific)
-`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, plus the inherited workspace/session/harness/git/design commands.
+`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, `browser_status`, `browser_start`, `browser_stop` (events `browser-status`, `browser-frame`), plus the inherited workspace/session/harness/git/design commands.
 
 ## Visual direction
 

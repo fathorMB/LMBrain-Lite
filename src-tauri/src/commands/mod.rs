@@ -1,5 +1,6 @@
 pub mod agents_md;
 pub mod antigravity_registration;
+pub mod browser;
 pub mod claude_eli5;
 pub mod snapshot;
 pub mod subagents;
