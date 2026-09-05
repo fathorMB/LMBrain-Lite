@@ -435,10 +435,8 @@ mod tests {
 
     #[test]
     fn install_guidance_never_uses_elevation() {
-        for host in [AgentHost::Claude] {
-            let (_, command) = install_guidance(&host);
-            assert!(!command.contains("sudo"));
-        }
+        let (_, command) = install_guidance(&AgentHost::Claude);
+        assert!(!command.contains("sudo"));
     }
 
     #[test]

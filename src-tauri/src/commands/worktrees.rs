@@ -246,7 +246,7 @@ mod tests {
         git(Path::new(&created.path), &["checkout", "--", "tracked.txt"]);
 
         let live = session(Some("agent-m-01-t-02-api"), SessionStatus::Running);
-        let error = remove_worktree(&repo, &created.name, &[live.clone()]).unwrap_err();
+        let error = remove_worktree(&repo, &created.name, std::slice::from_ref(&live)).unwrap_err();
         assert!(error.contains("live session: sub:x"), "{error}");
         let exited = session(Some("agent-m-01-t-02-api"), SessionStatus::Exited);
         let elsewhere = session(None, SessionStatus::Running);
