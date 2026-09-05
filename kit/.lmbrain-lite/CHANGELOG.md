@@ -2,6 +2,13 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.1.2 — 2026-09-05
+
+- `templates/dreaming-session-prompt.md`: operator invitation to a bounded dreaming session, with the limits `dream_capture` assumes.
+- `templates/carve-out-prompt.md`: ask the lead to carve an isolated feature out of the work in progress for a second agent, and to own the review of what comes back.
+- `templates/resume-milestone-prompt.md`: the Sessions starter text now lives in the kit instead of the app.
+- `AGENT.md`: the agent note supports Markdown; Pulse renders it.
+
 ## 0.1.1 — 2026-09-04
 
 First published kit.

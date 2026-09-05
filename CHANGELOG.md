@@ -2,6 +2,26 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 0.1.2 — 2026-09-05
+
+Maintenance release. Fixes sourced from 0.1.1 kit feedback (KIT-NOTE-001..003), plus operator-requested changes.
+
+### Fixed
+- Milestone titles containing `:` — or any other YAML metacharacter — no longer produce an unparseable milestone file. Free-text frontmatter values are now emitted through one quoting helper (#1).
+- `lite_milestone_create` and every other milestone mutation now fail with the parse error and the file path instead of returning a milestone with `malformed: true`; a malformed milestone is rendered as malformed in `ROADMAP.md` rather than as an empty one (#2).
+- `lite_note_set` no longer clears `NOTE.md` when `text` is missing or is not a string. Clearing requires an explicit empty string, and the payload says whether the note was written or cleared (#3).
+
+### App
+- One design language across every page: the views inherited from the standard app now use the Lite icon set, components and tokens. The Material Symbols web font is gone, so the app draws its icons without the network (#4).
+- The page title is owned by the top bar alone; body headers carry actions only, so no page shows its title twice (#4).
+- Pulse clamps the agent note to the card and opens the full note in a modal, so a long hand-off note no longer stretches the page (#5).
+- The agent note renders as Markdown, with navigable wikilinks (#6).
+- Sessions: two more ready-made prompts in **Start with** — invite a bounded dreaming session, and carve out an isolated feature to hand to a second agent (#7).
+
+### Kit (0.1.2)
+- `templates/dreaming-session-prompt.md` and `templates/carve-out-prompt.md`; the resume prompt moves into `templates/resume-milestone-prompt.md` so every starter's text lives in the kit.
+- `AGENT.md` states that the agent note supports Markdown.
+
 ## 0.1.1 — 2026-09-04
 
 First published release.
