@@ -4,6 +4,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 
 ## 0.2.0 — 2026-09-05
 
+- `UPGRADING.md`: describes the assisted Pulse migration, confirmation and backup, and the agent/manual fallback for locally edited or unverified files.
 - `AGENT.md`: the sub-agent section is rewritten around the request flow. The lead asks with `lite_subagent_request`, the operator dispatches or declines in Sessions, the lead reads the outcome back with `lite_subagent_list`. Sub-agents still own no project state and cannot request sub-agents (#17).
 - `templates/subagent-brief.md`: what a request must contain; `templates/carve-out-prompt.md` now routes the carved-out slice through a request instead of a chat prompt (#17).
 - `AGENT.md`: a project taken over from LMBrain standard keeps `.lmbrain/` as legacy, read-only material; project state lives in `.lmbrain-lite/` and changes only through the `lite_*` tools. `templates/takeover-prompt.md` drives the conversion of the standard roadmap, specs and status through the tools, without inventing work (#23).
