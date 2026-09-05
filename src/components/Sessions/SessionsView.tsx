@@ -7,34 +7,14 @@ import { SessionTerminal } from "./SessionTerminal";
 import { SessionTab } from "./SessionTab";
 import { EmptySessionsState } from "./EmptySessionsState";
 import { NewSessionModal } from "./NewSessionModal";
+import { readFile } from "../../lib/commands";
+import { STARTERS, starterText } from "../../lib/starters";
 import "./sessions.css";
 
 interface SessionsViewProps {
   active: boolean;
 }
 
-const STARTERS: Array<{ title: string; text: string; hint: string }> = [
-  {
-    title: "Lead bootstrap prompt",
-    hint: "First session in a fresh kit",
-    text: "Read .lmbrain-lite/templates/lead-bootstrap-prompt.md and follow it.",
-  },
-  {
-    title: "Resume the active milestone",
-    hint: "Any later session",
-    text: "Read .lmbrain-lite/templates/resume-milestone-prompt.md and follow it.",
-  },
-  {
-    title: "Invite a dreaming session",
-    hint: "Bounded observation pass · writes only to the dream journal",
-    text: "Read .lmbrain-lite/templates/dreaming-session-prompt.md and follow it.",
-  },
-  {
-    title: "Carve out an isolated feature",
-    hint: "Hand a slice to a second agent · review it here after",
-    text: "Read .lmbrain-lite/templates/carve-out-prompt.md and follow it.",
-  },
-];
 
 export function SessionsView({ active }: SessionsViewProps) {
   const { state, createSession, closeSession, setActiveSession, showToast } = useWorkspace();
@@ -49,6 +29,19 @@ export function SessionsView({ active }: SessionsViewProps) {
       label: params.label,
     });
     setModalOpen(false);
+  };
+
+  const templateExists = async (path: string) => {
+    try {
+      await readFile(path);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const copyStarter = async (starter: (typeof STARTERS)[number]) => {
+    await copy(await starterText(starter, state.currentWorkspace?.path, templateExists));
   };
 
   const copy = async (text: string) => {
@@ -97,7 +90,7 @@ export function SessionsView({ active }: SessionsViewProps) {
                   <div className="lt-item-t">{starter.title}</div>
                   <div className="lt-item-s">{starter.hint}</div>
                 </div>
-                <button type="button" className="lt-btn lt-btn--ghost" aria-label={`Copy ${starter.title}`} onClick={() => void copy(starter.text)}>
+                <button type="button" className="lt-btn lt-btn--ghost" aria-label={`Copy ${starter.title}`} onClick={() => void copyStarter(starter)}>
                   Copy
                 </button>
               </div>
