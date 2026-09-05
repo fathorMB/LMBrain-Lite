@@ -144,6 +144,103 @@ worktree: string | null,
  */
 worktree_requested: boolean, path: string, malformed: boolean, };
 
+export type ActorCount = { 
+/**
+ * `lead`, `sub`, `operator`, or `other`.
+ */
+kind: string, count: number, };
+
+export type ActivityBucket = { 
+/**
+ * `YYYY-MM-DD`.
+ */
+day: string, total: number, by_kind: Array<ActorCount>, };
+
+export type ActivitySeries = { 
+/**
+ * One bucket per day that has entries, oldest first.
+ */
+buckets: Array<ActivityBucket>, 
+/**
+ * Calendar days between the first and the last entry, inclusive.
+ */
+span_days: number, 
+/**
+ * Entries with a parseable timestamp: the denominator of the chart.
+ */
+denominator: number, 
+/**
+ * Enough distinct days to draw; below that the section says so.
+ */
+enough: boolean, };
+
+export type MilestoneLeadTime = { id: string, title: string, created: string, done_at: string, days: number, 
+/**
+ * `logged`: from the `status` entry that set it done. `updated-date`:
+ * no such entry, so the milestone's `updated` date stands in (lower
+ * confidence).
+ */
+confidence: string, };
+
+export type Exclusion = { id: string, reason: string, };
+
+export type LeadTimeReport = { milestones: Array<MilestoneLeadTime>, excluded: Array<Exclusion>, median_days: number | null, 
+/**
+ * Milestones marked done: the denominator.
+ */
+denominator: number, low_confidence: number, };
+
+export type BlockedTask = { milestone_id: string, task_id: string, title: string, reason: string | null, };
+
+export type IdleMilestone = { id: string, title: string, 
+/**
+ * Timestamp of the last log entry against it, or `None` when nothing was
+ * ever logged against it.
+ */
+last_entry: string | null, 
+/**
+ * Days since that entry, or since `created` when nothing was logged.
+ */
+days_idle: number | null, stalled: boolean, };
+
+export type StalledReport = { blocked_tasks: Array<BlockedTask>, 
+/**
+ * Every `active` milestone, longest idle first.
+ */
+active: Array<IdleMilestone>, stalled_after_days: number, };
+
+export type ActorStat = { 
+/**
+ * The exact `by` value: `lead`, `sub:<name>`, `operator`, ...
+ */
+actor: string, kind: string, entries: number, targets_touched: number, };
+
+export type ActorSplit = { actors: Array<ActorStat>, 
+/**
+ * All parsed entries: the denominator.
+ */
+denominator: number, };
+
+export type Cadence = { last_entry: string | null, hours_since_last: number | null, longest_gap_hours: number | null, longest_gap_from: string | null, longest_gap_to: string | null, 
+/**
+ * At least two timestamped entries, so a gap exists.
+ */
+enough: boolean, };
+
+export type Count = { key: string, count: number, };
+
+export type DelegationReport = { total: number, by_state: Array<Count>, by_tier: Array<Count>, by_host: Array<Count>, reworks: number, context_not_reused: number, };
+
+export type WorktreeReport = { requests_in_worktrees: number, distinct_worktrees: number, requests_total: number, };
+
+export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number, 
+/**
+ * One line per exclusion, naming the metric and the count.
+ */
+notes: Array<string>, };
+
+export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, delegation: DelegationReport | null, worktrees: WorktreeReport | null, reliability: Reliability, };
+
 export type Skill = { id: string, title: string, 
 /**
  * Free text from frontmatter; defaults to `active`.

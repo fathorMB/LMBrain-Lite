@@ -3,6 +3,7 @@ import type {
   AgentHost,
   BrowserStatus,
   ClaudeModel,
+  InsightsData,
   SubagentDispatchOutcome,
   SubagentRequest,
   SubagentSettings,
@@ -128,6 +129,12 @@ export async function getProjectStatistics(): Promise<ProjectStatistics> {
 
 export async function getDiagnostics(): Promise<KitDiagnostic[]> {
   return invoke("get_diagnostics");
+}
+
+// ─── Insights (#21) ──────────────────────────────────────────────
+
+export async function getInsights(): Promise<InsightsData> {
+  return invoke("get_insights");
 }
 
 // ─── Design ──────────────────────────────────────────────────────

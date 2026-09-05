@@ -179,6 +179,21 @@ export function installMockIpc() {
       case "watcher_status": return true;
       case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null, host_session_id: null, worktree: null }];
       case "subagent_list": return visualSubagents;
+      case "get_insights": return {
+        generated_at: "2026-09-05T12:00",
+        activity: { buckets: [
+          { day: "2026-09-01", total: 3, by_kind: [{ kind: "lead", count: 2 }, { kind: "operator", count: 1 }] },
+          { day: "2026-09-02", total: 5, by_kind: [{ kind: "lead", count: 4 }, { kind: "sub", count: 1 }] },
+          { day: "2026-09-04", total: 2, by_kind: [{ kind: "lead", count: 2 }] },
+        ], span_days: 4, denominator: 10, enough: true },
+        lead_time: { milestones: [{ id: "M-01", title: "Login", created: "2026-09-01", done_at: "2026-09-04T09:00", days: 3.4, confidence: "logged" }], excluded: [], median_days: 3.4, denominator: 1, low_confidence: 0 },
+        stalled: { blocked_tasks: [], active: [{ id: "M-02", title: "Search", last_entry: "2026-09-04T18:00", days_idle: 0.7, stalled: false }], stalled_after_days: 21 },
+        actors: { actors: [{ actor: "lead", kind: "lead", entries: 8, targets_touched: 5 }, { actor: "sub:tests", kind: "sub", entries: 1, targets_touched: 1 }, { actor: "operator", kind: "operator", entries: 1, targets_touched: 1 }], denominator: 10 },
+        cadence: { last_entry: "2026-09-04T18:00", hours_since_last: 18, longest_gap_hours: 40, longest_gap_from: "2026-09-02T18:00", longest_gap_to: "2026-09-04T10:00", enough: true },
+        delegation: { total: 2, by_state: [{ key: "declined", count: 1 }, { key: "pending", count: 1 }], by_tier: [{ key: "implementation", count: 1 }, { key: "research", count: 1 }], by_host: [], reworks: 0, context_not_reused: 0 },
+        worktrees: null,
+        reliability: { log_lines_parsed: 10, unparseable_timestamps: 0, milestones_total: 2, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
+      };
       case "browser_status": return { state: "not-started", reason: null, url: null, title: null, history: [], headed: true, workspace: null };
       case "browser_start": return { state: "stopped", reason: "no Chromium in the mock", url: null, title: null, history: [], headed: true, workspace: null };
       case "browser_stop": return { state: "stopped", reason: "stopped by the operator", url: null, title: null, history: [], headed: true, workspace: null };

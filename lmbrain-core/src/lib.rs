@@ -9,6 +9,7 @@ pub mod error;
 pub mod frontmatter;
 pub mod harness_environment;
 pub mod harness_manifest;
+pub mod insights;
 pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
@@ -65,6 +66,7 @@ pub use lite::{
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
 pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
+pub use insights::{build_insights, InsightsData};
 pub use path::{read_artifact, ArtifactReadError};
 pub use subagents::{
     subagent_close, subagent_decline, subagent_list, subagent_log_entries,

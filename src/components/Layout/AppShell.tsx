@@ -28,6 +28,7 @@ const EnvironmentView = lazy(() =>
 const SkillsView = lazy(() => import("../Skills/SkillsView").then((m) => ({ default: m.SkillsView })));
 const DesignView = lazy(() => import("../Design/DesignView").then((m) => ({ default: m.DesignView })));
 const BrowserView = lazy(() => import("../Browser/BrowserView").then((m) => ({ default: m.BrowserView })));
+const InsightsView = lazy(() => import("../Insights/InsightsView").then((m) => ({ default: m.InsightsView })));
 const SettingsView = lazy(() => import("../Settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 const SessionsView = lazy(() => import("../Sessions/SessionsView").then((m) => ({ default: m.SessionsView })));
 const CommandPalette = lazy(() => import("../CommandPalette").then((m) => ({ default: m.CommandPalette })));
@@ -90,6 +91,8 @@ export function AppShell() {
         return <GraphView />;
       case "roadmap":
         return <RoadmapView />;
+      case "insights":
+        return <InsightsView />;
       case "dreams":
         return <DreamsView />;
       case "feedback":
