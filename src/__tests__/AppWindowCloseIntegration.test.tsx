@@ -51,11 +51,14 @@ vi.mock("../components/Layout/AppShell", () => ({
 const runningSession: SessionInfo = {
   id: "running-1",
   label: "Running session",
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status: "running",
   exit_code: null,
+  subagent_request: null,
+  host_session_id: null,
+  worktree: null,
 };
 
 describe("App window close integration", () => {

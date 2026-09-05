@@ -1,19 +1,28 @@
 use std::path::PathBuf;
 use ts_rs::TS;
 
+use lmbrain_core::insights::{
+    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence, Count,
+    DelegationReport, Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime,
+    Reliability, StalledReport, WorktreeReport,
+};
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
     KitMigrationPreview, KitMigrationResult, LogEntry, Milestone,
-    MilestoneSummary, Note, ProjectDigest, Roadmap, Task, TaskRef, TaskState,
+    MilestoneSummary, Note, ProjectDigest, ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier,
+    Task, TaskRef, TaskState,
 };
 
+use lmbrain_lib::commands::browser::{BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry};
+use lmbrain_lib::commands::subagents::{SubagentDispatchOutcome, SubagentSettings};
+use lmbrain_lib::commands::takeover::{FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult};
 use lmbrain_lib::models::{
     design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
     file::{DirEntry, FileContent, FileEvent, FileEventKind, GitInfo, ParsedDocument},
     harness::{HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult},
     session::{
-        AgentHost, ModelRoute, OllamaModel, SessionExitPayload, SessionInfo,
+        AgentHost, ClaudeModel, ModelRoute, OllamaModel, SessionExitPayload, SessionInfo,
         SessionOutputPayload, SessionStartRequest, SessionStatus,
     },
     skill::Skill,
@@ -56,6 +65,29 @@ fn generate_typescript() -> String {
         Note::decl(),
         TaskRef::decl(),
         ProjectDigest::decl(),
+        // Core sub-agents (#17)
+        SubagentTier::decl(),
+        SubagentState::decl(),
+        ReworkRoute::decl(),
+        SubagentRequest::decl(),
+        // Core insights (#21)
+        ActorCount::decl(),
+        ActivityBucket::decl(),
+        ActivitySeries::decl(),
+        MilestoneLeadTime::decl(),
+        Exclusion::decl(),
+        LeadTimeReport::decl(),
+        BlockedTask::decl(),
+        IdleMilestone::decl(),
+        StalledReport::decl(),
+        ActorStat::decl(),
+        ActorSplit::decl(),
+        Cadence::decl(),
+        Count::decl(),
+        DelegationReport::decl(),
+        WorktreeReport::decl(),
+        Reliability::decl(),
+        InsightsData::decl(),
         // Tauri models
         Skill::decl(),
         DesignMockupKind::decl(),
@@ -68,6 +100,7 @@ fn generate_typescript() -> String {
         GitInfo::decl(),
         ParsedDocument::decl(),
         AgentHost::decl(),
+        ClaudeModel::decl(),
         ModelRoute::decl(),
         SessionStatus::decl(),
         SessionStartRequest::decl(),
@@ -75,6 +108,12 @@ fn generate_typescript() -> String {
         SessionOutputPayload::decl(),
         SessionExitPayload::decl(),
         OllamaModel::decl(),
+        SubagentSettings::decl(),
+        SubagentDispatchOutcome::decl(),
+        BrowserState::decl(),
+        NavigationEntry::decl(),
+        BrowserStatus::decl(),
+        BrowserFramePayload::decl(),
         StatusCount::decl(),
         ProjectStatistics::decl(),
         WikiNodeKind::decl(),
@@ -84,7 +123,11 @@ fn generate_typescript() -> String {
         KitHealth::decl(),
         KitMigrationStatus::decl(),
         WorkspaceSummary::decl(),
+        FamilyCount::decl(),
+        StandardMilestone::decl(),
+        StandardProjectInventory::decl(),
         WorkspaceInfo::decl(),
+        TakeoverResult::decl(),
         WorkspaceRegistry::decl(),
         WorkspaceSnapshot::decl(),
         HarnessProbeState::decl(),

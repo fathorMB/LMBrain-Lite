@@ -27,7 +27,6 @@ pub struct HarnessStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct HarnessUpdateRequest {
     pub host: AgentHost,
-    pub codex_bin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

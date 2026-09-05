@@ -168,21 +168,12 @@ export function SessionTerminal({ sessionId, active, host }: SessionTerminalProp
       if (event.ctrlKey || event.metaKey) {
         return true;
       }
-      const action = terminalWheelAction(
-        host,
-        term.buffer.active.type,
-        trackingMode(term),
-        event.deltaY > 0 ? 1 : -1
-      );
+      const action = terminalWheelAction(host, term.buffer.active.type, trackingMode(term));
       if (action.kind === "delegate") {
         return true;
       }
       event.preventDefault();
-      if (action.kind === "input") {
-        void sessionWrite(sessionId, action.data);
-      } else {
-        showFeedback(action.hint);
-      }
+      showFeedback(action.hint);
       return false;
     });
     const handlePointerDown = () => term.focus();

@@ -3,9 +3,9 @@
 [![Latest release](https://img.shields.io/github/v/release/fathorMB/LMBrain-Lite?display_name=tag)](https://github.com/fathorMB/LMBrain-Lite/releases/latest)
 [![Build installers](https://github.com/fathorMB/LMBrain-Lite/actions/workflows/build-installers.yml/badge.svg)](https://github.com/fathorMB/LMBrain-Lite/actions/workflows/build-installers.yml)
 
-LMBrain Lite is a local-first desktop workspace for software projects run by **one coding agent** (a lead that may spawn sub-agents). Project state lives in readable Markdown under `.lmbrain-lite/`; the desktop app turns it into a pulse, a roadmap with progress, a wiki, and controlled agent sessions.
+LMBrain Lite is a local-first desktop workspace for software projects run by **one lead agent** that may hand bounded implementation work to cheaper sub-agents, always through the operator. Project state lives in readable Markdown under `.lmbrain-lite/`; the desktop app turns it into a pulse, a roadmap with progress, a wiki, and controlled agent sessions.
 
-It is the slim sibling of [LMBrain](https://github.com/fathorMB/LMBrain): no specs, reviews, debts, decisions, or agent profiles. Work management stops at the roadmap. Milestones hold tasks with checkboxes; an append-only log records what the agent did; the operator keeps one control: approving milestones.
+It is the slim sibling of [LMBrain](https://github.com/fathorMB/LMBrain): no specs, reviews, debts, decisions, or agent profiles. Work management stops at the roadmap. Milestones hold tasks with checkboxes; an append-only log records what the agent did; the operator keeps two controls: approving milestones, and dispatching (or declining) the sub-agents the lead asks for.
 
 [Download the latest release](https://github.com/fathorMB/LMBrain-Lite/releases/latest) · [Changelog](CHANGELOG.md) · [Blueprint](docs/blueprint.md)
 
@@ -21,9 +21,10 @@ Installed builds bundle the `lmbrain-lite-mcp` sidecar and the kit. No account, 
 ## First run
 
 1. Launch LMBrain Lite and choose a repository folder.
-2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**.
-3. From **Sessions**, start Claude Code (or Codex, or Pi) and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
+2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**. If it is an LMBrain standard project (`.lmbrain/`), the app offers **Take over as a Lite project** instead: it shows what the standard kit holds and what Lite will not carry (reviews, debts, decisions, agent profiles, handoffs, MCP specs, the contract), initializes the Lite kit beside the untouched `.lmbrain/`, carries `knowledge/`, `skills/`, `design/` and `reports/`, and then Pulse offers the prompt with which the lead converts the roadmap, specs and status through the `lite_*` tools.
+3. From **Sessions**, start Claude Code (natively, or through a local Ollama model) and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
 4. Approve the first milestone on **Roadmap**. Watch **Pulse** while the agent works.
+5. When the lead asks for a sub-agent, its request appears in **Sessions**: dispatch it on the model its tier resolves to, or decline it with a reason.
 
 ## Layout
 
@@ -66,4 +67,4 @@ cargo test -p lmbrain --test export_types -- --ignored
 
 ## MCP tools
 
-`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_log`, `lite_note_set`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.
+`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_log`, `lite_note_set`, `lite_subagent_request`, `lite_subagent_list`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.

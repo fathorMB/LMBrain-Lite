@@ -10,16 +10,22 @@ const sessionA: SessionInfo = {
   model: null,
   status: "running",
   exit_code: null,
+  subagent_request: null,
+  host_session_id: null,
+  worktree: null,
 };
 
 const sessionB: SessionInfo = {
   id: "b",
   label: "Session B",
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status: "running",
   exit_code: null,
+  subagent_request: null,
+  host_session_id: null,
+  worktree: null,
 };
 
 const sessionC: SessionInfo = {
@@ -30,6 +36,9 @@ const sessionC: SessionInfo = {
   model: "llama3",
   status: "exited",
   exit_code: 0,
+  subagent_request: null,
+  host_session_id: null,
+  worktree: null,
 };
 
 describe("sessionReducer (production code)", () => {

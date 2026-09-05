@@ -45,7 +45,8 @@ export interface HarnessToolReadiness {
 
 export interface HarnessBrowserMcpCapability {
   provider: "playwright";
-  mode: "isolated";
+  /** `isolated` spawns its own Chromium; `app-hosted` attaches to the one LMBrain Lite supervises (#16). */
+  mode: "isolated" | "app-hosted";
   headed?: boolean;
 }
 
@@ -59,7 +60,7 @@ export interface HarnessBrowserMcpReadiness {
 }
 
 export interface HarnessHostPlan {
-  host: "claude-code" | "codex" | "pi";
+  host: "claude-code";
   effective: {
     enabled: boolean;
     required_tools: string[];
@@ -92,22 +93,17 @@ export interface HarnessDriftEntry {
   actual_digest: string | null;
 }
 
-export type PiPreparationStatus = "ready" | "installed" | "unavailable";
-
-export interface PiPreparationResult {
-  status: PiPreparationStatus;
-  message: string;
-}
-
 export type AppView =
   | "pulse"
   | "sessions"
   | "wiki"
   | "graph"
   | "roadmap"
+  | "insights"
   | "dreams"
   | "feedback"
   | "design"
+  | "browser"
   | "mcp"
   | "repository"
   | "environment"

@@ -8,16 +8,15 @@ export interface SessionTabProps {
   onClose: () => void;
 }
 
-const HOST_SHORT: Record<string, string> = { claude: "CC", codex: "CX", pi: "Pi" };
+const HOST_SHORT: Record<string, string> = { claude: "CC" };
 
 /** One row in the session list. Not a real <button>: it holds a close button. */
 export function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {
   const running = session.status === "running";
+  const where = session.worktree ? ` · wt:${session.worktree}` : "";
   const meta = running
-    ? `running · ${session.host}${session.model ? ` · ${session.model}` : ""}`
-    : session.exit_code === null
-      ? "exited"
-      : `exit ${session.exit_code}`;
+    ? `running · ${session.host}${session.model ? ` · ${session.model}` : ""}${where}`
+    : `${session.exit_code === null ? "exited" : `exit ${session.exit_code}`}${where}`;
   return (
     <div
       role="tab"
@@ -32,7 +31,9 @@ export function SessionTab({ session, active, onSelect, onClose }: SessionTabPro
         }
       }}
     >
-      <span className={`lt-sess-host lt-sess-host--${session.host}`}>{HOST_SHORT[session.host] ?? session.host}</span>
+      <span className={`lt-sess-host lt-sess-host--${session.host}${session.subagent_request ? " lt-sess-host--sub" : ""}`} title={session.subagent_request ? `Sub-agent · ${session.subagent_request}` : undefined}>
+        {session.subagent_request ? "SA" : (HOST_SHORT[session.host] ?? session.host)}
+      </span>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="lt-sess-label">{session.label || session.host}</div>
         <div className="lt-sess-meta">{meta}</div>

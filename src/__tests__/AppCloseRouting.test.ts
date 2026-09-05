@@ -7,11 +7,14 @@ import type { SessionInfo } from "../types";
 const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({
   id,
   label: id,
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status,
   exit_code: null,
+  subagent_request: null,
+  host_session_id: null,
+  worktree: null,
 });
 
 describe("routeWindowCloseRequest", () => {

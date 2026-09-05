@@ -6,8 +6,6 @@ import { probeHarnesses, updateHarness } from "../../lib/commands";
 import { CardGrid, PageHeader, PageShell } from "../Shared/PageLayout";
 import type { AgentHost, HarnessStatus, HarnessUpdateResult } from "../../types";
 
-const CODEX_BIN_SETTING = "lmbrain.codexBin";
-
 export function HarnessesView() {
   const { state } = useWorkspace();
   const [statuses, setStatuses] = useState<HarnessStatus[]>([]);
@@ -18,26 +16,18 @@ export function HarnessesView() {
   const [results, setResults] = useState<Partial<Record<AgentHost, HarnessUpdateResult>>>({});
   const [updateErrors, setUpdateErrors] = useState<Partial<Record<AgentHost, string>>>({});
   const [copiedHost, setCopiedHost] = useState<AgentHost | null>(null);
-  const [codexBinValue, setCodexBinValue] = useState(() => localStorage.getItem(CODEX_BIN_SETTING) ?? "");
-  const codexBin = codexBinValue.trim() || undefined;
-  const updateCodexBin = (value: string) => {
-    setCodexBinValue(value);
-    const trimmed = value.trim();
-    if (trimmed) localStorage.setItem(CODEX_BIN_SETTING, trimmed);
-    else localStorage.removeItem(CODEX_BIN_SETTING);
-  };
 
   const loadStatuses = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      setStatuses(await probeHarnesses(codexBin));
+      setStatuses(await probeHarnesses());
     } catch (error) {
       setLoadError(errorMessage(error, "Unable to inspect local harnesses."));
     } finally {
       setLoading(false);
     }
-  }, [codexBin]);
+  }, []);
 
   useEffect(() => {
     void loadStatuses();
@@ -57,10 +47,7 @@ export function HarnessesView() {
     setUpdating(status.host);
     setUpdateErrors((current) => ({ ...current, [status.host]: undefined }));
     try {
-      const result = await updateHarness({
-        host: status.host,
-        codex_bin: status.host === "codex" ? (codexBin || null) : null,
-      });
+      const result = await updateHarness({ host: status.host });
       setResults((current) => ({ ...current, [status.host]: result }));
       setStatuses((current) => current.map((item) => item.host === status.host ? result.after : item));
     } catch (error) {
@@ -100,12 +87,6 @@ export function HarnessesView() {
           <Icon name="shield" size={16} className="lt-harnesses-view-2"  />
           LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile. Matching running sessions must be closed first.
         </div>
-
-        <label className="lt-harnesses-view-3">
-          <span className="lt-harnesses-view-4">Codex executable override</span>
-          <span className="lt-harnesses-view-5">Machine-local path used by both probing and new Codex sessions.</span>
-          <input aria-label="Codex executable override" value={codexBinValue} onChange={(event) => updateCodexBin(event.target.value)} placeholder="Optional path to codex executable" className="lt-harnesses-view-6"  />
-        </label>
 
         {loadError && <div role="alert" className="lt-harnesses-view-error-banner-style">{loadError}</div>}
 

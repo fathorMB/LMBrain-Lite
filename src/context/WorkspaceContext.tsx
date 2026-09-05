@@ -12,6 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AgentHost,
   AppView,
+  ClaudeModel,
   DetailArtifact,
   Dream,
   FileEvent,
@@ -24,6 +25,7 @@ import type {
   Roadmap,
   SessionInfo,
   Skill,
+  SubagentRequest,
   WikiPage,
   WikiTree,
   WorkspaceInfo,
@@ -62,6 +64,8 @@ export interface WorkspaceState {
   wikiPage: WikiPage | null;
   sessions: SessionInfo[];
   activeSessionId: string | null;
+  /** The lead's sub-agent requests (#17), refreshed with the rest of the kit. */
+  subagentRequests: SubagentRequest[];
   cmdkOpen: boolean;
   watcherActive: boolean;
   dataRefreshing: boolean;
@@ -119,6 +123,7 @@ const initialState: WorkspaceState = {
   wikiPage: null,
   sessions: [],
   activeSessionId: null,
+  subagentRequests: [],
   cmdkOpen: false,
   watcherActive: false,
   dataRefreshing: false,
@@ -255,6 +260,7 @@ export interface WorkspaceContextValue {
   unreadCounts: Record<UnreadPage, number>;
   openWorkspace: (path: string) => Promise<void>;
   initializeWorkspaceKit: (path: string) => Promise<void>;
+  takeoverStandardProject: (path: string) => Promise<void>;
   loadAllData: () => Promise<void>;
   refreshWorkspaceData: () => Promise<void>;
   refreshRecentWorkspaces: () => Promise<void>;
@@ -272,11 +278,13 @@ export interface WorkspaceContextValue {
     host: AgentHost;
     route: ModelRoute;
     model?: string;
+    claude_model?: ClaudeModel;
     label?: string;
-    codex_bin?: string;
+    worktree?: string;
   }) => Promise<string>;
   closeSession: (id: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
+  refreshSubagents: () => Promise<void>;
   setActiveSession: (id: string | null) => void;
   setSessions: (sessions: SessionInfo[]) => void;
   setShowWindowCloseConfirm: (show: boolean) => void;
@@ -351,15 +359,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "SET_SESSIONS", sessions: infos });
   }, []);
 
+  const refreshSubagents = useCallback(async () => {
+    const subagentRequests = await commands.subagentList();
+    dispatch({ type: "MERGE_DATA", data: { subagentRequests } });
+  }, []);
+
   const fetchWorkspaceData = useMemo(
     () =>
       createTrailingRefreshCoordinator<Partial<WorkspaceState>>(async () => {
-        const [snapshot, kitFeedbackNotes] = await Promise.all([
+        const [snapshot, kitFeedbackNotes, subagentRequests] = await Promise.all([
           commands.getWorkspaceSnapshot(),
           fetchKitFeedbackNotes(),
+          commands.subagentList().catch(() => [] as SubagentRequest[]),
         ]);
         return {
           kitFeedbackNotes,
+          subagentRequests,
           pulseData: snapshot.pulse,
           roadmap: snapshot.roadmap,
           dreams: snapshot.dreams,
@@ -485,25 +500,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
         beginReadStateForWorkspace(info.path ?? path);
 
-        // Pi package installation talks to the network and can take a while:
-        // it runs in the background and only reports a notice when it fails.
-        void commands
-          .preparePiIntegration()
-          .then((preparation) => {
-            if (preparation.status === "unavailable") {
-              dispatch({ type: "SET_WORKSPACE_NOTICE", notice: preparation.message });
-            }
-          })
-          .catch((error) => {
-            dispatch({
-              type: "SET_WORKSPACE_NOTICE",
-              notice:
-                typeof error === "string"
-                  ? error
-                  : "Pi integration could not be prepared; the workspace remains available.",
-            });
-          });
-
         dispatch({ type: "SET_LOADING", loading: true, message: "Reading Git state..." });
         try {
           const gitInfo = await commands.getGitInfo();
@@ -587,6 +583,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => dispatch({ type: "SET_TOAST", toast: null }), 2600);
   }, []);
 
+  const takeoverStandardProject = useCallback(
+    async (path: string) => {
+      dispatch({ type: "SET_LOADING", loading: true, message: "Taking over the standard project...", path });
+      dispatch({ type: "SET_ERROR", error: null });
+      try {
+        const result = await commands.takeoverStandardProject(path);
+        const carried = result.carried.filter((family) => family.count > 0).map((family) => `${family.family} ${family.count}`).join(", ");
+        await openWorkspace(path);
+        showToast(`Taken over as a Lite project. Carried: ${carried || "nothing to carry"}. .lmbrain/ was not touched.`);
+      } catch (err) {
+        dispatch({
+          type: "SET_ERROR",
+          error: typeof err === "string" ? err : "Failed to take over the standard project",
+        });
+      } finally {
+        dispatch({ type: "SET_LOADING", loading: false });
+      }
+    },
+    [openWorkspace, showToast],
+  );
+
   const approveMilestone = useCallback(
     async (milestoneId: string) => {
       const milestone = await commands.approveMilestone(milestoneId);
@@ -606,25 +623,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const createSession = useCallback(
-    async (request: { host: AgentHost; route: ModelRoute; model?: string; label?: string; codex_bin?: string }) => {
+    async (request: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string; worktree?: string }) => {
       const id = await commands.sessionStart(request);
       const info = (await commands.sessionList()).find((session) => session.id === id);
       const session: SessionInfo = info ?? {
         id,
         label:
           request.label?.trim() ||
-          (request.host === "claude" && request.route === "ollama" && request.model
-            ? `Claude via ${request.model}`
-            : request.host === "pi" && request.model
-              ? `Pi via ${request.model}`
-              : request.host === "codex"
-                ? "Codex"
-                : "Claude"),
+          (request.route === "ollama" && request.model ? `Claude via ${request.model}` : "Claude"),
         host: request.host,
         route: request.route,
-        model: request.model ?? null,
+        model: request.route === "ollama" ? (request.model ?? null) : (request.claude_model ?? null),
         status: "running",
         exit_code: null,
+        subagent_request: null,
+        host_session_id: null,
+        worktree: request.worktree ?? null,
       };
       dispatch({ type: "ADD_SESSION", session });
       dispatch({ type: "SET_VIEW", view: "sessions" });
@@ -645,6 +659,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const goToPicker = useCallback(async () => {
     commands.stopWatcher().catch(() => {});
+    // The app-hosted browser dies with the workspace (#16).
+    commands.browserStop().catch(() => {});
     dispatch({ type: "SET_WATCHER", active: false });
     await Promise.all(state.sessions.map((session) => commands.sessionKill(session.id).catch(() => {})));
     dispatch({ type: "CLEAR_SESSIONS" });
@@ -705,6 +721,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         unreadCounts,
         openWorkspace,
         initializeWorkspaceKit,
+        takeoverStandardProject,
         loadAllData,
         refreshWorkspaceData,
         refreshRecentWorkspaces,
@@ -721,6 +738,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         createSession,
         closeSession,
         refreshSessions,
+        refreshSubagents,
         setActiveSession,
         setSessions,
         setShowWindowCloseConfirm,

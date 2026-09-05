@@ -9,12 +9,14 @@ pub mod error;
 pub mod frontmatter;
 pub mod harness_environment;
 pub mod harness_manifest;
+pub mod insights;
 pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
 pub mod markdown;
 mod mutation_lock;
 pub mod path;
+pub mod subagents;
 
 use std::path::PathBuf;
 
@@ -63,4 +65,13 @@ pub use lite::{
     ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
+pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
+pub use insights::{build_insights, InsightsData};
 pub use path::{read_artifact, ArtifactReadError};
+pub use subagents::{
+    subagent_close, subagent_decline, subagent_list, subagent_log_entries,
+    subagent_mark_awaiting_review, subagent_mark_dispatched, subagent_queue, subagent_read,
+    subagent_reported, subagent_request, subagent_rework_message, subagent_rework_seed_text,
+    subagent_seed_text, subagent_unqueue, ReworkRoute, SubagentDispatch, SubagentRequest,
+    SubagentRequestInput, SubagentState, SubagentTier, SUBAGENTS_DIR,
+};
