@@ -24,7 +24,7 @@ Cover, in this order:
 1. **What to build or find out.** The outcome, in one paragraph.
 2. **What is already decided.** Contracts, names, shapes, and the reasons, so it does not re-decide them.
 3. **What not to touch.** Files, behaviours, public surfaces.
-4. **How to work.** Read and change project state only through the `lite_*` tools, never by editing `.lmbrain-lite/` files. Log with `lite_log` and `by: sub:<name>` when done and on any decision the lead must know about. Never set tasks or milestone statuses. Never request sub-agents.
+4. **How to work.** Read and change project state only through the `lite_*` tools, never by editing `.lmbrain-lite/` files; in a git worktree that directory is a stale copy and the tools still write to the main tree. Log with `lite_log` and `by: sub:<name>` when done and on any decision the lead must know about. Never set tasks or milestone statuses. Never request sub-agents.
 5. **How to report.** One message: what changed, what was verified, what was left open.
 
 ## Example

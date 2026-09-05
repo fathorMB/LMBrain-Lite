@@ -279,6 +279,7 @@ export interface WorkspaceContextValue {
     model?: string;
     claude_model?: ClaudeModel;
     label?: string;
+    worktree?: string;
   }) => Promise<string>;
   closeSession: (id: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -600,7 +601,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const createSession = useCallback(
-    async (request: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string }) => {
+    async (request: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string; worktree?: string }) => {
       const id = await commands.sessionStart(request);
       const info = (await commands.sessionList()).find((session) => session.id === id);
       const session: SessionInfo = info ?? {
@@ -615,6 +616,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         exit_code: null,
         subagent_request: null,
         host_session_id: null,
+        worktree: request.worktree ?? null,
       };
       dispatch({ type: "ADD_SESSION", session });
       dispatch({ type: "SET_VIEW", view: "sessions" });

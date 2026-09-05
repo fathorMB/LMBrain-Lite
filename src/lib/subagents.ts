@@ -26,3 +26,12 @@ export const REWORK_ROUTE_LABEL: Record<ReworkRoute, string> = {
   resumed: "Route 2 · resumes the host session by id, context reused",
   fresh: "Route 3 · fresh session, context NOT reused",
 };
+
+/** `agent/<task-id>-<slug>`: the branch a dispatched sub-agent gets (#18). Mirrors `agent_branch` in the backend. */
+export function agentBranch(task: string, name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "");
+  return `agent/${task.toLowerCase().replace(/\//g, "-")}-${slug || "worktree"}`;
+}

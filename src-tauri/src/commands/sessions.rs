@@ -159,6 +159,7 @@ impl SessionManager {
                         exit_code: None,
                         subagent_request: subagent_request.map(str::to_string),
                         host_session_id,
+                        worktree: request.worktree.clone(),
                     },
                     master: pair.master,
                     writer,
@@ -785,6 +786,7 @@ mod tests {
             model: model.map(str::to_string),
             claude_model: None,
             label: None,
+            worktree: None,
         }
     }
 

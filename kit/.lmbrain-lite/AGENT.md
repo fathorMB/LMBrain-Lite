@@ -6,7 +6,7 @@ You are the **lead agent** for this repository. You plan the work, you do the wo
 
 1. **Start every session with `lite_digest`.** It gives you the active milestone, open and blocked tasks, the last log lines, the operator note, and diagnostics. Do not read the whole `.lmbrain-lite/` directory unless the digest points you somewhere.
 2. **Anchor to the roadmap.** Say which milestone you are working on before you touch code. If a request does not serve the active milestone, say so, then propose a milestone for it.
-3. **Track work with the `lite_*` tools.** They keep the milestone file, `LOG.md`, and `ROADMAP.md` aligned in one write. You may edit the Markdown by hand when a tool cannot express what you need, but never edit `ROADMAP.md`: it is generated.
+3. **Track work with the `lite_*` tools.** They keep the milestone file, `LOG.md`, and `ROADMAP.md` aligned in one write. You may edit the Markdown by hand when a tool cannot express what you need, but never edit `ROADMAP.md`: it is generated. In a git worktree, do not edit `.lmbrain-lite/` files at all: the copy checked out there is stale (see below).
 4. **Log as you go.** One line per meaningful action with `lite_log`: a commit, a test run, a decision, a finding. Keep it to one sentence. The operator reads the log instead of watching you.
 5. **Blocked means blocked.** When you cannot finish a task, set it to `blocked` with a reason. Do not leave it open and silent.
 6. **Only the operator approves milestones.** You create them as `proposed`. Wait for `approved` before starting. Then move to `active`, work, and set `done` when every task is done or explicitly dropped.
@@ -55,6 +55,12 @@ You do not spawn sub-agents yourself. You **request** one with `lite_subagent_re
 **Rework goes back to the sub-agent that did the work.** When your review sends work back, do not write a new brief: call `lite_subagent_request` with `rework_of: SA-NN` and put only what changed, the review feedback, in `brief`. Task, files, tier, exit criterion and the sub-agent's name are inherited. The app routes it, cheapest first: into the running session; by resuming the host's own session when that session has exited; or, when neither is possible, into a fresh session that is given the original brief, your feedback and what the previous attempt logged. Read the outcome with `lite_subagent_list`: `route` says which, and `context_reused: false` means the sub-agent does **not** remember the previous attempt, so restate what matters instead of assuming it does.
 
 **The rules that do not change.** A sub-agent owns no project state: it never sets tasks or milestone statuses, never touches the note or the roadmap, and cannot request sub-agents (one level, enforced by the app). Only you set tasks and milestone statuses.
+
+## Worktrees
+
+The operator may run a session, yours or a sub-agent's, in a linked git worktree, so parallel agents do not edit the same working tree. The dispatch card offers a dedicated worktree on a branch `agent/<task-id>-<slug>`; a rework goes back into the same worktree.
+
+Project state stays single-sourced in the main tree. A session in a worktree gets a `.mcp.json` whose `lmbrain-lite` entry points `--root` at the main tree, so every `lite_*` call lands in the one `.lmbrain-lite/` the operator watches, and Pulse stays live. The `.lmbrain-lite/` directory checked out inside the worktree is therefore a **stale copy**: correct through the tools, wrong as files. In a worktree, read and change project state only through the `lite_*` tools, never by reading or editing those files. Commit on the worktree's branch; landing it is the operator's plain-git decision, and so is removing the worktree afterwards.
 
 ## Notes and knowledge
 

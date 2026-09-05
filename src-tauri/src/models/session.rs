@@ -64,6 +64,10 @@ pub struct SessionStartRequest {
     #[serde(default)]
     pub claude_model: Option<ClaudeModel>,
     pub label: Option<String>,
+    /// A linked git worktree to run in, by the name git registers (#18). The
+    /// path is resolved through git's registry, never taken from the client.
+    #[serde(default)]
+    pub worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -82,6 +86,9 @@ pub struct SessionInfo {
     /// The host's own session id, assigned by the app at launch (#22). Claude
     /// Code stores its sessions itself, so this survives the LMBrain session.
     pub host_session_id: Option<String>,
+    /// The worktree the session runs in (#18); `None` for the main tree. A
+    /// session on another tree must never look like one on the main tree.
+    pub worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -845,7 +845,7 @@ mod tests {
         lmbrain_core::subagent_mark_dispatched(
             dir.path(),
             "SA-01",
-            &lmbrain_core::SubagentDispatch { session_id: "s".into(), host: "claude".into(), model: "haiku".into(), host_session_id: Some("s".into()), route: None },
+            &lmbrain_core::SubagentDispatch { session_id: "s".into(), host: "claude".into(), model: "haiku".into(), host_session_id: Some("s".into()), route: None, worktree: None },
         )
         .unwrap();
         let rework = payload(&call_tool(dir.path(), "lite_subagent_request", json!({"rework_of":"SA-01","brief":"Handle 401s."})).unwrap());

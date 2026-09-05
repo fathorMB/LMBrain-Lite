@@ -188,6 +188,20 @@ export async function getGitWorktrees(): Promise<GitWorktree[]> {
   return invoke("get_git_worktrees");
 }
 
+// Worktree writes (#18): the backend resolves every target through git's registry.
+
+export async function createGitWorktree(branch: string): Promise<GitWorktree> {
+  return invoke("create_git_worktree", { branch });
+}
+
+export async function removeGitWorktree(name: string): Promise<GitWorktree[]> {
+  return invoke("remove_git_worktree", { name });
+}
+
+export async function pruneGitWorktrees(): Promise<GitWorktree[]> {
+  return invoke("prune_git_worktrees");
+}
+
 export async function getGitHubPatConfigured(): Promise<boolean> {
   return invoke("get_github_pat_configured");
 }
@@ -226,6 +240,8 @@ export interface SessionStartRequest {
   model?: string;
   claude_model?: ClaudeModel;
   label?: string;
+  /** A linked worktree to run in, by the name git registers (#18). */
+  worktree?: string;
 }
 
 export async function sessionStart(request: SessionStartRequest): Promise<string> {
@@ -266,8 +282,8 @@ export async function subagentList(): Promise<SubagentRequest[]> {
   return invoke("subagent_list");
 }
 
-export async function subagentDispatch(id: string, model: ClaudeModel): Promise<SubagentDispatchOutcome> {
-  return invoke("subagent_dispatch", { id, model });
+export async function subagentDispatch(id: string, model: ClaudeModel, worktree = false): Promise<SubagentDispatchOutcome> {
+  return invoke("subagent_dispatch", { id, model, worktree });
 }
 
 export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {

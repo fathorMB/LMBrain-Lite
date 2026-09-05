@@ -26,8 +26,9 @@ use lmbrain_core::{
     SubagentDispatch, SubagentRequest, SubagentState, SubagentTier,
 };
 
-use crate::commands::mcp_registration::{register_mcp_server, resolve_mcp_command_for_root};
+use crate::commands::mcp_registration::{register_mcp_server_in, resolve_mcp_command_for_root};
 use crate::commands::sessions::preflight_session;
+use crate::commands::worktrees::{agent_branch, create_worktree, session_cwd};
 use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionInfo, SessionStartRequest, SessionStatus};
 use crate::AppState;
 
@@ -158,13 +159,16 @@ pub struct SubagentDispatchOutcome {
     pub detail: String,
 }
 
-/// The operator confirmed a dispatch for `id` on `model`.
+/// The operator confirmed a dispatch for `id` on `model`, optionally into a
+/// dedicated worktree on a branch derived from the task (#18). A rework never
+/// gets a fresh worktree: it goes back into the original's.
 pub fn dispatch(
     app: &AppHandle,
     state: &AppState,
     root: &Path,
     id: &str,
     model: ClaudeModel,
+    dedicated_worktree: bool,
 ) -> Result<SubagentDispatchOutcome, String> {
     subagent_model_allowed(model)?;
     let request = subagent_read(root, id).map_err(|error| error.to_string())?;
@@ -187,10 +191,11 @@ pub fn dispatch(
             });
         }
     }
+    let dedicated_worktree = dedicated_worktree && request.rework_of.is_none();
     let max = state.subagents.settings().max_concurrent;
     let running = state.sessions.running_subagent_count();
     if slots_free(max, running) == 0 {
-        let queued = subagent_queue(root, id, model.alias()).map_err(|error| error.to_string())?;
+        let queued = subagent_queue(root, id, model.alias(), dedicated_worktree).map_err(|error| error.to_string())?;
         return Ok(SubagentDispatchOutcome {
             request: queued,
             session_id: None,
@@ -200,11 +205,16 @@ pub fn dispatch(
             ),
         });
     }
-    let (session_id, dispatched) = open_session(app, state, root, &request, model)?;
+    let (session_id, dispatched) = open_session(app, state, root, &request, model, dedicated_worktree)?;
+    let where_ = dispatched
+        .worktree
+        .as_deref()
+        .map(|worktree| format!(" in worktree {worktree}"))
+        .unwrap_or_default();
     let detail = match dispatched.route {
-        Some(ReworkRoute::Resumed) => format!("host session resumed for the rework on {}; context reused", model.alias()),
-        Some(ReworkRoute::Fresh) => format!("fresh session opened for the rework on {}; CONTEXT NOT REUSED", model.alias()),
-        _ => format!("session {session_id} opened on {}", model.alias()),
+        Some(ReworkRoute::Resumed) => format!("host session resumed for the rework on {}{where_}; context reused", model.alias()),
+        Some(ReworkRoute::Fresh) => format!("fresh session opened for the rework on {}{where_}; CONTEXT NOT REUSED", model.alias()),
+        _ => format!("session opened on {}{where_}", model.alias()),
     };
     Ok(SubagentDispatchOutcome {
         request: dispatched,
@@ -245,6 +255,7 @@ fn rework_into_live_session(
             model: original.model.clone().unwrap_or_else(|| "default".into()),
             host_session_id: original.host_session_id.clone(),
             route: Some(ReworkRoute::Live),
+            worktree: original.worktree.clone(),
         },
     )
     .map_err(|error| error.to_string())?;
@@ -258,23 +269,49 @@ fn open_session(
     root: &Path,
     request: &SubagentRequest,
     model: ClaudeModel,
+    dedicated_worktree: bool,
 ) -> Result<(String, SubagentRequest), String> {
-    let mcp_command = resolve_mcp_command_for_root(root);
-    let _ = register_mcp_server(root, &mcp_command);
-    let start = SessionStartRequest {
-        host: AgentHost::Claude,
-        route: ModelRoute::Native,
-        model: None,
-        claude_model: Some(model),
-        label: Some(format!("sub:{}", request.name)),
-    };
-    preflight_session(&start).map_err(|error| error.to_string())?;
     // A rework whose session is gone: resume the host's own session when the
     // app assigned one (route 2), else start fresh and say so (route 3).
     let original = match request.rework_of.as_deref() {
         Some(id) => Some(subagent_read(root, id).map_err(|error| error.to_string())?),
         None => None,
     };
+    // The worktree follows the work (#18): a rework lands where the original
+    // ran, and a missing worktree is an error, not a fresh one.
+    let worktree = match (&original, request.worktree.as_deref(), dedicated_worktree) {
+        (Some(original), _, _) => {
+            if let Some(name) = original.worktree.as_deref() {
+                session_cwd(root, Some(name)).map_err(|_| {
+                    format!(
+                        "{} ran in worktree {name}, which no longer exists; recreate it in Repository or withdraw {}",
+                        original.id, request.id
+                    )
+                })?;
+            }
+            original.worktree.clone()
+        }
+        (None, Some(name), _) => Some(name.to_string()),
+        (None, None, true) => {
+            let branch = agent_branch(&request.task, &request.name);
+            Some(create_worktree(root, &branch)?.name)
+        }
+        (None, None, false) => None,
+    };
+    let cwd = session_cwd(root, worktree.as_deref())?;
+    // The sidecar's --root stays pinned to the main tree: project state is
+    // single-sourced, and Pulse keeps following it.
+    let mcp_command = resolve_mcp_command_for_root(root);
+    let _ = register_mcp_server_in(&cwd, &mcp_command, root);
+    let start = SessionStartRequest {
+        host: AgentHost::Claude,
+        route: ModelRoute::Native,
+        model: None,
+        claude_model: Some(model),
+        label: Some(format!("sub:{}", request.name)),
+        worktree: worktree.clone(),
+    };
+    preflight_session(&start).map_err(|error| error.to_string())?;
     let route = original
         .as_ref()
         .map(|original| match rework_route(original, &state.sessions.list()) {
@@ -287,7 +324,7 @@ fn open_session(
     };
     let session_id = state
         .sessions
-        .start_subagent(root, app.clone(), start, &request.id, resume.as_deref())
+        .start_subagent(&cwd, app.clone(), start, &request.id, resume.as_deref())
         .map_err(|error| error.to_string())?;
     let host_session_id = state
         .sessions
@@ -302,6 +339,7 @@ fn open_session(
             model: model.alias().into(),
             host_session_id,
             route,
+            worktree,
         },
     )
     .map_err(|error| error.to_string())?;
@@ -396,7 +434,7 @@ pub fn reconcile(app: &AppHandle, state: &AppState, root: &Path, drain_queue: bo
             .and_then(ClaudeModel::parse)
             .filter(|model| subagent_model_allowed(*model).is_ok())
             .unwrap_or_else(|| model_for_tier(request.tier));
-        if open_session(app, state, root, &request, model).is_ok() {
+        if open_session(app, state, root, &request, model, request.worktree_requested).is_ok() {
             running += 1;
         }
     }
@@ -433,6 +471,8 @@ mod tests {
             route: None,
             context_reused: None,
             awaiting_review: false,
+            worktree: None,
+            worktree_requested: false,
             path: String::new(),
             malformed: false,
         }
@@ -449,6 +489,7 @@ mod tests {
             exit_code: None,
             subagent_request: Some("SA-01".into()),
             host_session_id: Some(id.into()),
+            worktree: None,
         }
     }
 

@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { listOllamaModels } from "../../lib/commands";
-import type { AgentHost, ClaudeModel, ModelRoute, OllamaModel } from "../../types";
+import { useEffect, useState } from "react";
+import { getGitWorktrees, listOllamaModels } from "../../lib/commands";
+import type { AgentHost, ClaudeModel, GitWorktree, ModelRoute, OllamaModel } from "../../types";
 import { Eyebrow } from "../Shared/Card";
 
 export interface NewSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string }) => Promise<void>;
+  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string; worktree?: string }) => Promise<void>;
 }
 
 /** The closed set `--model` may receive; "default" leaves Claude Code's own choice. */
@@ -30,6 +30,25 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
   const [route, setRoute] = useState<ModelRoute>("native");
   const [model, setModel] = useState("");
   const [claudeModel, setClaudeModel] = useState<ClaudeModel | "default">("default");
+  const [worktree, setWorktree] = useState("");
+  const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
+
+  // Linked worktrees a session may run in (#18): read from git's registry
+  // each time the modal opens, so a worktree created a moment ago shows up.
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    getGitWorktrees()
+      .then((list) => {
+        if (!cancelled) setWorktrees(list.filter((entry) => !entry.prunable));
+      })
+      .catch(() => {
+        if (!cancelled) setWorktrees([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
   const [label, setLabel] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -67,6 +86,7 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
         model: route === "ollama" ? model : undefined,
         claude_model: route === "native" && claudeModel !== "default" ? claudeModel : undefined,
         label,
+        worktree: worktree || undefined,
       });
       setLabel("");
     } catch (error) {
@@ -158,6 +178,23 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
                 {models.find((entry) => entry.name === model)?.cloud ? "Cloud-backed model" : "Local model"}
               </div>
             )}
+          </>
+        )}
+
+        {worktrees.length > 0 && (
+          <>
+            <Eyebrow>Working tree</Eyebrow>
+            <select className="app-select lt-input" aria-label="Working tree" value={worktree} onChange={(event) => setWorktree(event.target.value)} style={{ width: "100%", marginBottom: 6 }}>
+              <option value="">Main tree</option>
+              {worktrees.map((entry) => (
+                <option key={entry.name} value={entry.name}>
+                  {entry.branch ?? entry.name} · {entry.name}
+                </option>
+              ))}
+            </select>
+            <div className="lt-dim" style={{ fontSize: 11.5, marginBottom: 12 }}>
+              Code work happens in the worktree; <code>lite_*</code> calls still land in the main tree&apos;s <code>.lmbrain-lite/</code>.
+            </div>
           </>
         )}
 

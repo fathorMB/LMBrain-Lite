@@ -19,3 +19,4 @@ pub mod sessions;
 pub mod updates;
 pub mod watcher;
 pub mod workspace;
+pub mod worktrees;
