@@ -152,3 +152,101 @@
 .lt-starters { min-height: 0; overflow-x: hidden; overflow-y: auto; flex: 0 1 auto; }
 .lt-starters .lt-item-t, .lt-starters .lt-item-s { white-space: normal; overflow-wrap: anywhere; }
 .lt-sessions-side > .lt-btn { flex-shrink: 0; }
+
+.lt-sess-host--sub {
+  background: rgba(167, 139, 250, 0.12);
+  color: var(--violet);
+}
+
+/* Sub-agent requests (#17) */
+.lt-subagents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.lt-subagent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(128, 168, 196, 0.04);
+  font-size: 12.5px;
+}
+.lt-subagent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lt-subagent-title {
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lt-subagent-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lt-subagent-brief summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.lt-subagent-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 12px;
+  margin: 6px 0 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.lt-subagent-files {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+}
+.lt-subagent-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.lt-subagent-model select {
+  flex: 1;
+}
+.lt-subagent-queued {
+  font-size: 11.5px;
+  color: var(--warn);
+}
+.lt-subagent-actions,
+.lt-subagent-decline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.lt-subagent-decline input {
+  flex: 1;
+  min-width: 120px;
+}
+.lt-subagent-settled summary {
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.lt-subagent-settled-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.lt-subagent-reason {
+  font-size: 11.5px;
+  flex-basis: 100%;
+}

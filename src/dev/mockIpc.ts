@@ -36,6 +36,24 @@ const visualHarnesses = [
     install_command: "npm install -g @anthropic-ai/claude-code",
   },
 ];
+const visualSubagents = [
+  {
+    id: "SA-01", task: "M-02/T-03", title: "Refresh-token rotation", name: "refresh-token-rotation", tier: "implementation", state: "pending",
+    created: "2026-09-05T10:12", updated: "2026-09-05T10:12", by: "lead",
+    files: ["src/auth/refresh.ts", "src/auth/refresh.test.ts"],
+    brief: "Implement rotation of refresh tokens on every use. The contract is in knowledge/auth.md; keep the existing session cookie shape.",
+    done_when: "vitest passes and the new test covers a reused token.",
+    queued: false, session_id: null, host: null, model: null, declined_reason: null, closed_reason: null,
+    path: ".lmbrain-lite/subagents/SA-01.md", malformed: false,
+  },
+  {
+    id: "SA-02", task: "M-02", title: "Audit dependencies", name: "audit-dependencies", tier: "research", state: "declined",
+    created: "2026-09-04T16:40", updated: "2026-09-04T16:45", by: "lead", files: [],
+    brief: "List every dependency with a known advisory.", done_when: "A table in knowledge/deps.md.",
+    queued: false, session_id: null, host: null, model: null, declined_reason: "Not now: finish M-02 first", closed_reason: null,
+    path: ".lmbrain-lite/subagents/SA-02.md", malformed: false,
+  },
+];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:
 // open http://localhost:5173/?mock . Sample data only; never bundled in
 // production builds (guarded by import.meta.env.DEV in main.tsx).
@@ -155,7 +173,9 @@ export function installMockIpc() {
       case "get_git_info": return { branch: "feat/login", is_clean: false, current_commit: "a41c9e2" };
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
-      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null }];
+      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null }];
+      case "subagent_list": return visualSubagents;
+      case "get_subagent_settings": return { max_concurrent: 2 };
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
       case "get_project_log": return log;

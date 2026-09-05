@@ -20,6 +20,7 @@ const runningSession: SessionInfo = {
   model: null,
   status: "running",
   exit_code: null,
+  subagent_request: null,
 };
 
 const exitedSession: SessionInfo = {
@@ -30,6 +31,7 @@ const exitedSession: SessionInfo = {
   model: null,
   status: "exited",
   exit_code: 0,
+  subagent_request: null,
 };
 
 const failedSession: SessionInfo = {
@@ -40,11 +42,16 @@ const failedSession: SessionInfo = {
   model: "llama3",
   status: "exited",
   exit_code: 1,
+  subagent_request: null,
 };
 
 vi.mock("../lib/commands", () => ({
   listOllamaModels: vi.fn(),
   readFile: vi.fn(),
+  getSubagentSettings: vi.fn().mockResolvedValue({ max_concurrent: 2 }),
+  subagentDispatch: vi.fn(),
+  subagentDecline: vi.fn(),
+  subagentClose: vi.fn(),
 }));
 
 vi.mock("../hooks/useWorkspace", () => ({
@@ -52,6 +59,7 @@ vi.mock("../hooks/useWorkspace", () => ({
     state: {
       sessions: [runningSession, exitedSession, failedSession],
       activeSessionId: "session-1",
+      subagentRequests: [],
       get currentWorkspace() {
         return mockWorkspace.currentWorkspace;
       },
@@ -60,6 +68,8 @@ vi.mock("../hooks/useWorkspace", () => ({
     createSession: mockWorkspace.createSession,
     closeSession: mockWorkspace.closeSession,
     setActiveSession: mockWorkspace.setActiveSession,
+    refreshSessions: vi.fn(),
+    refreshSubagents: vi.fn(),
   }),
 }));
 
@@ -199,10 +209,34 @@ describe("SessionsView", () => {
         host: "claude",
         route: "native",
         model: undefined,
+        claude_model: undefined,
         label: "",
       })
     );
     expect(listOllamaModels).not.toHaveBeenCalled();
+  });
+
+  // #17: the operator gets the same --model choice as a dispatched sub-agent,
+  // from a closed set, and only on the native route.
+  it("pins a native session to a chosen Claude model", async () => {
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Claude model" }), { target: { value: "haiku" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(mockWorkspace.createSession).toHaveBeenCalledWith({
+        host: "claude",
+        route: "native",
+        model: undefined,
+        claude_model: "haiku",
+        label: "",
+      })
+    );
+    // The choice only exists on the native route.
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ollama" }));
+    expect(screen.queryByRole("combobox", { name: "Claude model" })).toBeNull();
   });
 
   it("loads Ollama models when the Ollama route is selected and submits it", async () => {
@@ -220,6 +254,7 @@ describe("SessionsView", () => {
         host: "claude",
         route: "ollama",
         model: "qwen3.5:cloud",
+        claude_model: undefined,
         label: "",
       })
     );

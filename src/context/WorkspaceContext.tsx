@@ -12,6 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AgentHost,
   AppView,
+  ClaudeModel,
   DetailArtifact,
   Dream,
   FileEvent,
@@ -24,6 +25,7 @@ import type {
   Roadmap,
   SessionInfo,
   Skill,
+  SubagentRequest,
   WikiPage,
   WikiTree,
   WorkspaceInfo,
@@ -62,6 +64,8 @@ export interface WorkspaceState {
   wikiPage: WikiPage | null;
   sessions: SessionInfo[];
   activeSessionId: string | null;
+  /** The lead's sub-agent requests (#17), refreshed with the rest of the kit. */
+  subagentRequests: SubagentRequest[];
   cmdkOpen: boolean;
   watcherActive: boolean;
   dataRefreshing: boolean;
@@ -119,6 +123,7 @@ const initialState: WorkspaceState = {
   wikiPage: null,
   sessions: [],
   activeSessionId: null,
+  subagentRequests: [],
   cmdkOpen: false,
   watcherActive: false,
   dataRefreshing: false,
@@ -272,10 +277,12 @@ export interface WorkspaceContextValue {
     host: AgentHost;
     route: ModelRoute;
     model?: string;
+    claude_model?: ClaudeModel;
     label?: string;
   }) => Promise<string>;
   closeSession: (id: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
+  refreshSubagents: () => Promise<void>;
   setActiveSession: (id: string | null) => void;
   setSessions: (sessions: SessionInfo[]) => void;
   setShowWindowCloseConfirm: (show: boolean) => void;
@@ -350,15 +357,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "SET_SESSIONS", sessions: infos });
   }, []);
 
+  const refreshSubagents = useCallback(async () => {
+    const subagentRequests = await commands.subagentList();
+    dispatch({ type: "MERGE_DATA", data: { subagentRequests } });
+  }, []);
+
   const fetchWorkspaceData = useMemo(
     () =>
       createTrailingRefreshCoordinator<Partial<WorkspaceState>>(async () => {
-        const [snapshot, kitFeedbackNotes] = await Promise.all([
+        const [snapshot, kitFeedbackNotes, subagentRequests] = await Promise.all([
           commands.getWorkspaceSnapshot(),
           fetchKitFeedbackNotes(),
+          commands.subagentList().catch(() => [] as SubagentRequest[]),
         ]);
         return {
           kitFeedbackNotes,
+          subagentRequests,
           pulseData: snapshot.pulse,
           roadmap: snapshot.roadmap,
           dreams: snapshot.dreams,
@@ -586,7 +600,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const createSession = useCallback(
-    async (request: { host: AgentHost; route: ModelRoute; model?: string; label?: string }) => {
+    async (request: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string }) => {
       const id = await commands.sessionStart(request);
       const info = (await commands.sessionList()).find((session) => session.id === id);
       const session: SessionInfo = info ?? {
@@ -596,9 +610,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           (request.route === "ollama" && request.model ? `Claude via ${request.model}` : "Claude"),
         host: request.host,
         route: request.route,
-        model: request.model ?? null,
+        model: request.route === "ollama" ? (request.model ?? null) : (request.claude_model ?? null),
         status: "running",
         exit_code: null,
+        subagent_request: null,
       };
       dispatch({ type: "ADD_SESSION", session });
       dispatch({ type: "SET_VIEW", view: "sessions" });
@@ -695,6 +710,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         createSession,
         closeSession,
         refreshSessions,
+        refreshSubagents,
         setActiveSession,
         setSessions,
         setShowWindowCloseConfirm,

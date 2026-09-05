@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentHost,
+  ClaudeModel,
+  SubagentDispatchOutcome,
+  SubagentRequest,
+  SubagentSettings,
   DesignMockup,
   DesignMockupHtml,
   DirEntry,
@@ -220,6 +224,7 @@ export interface SessionStartRequest {
   host: AgentHost;
   route: ModelRoute;
   model?: string;
+  claude_model?: ClaudeModel;
   label?: string;
 }
 
@@ -253,6 +258,32 @@ export async function sessionGetTranscript(id: string): Promise<string> {
 
 export async function listOllamaModels(): Promise<OllamaModel[]> {
   return invoke("list_ollama_models");
+}
+
+// ─── Sub-agents (#17) ────────────────────────────────────────────
+
+export async function subagentList(): Promise<SubagentRequest[]> {
+  return invoke("subagent_list");
+}
+
+export async function subagentDispatch(id: string, model: ClaudeModel): Promise<SubagentDispatchOutcome> {
+  return invoke("subagent_dispatch", { id, model });
+}
+
+export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {
+  return invoke("subagent_decline", { id, reason });
+}
+
+export async function subagentClose(id: string): Promise<SubagentRequest> {
+  return invoke("subagent_close", { id });
+}
+
+export async function getSubagentSettings(): Promise<SubagentSettings> {
+  return invoke("get_subagent_settings");
+}
+
+export async function setSubagentMaxConcurrent(value: number): Promise<SubagentSettings> {
+  return invoke("set_subagent_max_concurrent", { value });
 }
 
 // ─── Harnesses ───────────────────────────────────────────────────

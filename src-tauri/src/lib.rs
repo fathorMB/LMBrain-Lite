@@ -14,6 +14,7 @@ use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::HarnessManager;
 use commands::sessions::SessionManager;
 use commands::snapshot;
+use commands::subagents::{SubagentDispatchOutcome, SubagentService, SubagentSettings};
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
@@ -23,9 +24,9 @@ use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
 use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
-use models::session::{OllamaModel, SessionInfo, SessionStartRequest};
+use models::session::{ClaudeModel, OllamaModel, SessionInfo, SessionStartRequest};
 use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
-use tauri::{http, AppHandle, Manager, Runtime, State};
+use tauri::{http, AppHandle, Listener, Manager, Runtime, State};
 
 // ─── Application State ───────────────────────────────────────────
 
@@ -38,6 +39,7 @@ pub struct AppState {
     pub harness_approvals: HarnessApprovalStore,
     pub claude_eli5: ClaudeEli5Service,
     pub updates: UpdateService,
+    pub subagents: SubagentService,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -77,6 +79,9 @@ fn open_workspace(
     state.path_guard.set_root(root);
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(root);
+    // Requests left `dispatched` by a previous run have no session any more;
+    // say so in the file rather than leaving them stuck. Nothing is opened.
+    commands::subagents::reconcile(&app, &state, root, false);
 
     let summary = WorkspaceSummary {
         path: path.clone(),
@@ -554,8 +559,12 @@ fn session_resize(
 }
 
 #[tauri::command(async)]
-fn session_kill(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.sessions.kill(&id).map_err(|err| err.to_string())
+fn session_kill(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.sessions.kill(&id).map_err(|err| err.to_string())?;
+    if let Some(root) = state.path_guard.get_root() {
+        commands::subagents::reconcile(&app, &state, &root, true);
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -574,6 +583,71 @@ fn session_get_transcript(state: State<'_, AppState>, id: String) -> Result<Stri
         .sessions
         .get_transcript(&id)
         .map_err(|err| err.to_string())
+}
+
+// ─── Sub-agents (#17) ─────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn subagent_list(state: State<'_, AppState>) -> Result<Vec<lmbrain_core::SubagentRequest>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::subagent_list(&root))
+}
+
+#[tauri::command(async)]
+fn subagent_dispatch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    model: ClaudeModel,
+) -> Result<SubagentDispatchOutcome, String> {
+    let root = workspace_root(&state)?;
+    commands::subagents::dispatch(&app, &state, &root, &id, model)
+}
+
+#[tauri::command(async)]
+fn subagent_decline(
+    state: State<'_, AppState>,
+    id: String,
+    reason: String,
+) -> Result<lmbrain_core::SubagentRequest, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::subagent_decline(&root, &id, &reason).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn subagent_close(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<lmbrain_core::SubagentRequest, String> {
+    let root = workspace_root(&state)?;
+    let request = lmbrain_core::subagent_read(&root, &id).map_err(|error| error.to_string())?;
+    if let Some(session_id) = request.session_id.as_deref() {
+        let _ = state.sessions.kill(session_id);
+    }
+    let closed = lmbrain_core::subagent_close(&root, &id, Some("closed by the operator"))
+        .map_err(|error| error.to_string())?;
+    commands::subagents::reconcile(&app, &state, &root, true);
+    Ok(closed)
+}
+
+#[tauri::command]
+fn get_subagent_settings(state: State<'_, AppState>) -> SubagentSettings {
+    state.subagents.settings()
+}
+
+#[tauri::command(async)]
+fn set_subagent_max_concurrent(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    value: u32,
+) -> Result<SubagentSettings, String> {
+    let settings = state.subagents.set_max_concurrent(value)?;
+    // A raised cap may free a slot for a queued request.
+    if let Some(root) = state.path_guard.get_root() {
+        commands::subagents::reconcile(&app, &state, &root, true);
+    }
+    Ok(settings)
 }
 
 #[tauri::command(async)]
@@ -681,6 +755,8 @@ pub fn run() {
                 .expect("Failed to initialize Claude ELI5 preference");
             let updates = UpdateService::initialize(&app_data_dir)
                 .expect("Failed to initialize update preferences");
+            let subagents = SubagentService::initialize(&app_data_dir)
+                .expect("Failed to initialize sub-agent preferences");
 
             app.manage(AppState {
                 path_guard: PathGuard::new(),
@@ -691,6 +767,20 @@ pub fn run() {
                 harness_approvals,
                 claude_eli5,
                 updates,
+                subagents,
+            });
+
+            // A sub-agent session that exits frees a slot: close its request
+            // honestly and open the next queued one, without the frontend.
+            let handle = app.handle().clone();
+            app.listen("session-exit", move |_event| {
+                let handle = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = handle.state::<AppState>();
+                    if let Some(root) = state.path_guard.get_root() {
+                        commands::subagents::reconcile(&handle, &state, &root, true);
+                    }
+                });
             });
 
             Ok(())
@@ -751,6 +841,12 @@ pub fn run() {
             session_attach,
             session_list,
             session_get_transcript,
+            subagent_list,
+            subagent_dispatch,
+            subagent_decline,
+            subagent_close,
+            get_subagent_settings,
+            set_subagent_max_concurrent,
             list_ollama_models,
             probe_harnesses,
             update_harness,

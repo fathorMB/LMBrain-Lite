@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import type { AgentHost, ModelRoute } from "../../types";
+import type { AgentHost, ClaudeModel, ModelRoute } from "../../types";
 import { Card, Eyebrow } from "../Shared/Card";
 import { Icon } from "../Shared/Icon";
 import { SessionTerminal } from "./SessionTerminal";
 import { SessionTab } from "./SessionTab";
 import { EmptySessionsState } from "./EmptySessionsState";
 import { NewSessionModal } from "./NewSessionModal";
+import { SubagentRequests } from "./SubagentRequests";
 import { readFile } from "../../lib/commands";
 import { STARTERS, starterText } from "../../lib/starters";
 import "./sessions.css";
@@ -20,11 +21,12 @@ export function SessionsView({ active }: SessionsViewProps) {
   const { state, createSession, closeSession, setActiveSession, showToast } = useWorkspace();
   const [modalOpen, setModalOpen] = useState(false);
 
-  const handleCreateSession = async (params: { host: AgentHost; route: ModelRoute; model?: string; label?: string }) => {
+  const handleCreateSession = async (params: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string }) => {
     await createSession({
       host: params.host,
       route: params.route,
       model: params.model,
+      claude_model: params.claude_model,
       label: params.label,
     });
     setModalOpen(false);
@@ -80,6 +82,7 @@ export function SessionsView({ active }: SessionsViewProps) {
           <Icon name="plus" size={14} />
           New session
         </button>
+        <SubagentRequests />
         <Card flat className="lt-starters">
           <Eyebrow>Start with</Eyebrow>
           <div className="lt-list">

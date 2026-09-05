@@ -1,13 +1,21 @@
 import { useState } from "react";
 import { listOllamaModels } from "../../lib/commands";
-import type { AgentHost, ModelRoute, OllamaModel } from "../../types";
+import type { AgentHost, ClaudeModel, ModelRoute, OllamaModel } from "../../types";
 import { Eyebrow } from "../Shared/Card";
 
 export interface NewSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; label?: string }) => Promise<void>;
+  onSubmit: (params: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string }) => Promise<void>;
 }
+
+/** The closed set `--model` may receive; "default" leaves Claude Code's own choice. */
+const CLAUDE_MODELS: Array<{ value: ClaudeModel | "default"; label: string; hint: string }> = [
+  { value: "default", label: "Default", hint: "Whatever Claude Code is configured to use" },
+  { value: "opus", label: "Opus", hint: "Most capable, most expensive" },
+  { value: "sonnet", label: "Sonnet", hint: "Balanced" },
+  { value: "haiku", label: "Haiku", hint: "Fastest and cheapest" },
+];
 
 function ModeButton({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
@@ -21,6 +29,7 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
   const host: AgentHost = "claude";
   const [route, setRoute] = useState<ModelRoute>("native");
   const [model, setModel] = useState("");
+  const [claudeModel, setClaudeModel] = useState<ClaudeModel | "default">("default");
   const [label, setLabel] = useState("");
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -52,7 +61,13 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await onSubmit({ host, route, model: route === "ollama" ? model : undefined, label });
+      await onSubmit({
+        host,
+        route,
+        model: route === "ollama" ? model : undefined,
+        claude_model: route === "native" && claudeModel !== "default" ? claudeModel : undefined,
+        label,
+      });
       setLabel("");
     } catch (error) {
       setSubmitError(typeof error === "string" ? error : "Failed to start session");
@@ -91,6 +106,28 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
             }}
           />
         </div>
+
+        {route === "native" && (
+          <>
+            <Eyebrow>Model</Eyebrow>
+            <select
+              className="app-select lt-input"
+              aria-label="Claude model"
+              value={claudeModel}
+              onChange={(event) => setClaudeModel(event.target.value as ClaudeModel | "default")}
+              style={{ width: "100%", marginBottom: 6 }}
+            >
+              {CLAUDE_MODELS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label} · {entry.hint}
+                </option>
+              ))}
+            </select>
+            <div className="lt-dim" style={{ fontSize: 11.5, marginBottom: 12 }}>
+              Passed to <code>claude --model</code>. Your own session may run on any model; sub-agents never run on Opus.
+            </div>
+          </>
+        )}
 
         {route === "ollama" && (
           <>
