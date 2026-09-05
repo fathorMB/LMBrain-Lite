@@ -292,6 +292,19 @@ fn build_plan(
     if from_version == to_version {
         return Ok(blocked("this workspace is already on the bundled kit version"));
     }
+    // A project kit ahead of the bundled one means the app is behind, not the
+    // project. Planning here would overwrite newer kit files with older ones and
+    // stamp the older version onto VERSION.
+    if let (Ok(from), Ok(to)) = (
+        semver::Version::parse(&from_version),
+        semver::Version::parse(&to_version),
+    ) {
+        if from > to {
+            return Ok(blocked(
+                "this workspace's kit is newer than the bundled one; update the app instead",
+            ));
+        }
+    }
 
     let baseline = load_baseline(&project_kit);
     let mut items = Vec::new();
@@ -742,6 +755,18 @@ mod tests {
             .find(|item| item.path.ends_with("AGENT.md"))
             .unwrap();
         assert_eq!(agent.classification, CLASS_KIT_OWNED_MODIFIED);
+    }
+
+    #[test]
+    fn a_project_kit_newer_than_the_bundled_one_is_refused() {
+        // The app is behind, not the project. Planning here would quietly
+        // downgrade the kit and stamp the older version onto VERSION.
+        let project = project("0.2.0");
+        let bundled = bundled_kit("0.1.2", &["milestone.md"]);
+        let preview = preview_of(&project, &bundled);
+        assert!(!preview.can_migrate, "a downgrade must not be offered");
+        assert!(preview.items.is_empty());
+        assert!(preview.blocker_reason.unwrap().contains("newer"));
     }
 
     #[test]
