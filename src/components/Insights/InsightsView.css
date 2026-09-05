@@ -1,0 +1,111 @@
+/* Insights (#21): hand-rolled charts on the lt-* primitives and the existing tokens. */
+.lt-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .lt-insights-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lt-insights-span {
+  grid-column: 1 / -1;
+}
+
+.lt-insights-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 6px;
+}
+
+.lt-insights-axis {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.lt-insights-tick {
+  fill: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.lt-insights-legend {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.lt-insights-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.lt-insights-stat {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 4px 0 10px;
+}
+
+.lt-insights-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lt-insights-bar-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.lt-insights-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lt-insights-bar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(128, 168, 196, 0.12);
+  overflow: hidden;
+}
+
+.lt-insights-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s var(--ease);
+}
+
+.lt-insights-bar-value {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.lt-insights-note {
+  font-size: 11.5px;
+  margin-top: 8px;
+}
+
+.lt-insights-reliability {
+  border-style: dashed;
+}
+
+.lt-insights-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}

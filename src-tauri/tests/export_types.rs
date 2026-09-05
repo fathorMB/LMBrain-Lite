@@ -1,6 +1,11 @@
 use std::path::PathBuf;
 use ts_rs::TS;
 
+use lmbrain_core::insights::{
+    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence, Count,
+    DelegationReport, Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime,
+    Reliability, StalledReport, WorktreeReport,
+};
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
@@ -64,6 +69,24 @@ fn generate_typescript() -> String {
         SubagentState::decl(),
         ReworkRoute::decl(),
         SubagentRequest::decl(),
+        // Core insights (#21)
+        ActorCount::decl(),
+        ActivityBucket::decl(),
+        ActivitySeries::decl(),
+        MilestoneLeadTime::decl(),
+        Exclusion::decl(),
+        LeadTimeReport::decl(),
+        BlockedTask::decl(),
+        IdleMilestone::decl(),
+        StalledReport::decl(),
+        ActorStat::decl(),
+        ActorSplit::decl(),
+        Cadence::decl(),
+        Count::decl(),
+        DelegationReport::decl(),
+        WorktreeReport::decl(),
+        Reliability::decl(),
+        InsightsData::decl(),
         // Tauri models
         Skill::decl(),
         DesignMockupKind::decl(),

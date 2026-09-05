@@ -17,7 +17,7 @@ use commands::sessions::SessionManager;
 use commands::snapshot;
 use commands::subagents::{SubagentDispatchOutcome, SubagentService, SubagentSettings};
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
-use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationPreview, KitMigrationResult};
+use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
 use commands::workspace::WorkspaceService;
 use models::design::{DesignMockup, DesignMockupHtml};
@@ -343,6 +343,14 @@ fn get_project_statistics(
 ) -> Result<models::statistics::ProjectStatistics, String> {
     let root = workspace_root(&state)?;
     snapshot::build_project_statistics(&root).map_err(|e| e.to_string())
+}
+
+/// Insights (#21): how the work is going over time, derived from the log and
+/// the milestones in one pass. Read-only; nothing is persisted.
+#[tauri::command(async)]
+fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::build_insights(&root, chrono::Local::now().naive_local()))
 }
 
 #[tauri::command(async)]
@@ -909,6 +917,7 @@ pub fn run() {
             get_skills,
             get_project_statistics,
             get_diagnostics,
+            get_insights,
             get_design_mockups,
             read_design_mockup_html,
             read_design_mockup_preview_html,

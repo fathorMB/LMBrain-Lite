@@ -99,6 +99,7 @@ export type AppView =
   | "wiki"
   | "graph"
   | "roadmap"
+  | "insights"
   | "dreams"
   | "feedback"
   | "design"
