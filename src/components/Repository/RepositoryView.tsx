@@ -1,3 +1,4 @@
+import "./RepositoryView.css";
 import { useEffect, useState } from "react";
 import * as commands from "../../lib/commands";
 import type { GitDetails, GitHubDashboard, GitFile, GitHubWorkflowRun, GitWorktree } from "../../types";
@@ -7,7 +8,6 @@ import { GitStatusSection } from "./GitStatusSection";
 import { GitFilesSection } from "./GitFilesSection";
 import { GitHubSection } from "./GitHubSection";
 import { RefreshButton } from "../RefreshButton";
-import "./RepositoryView.css";
 
 interface RepositoryData {
   gitDetails: GitDetails;
@@ -95,13 +95,13 @@ export function RepositoryView() {
   return (
     <div className="repository-scroll">
       <div className="repository-page">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
+        <div className="lt-repository-view-1">
           <RefreshButton loading={loading} onClick={loadData} />
         </div>
 
         {error && (
-          <div style={{ padding: 16, borderRadius: 9, background: "rgba(239,68,68,.08)", border: "1px solid rgba(239,68,68,.2)", color: "#f87171", fontSize: "var(--text-md)", marginBottom: 24 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Error loading repository data</div>
+          <div className="lt-repository-view-2">
+            <div className="lt-repository-view-3">Error loading repository data</div>
             {error}
           </div>
         )}
@@ -109,7 +109,7 @@ export function RepositoryView() {
         {/* Main grid */}
         <div className="repository-grid">
           {/* Left Column: Local Git details */}
-          <div className="repository-column" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          <div className={["repository-column", "lt-repository-view-4"].filter(Boolean).join(" ")} >
             <GitStatusSection gitDetails={gitDetails} worktrees={worktrees} />
             <GitFilesSection
               gitDetails={gitDetails}

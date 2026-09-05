@@ -147,7 +147,7 @@ function GeneralPanel() {
           <div className="lt-setting-t">ELI5 output style for new Claude Code sessions</div>
           <div className="lt-setting-s">
             Stored only on this machine, off by default. Merges <code>outputStyle: ELI5</code> into{" "}
-            <code>.claude/settings.local.json</code>; turning it off removes only unchanged LMBrain-managed entries.
+            <code>.claude/settings.local.json</code>; turning it off removes only unchanged entries managed by LMBrain Lite.
           </div>
         </div>
         <Switch checked={enabled} disabled={loading} onChange={(next) => void change(next)} label="Enable ELI5 for Claude Code" />

@@ -1,0 +1,101 @@
+/* Lite presentation for CommandPalette; page geometry is preserved. */
+.lt-command-palette-1 {
+  position: fixed;
+  inset: 0;
+  background: rgba(6,9,12,.6);
+  backdrop-filter: blur(4px);
+  z-index: 50;
+  border: none;
+  cursor: default;
+}
+
+.lt-command-palette-2 {
+  position: fixed;
+  top: 14vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 580px;
+  max-width: 92vw;
+  padding: 0;
+  overflow: hidden;
+  z-index: 51;
+}
+
+.lt-command-palette-3 {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lt-command-palette-4 {
+  color: var(--dim);
+}
+
+.lt-command-palette-5 {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: inherit;
+}
+
+.lt-command-palette-6 {
+  font-size: 10.5px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+  padding: 0 5px;
+}
+
+.lt-command-palette-7 {
+  padding: var(--space-2);
+}
+
+.lt-command-palette-8 {
+  padding: 8px 10px 4px;
+  margin: 0;
+}
+
+.lt-command-palette-9 {
+  padding: 8px 11px;
+  font-size: var(--text-md);
+}
+
+.lt-command-palette-10 {
+  color: var(--cyan);
+}
+
+.lt-command-palette-11 {
+  flex: 1;
+  color: var(--text);
+}
+
+.lt-command-palette-12 {
+  padding: 12px 10px 4px;
+  margin: 0;
+}
+
+.lt-command-palette-13 {
+  padding: var(--space-2);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.lt-command-palette-14 {
+  text-align: center;
+}
+
+.lt-command-palette-15 {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 11px;
+}
+
+.lt-command-palette-16 {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}

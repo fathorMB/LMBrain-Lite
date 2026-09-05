@@ -1,0 +1,97 @@
+/* Lite presentation for GitFilesSection; page geometry is preserved. */
+.lt-git-files-section-1 {
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 18px;
+  flex: 1;
+}
+
+.lt-git-files-section-2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.lt-git-files-section-3 {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin: 0;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lt-git-files-section-4 {
+  color: var(--muted);
+}
+
+.lt-git-files-section-5 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lt-git-files-section-6 {
+  height: 26px;
+  background: var(--bg);
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  font-size: var(--text-xs);
+  padding: 0 6px;
+}
+
+.lt-git-files-section-7 {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  background: var(--bg);
+  padding: 2px 6px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--line);
+}
+
+.lt-git-files-section-8 {
+  text-align: center;
+  padding: 40px 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+.lt-git-files-section-9 {
+  color: var(--good);
+  margin-bottom: var(--space-2);
+  display: block;
+}
+
+.lt-git-files-section-10 {
+  font-size: var(--text-sm);
+}
+
+.lt-git-files-section-11 {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.lt-git-files-section-12 {
+  font-size: var(--text-2xs);
+  color: var(--faint);
+  font-family: var(--font-mono);
+}
+
+.lt-git-files-section-13 {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: var(--r-s);
+  flex-shrink: 0;
+}
+
+.lt-file-status { color: var(--muted); background: color-mix(in srgb, currentColor 8%, transparent); }
+.lt-file-status--staged { color: var(--good); }
+.lt-file-status--unstaged { color: var(--warn); }
+.lt-file-status--conflicted, .lt-file-status--deleted { color: var(--crit); }
+.lt-file-status--renamed { color: var(--info); }

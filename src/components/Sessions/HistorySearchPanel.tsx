@@ -1,3 +1,5 @@
+import "./HistorySearchPanel.css";
+import { Icon } from "../Shared/Icon";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { sessionGetTranscript } from "../../lib/commands";
@@ -20,7 +22,7 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
   const [selectedLines, setSelectedLines] = useState<Record<number, boolean>>({});
   const [autoscroll, setAutoscroll] = useState(true);
   const [copiedFeedback, setCopiedFeedback] = useState(false);
-  
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -127,12 +129,7 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
             part.toLowerCase() === query.toLowerCase() ? (
               <mark
                 key={i}
-                style={{
-                  background: "rgba(34, 211, 238, 0.45)",
-                  color: "#fff",
-                  borderRadius: 2,
-                  padding: "0 2px",
-                }}
+                className="lt-history-search-panel-1"
               >
                 {part}
               </mark>
@@ -152,79 +149,45 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
 
   return (
     <div
-      style={{
-        width: 440,
-        borderLeft: "1px solid rgba(57, 49, 70, 0.8)",
-        background: "rgba(9, 13, 18, 0.95)",
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        flexShrink: 0,
-        boxSizing: "border-box",
-      }}
+      className="lt-history-search-panel-2"
     >
       {/* Header bar */}
       <div
-        style={{
-          padding: "12px 16px",
-          borderBottom: "1px solid rgba(57, 49, 70, 0.6)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
+        className="lt-history-search-panel-3"
       >
-        <span style={{ fontSize: "var(--text-md)", fontWeight: 700, color: "var(--text-primary)" }}>
+        <span className="lt-history-search-panel-4">
           Session Transcript Search
         </span>
         <button
           onClick={onClose}
-          style={{
-            border: "none",
-            background: "transparent",
-            color: "var(--text-muted)",
-            cursor: "pointer",
-            padding: 4,
-            display: "inline-flex",
-          }}
+          className="lt-history-search-panel-5"
         >
-          <i className="material-symbols-outlined" style={{ fontSize: 18 }}>
-            close
-          </i>
+          <Icon name="close" size={18} />
         </button>
       </div>
 
       {/* Control Actions & Search */}
-      <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="lt-history-search-panel-6">
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search logs..."
-          style={{
-            width: "100%",
-            background: "var(--bg-primary)",
-            border: "1px solid var(--border-primary)",
-            borderRadius: 7,
-            padding: "6px 10px",
-            fontSize: "var(--text-sm)",
-            color: "var(--text-primary)",
-            outline: "none",
-            boxSizing: "border-box",
-          }}
+          className="lt-history-search-panel-7"
         />
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--text-xs)", color: "var(--text-secondary)", cursor: "pointer" }}>
+        <div className="lt-history-search-panel-8">
+          <label className="lt-history-search-panel-9">
             <input
               type="checkbox"
               checked={matchCase}
               onChange={(e) => setMatchCase(e.target.checked)}
-              style={{ cursor: "pointer" }}
+              className="lt-history-search-panel-10"
             />
             Match case
           </label>
 
-          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+          <span className="lt-history-search-panel-11">
             {filteredLines.length} / {lines.length} lines
           </span>
         </div>
@@ -232,48 +195,21 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
         {/* Selection actions bar */}
         {selectedCount > 0 && (
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              background: "rgba(34, 211, 238, 0.12)",
-              border: "1px solid rgba(124, 108, 246, 0.25)",
-              padding: "6px 10px",
-              borderRadius: 6,
-              marginTop: 4,
-            }}
+            className="lt-history-search-panel-12"
           >
-            <span style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--cyan)" }}>
+            <span className="lt-history-search-panel-13">
               {selectedCount} lines selected
             </span>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div className="lt-history-search-panel-14">
               <button
                 onClick={handleCopySelected}
-                style={{
-                  border: "none",
-                  borderRadius: 4,
-                  background: "var(--cyan)",
-                  color: "#06111a",
-                  fontSize: "var(--text-2xs)",
-                  fontWeight: 700,
-                  padding: "4px 8px",
-                  cursor: "pointer",
-                }}
+                className="lt-history-search-panel-15"
               >
                 {copiedFeedback ? "Copied!" : "Copy Selected"}
               </button>
               <button
                 onClick={handleClearSelection}
-                style={{
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: 4,
-                  background: "transparent",
-                  color: "var(--text-secondary)",
-                  fontSize: "var(--text-2xs)",
-                  fontWeight: 600,
-                  padding: "4px 8px",
-                  cursor: "pointer",
-                }}
+                className="lt-history-search-panel-16"
               >
                 Clear
               </button>
@@ -286,27 +222,18 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          padding: "8px 16px 24px",
-          fontFamily: "var(--font-mono)",
-          fontSize: "var(--text-xs)",
-          lineHeight: 1.5,
-          color: "var(--text-secondary)",
-          boxSizing: "border-box",
-        }}
+        className="lt-history-search-panel-17"
       >
         {loading ? (
-          <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-tertiary)" }}>
+          <div className="lt-history-search-panel-18">
             Loading transcript...
           </div>
         ) : filteredLines.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-tertiary)" }}>
+          <div className="lt-history-search-panel-18">
             No matching lines found.
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="lt-history-search-panel-19">
             {limitedLines.map((line) => {
               const isSelected = !!selectedLines[line.originalIndex];
               return (
@@ -321,45 +248,18 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
                       handleToggleSelect(line.originalIndex);
                     }
                   }}
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    padding: "2px 4px",
-                    background: isSelected ? "rgba(34, 211, 238, 0.15)" : "transparent",
-                    borderRadius: 4,
-                    cursor: "pointer",
-                    userSelect: "text",
-                    borderLeft: isSelected ? "2px solid var(--cyan)" : "2px solid transparent",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isSelected) e.currentTarget.style.background = "rgba(255,255,255,0.02)";
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isSelected) e.currentTarget.style.background = "transparent";
-                  }}
+                  className={["lt-history-search-panel-24", (isSelected ? "lt-history-search-panel-20" : "lt-history-search-panel-21"), (isSelected ? "lt-history-search-panel-22" : "lt-history-search-panel-23")].filter(Boolean).join(" ")}
                 >
                   {/* Line Number */}
                   <span
-                    style={{
-                      width: 32,
-                      color: "var(--text-muted)",
-                      fontSize: "var(--text-2xs)",
-                      userSelect: "none",
-                      marginRight: 8,
-                      textAlign: "right",
-                      flexShrink: 0,
-                    }}
+                    className="lt-history-search-panel-25"
                   >
                     {line.originalIndex + 1}
                   </span>
 
                   {/* Text */}
                   <span
-                    style={{
-                      flex: 1,
-                      whiteSpace: "pre-wrap",
-                      wordBreak: "break-all",
-                    }}
+                    className="lt-history-search-panel-26"
                   >
                     {highlightMatch(line.text, searchQuery)}
                   </span>
@@ -369,14 +269,7 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
 
             {filteredLines.length > visibleLimit && (
               <div
-                style={{
-                  textAlign: "center",
-                  padding: "12px 0",
-                  fontSize: "var(--text-xs)",
-                  color: "var(--text-tertiary)",
-                  borderTop: "1px solid rgba(255,255,255,0.05)",
-                  marginTop: 10,
-                }}
+                className="lt-history-search-panel-27"
               >
                 Showing first {visibleLimit} of {filteredLines.length} matching lines. Narrow down your search query.
               </div>
@@ -396,28 +289,9 @@ export function HistorySearchPanel({ sessionId, onClose }: HistorySearchPanelPro
               container.scrollTop = container.scrollHeight;
             }
           }}
-          style={{
-            position: "absolute",
-            bottom: 16,
-            right: 16,
-            background: "var(--cyan)",
-            color: "#06111a",
-            border: "none",
-            padding: "6px 12px",
-            borderRadius: 20,
-            fontSize: "var(--text-xs)",
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-            zIndex: 10,
-          }}
+          className="lt-history-search-panel-28"
         >
-          <i className="material-symbols-outlined" style={{ fontSize: 13 }}>
-            arrow_downward
-          </i>
+          <Icon name="arrow_downward" size={13} />
           New output available
         </button>
       )}

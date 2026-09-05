@@ -1,3 +1,5 @@
+import "./GitFilesSection.css";
+import { Icon } from "../Shared/Icon";
 import type { GitDetails, GitFile, GitWorktree } from "../../types";
 
 export interface GitFilesSectionProps {
@@ -7,24 +9,6 @@ export interface GitFilesSectionProps {
   onScopeChange: (scope: string) => void;
   onSelectFile: (file: GitFile) => void;
 }
-
-const getStatusColor = (status: GitFile["status"]) => {
-  switch (status) {
-    case "staged":
-      return "#46b07d";
-    case "unstaged":
-      return "#f59e0b";
-    case "untracked":
-      return "#9ca3af";
-    case "conflicted":
-    case "deleted":
-      return "#ef4444";
-    case "renamed":
-      return "#3b82f6";
-    default:
-      return "#9ca3af";
-  }
-};
 
 export function GitFilesSection({
   gitDetails,
@@ -40,48 +24,24 @@ export function GitFilesSection({
 
   return (
     <div
-      className="repository-card"
-      style={{
-        background: "var(--bg-tertiary)",
-        border: "1px solid var(--border-secondary)",
-        borderRadius: 12,
-        padding: 18,
-        flex: 1,
-      }}
+      className={["repository-card", "lt-git-files-section-1"].filter(Boolean).join(" ")}
+
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div className="lt-git-files-section-2">
         <h2
-          style={{
-            fontSize: "var(--text-lg)",
-            fontWeight: 700,
-            margin: 0,
-            color: "var(--text-primary)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
+          className="lt-git-files-section-3"
         >
-          <i className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-tertiary)" }}>
-            edit_document
-          </i>
+          <Icon name="edit_document" size={18} className="lt-git-files-section-4"  />
           Changed Files
         </h2>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="lt-git-files-section-5">
           {worktrees.length > 0 && (
             <select
-              className="app-select"
+              className={["app-select", "lt-git-files-section-6"].filter(Boolean).join(" ")}
               aria-label="Changed files scope"
               value={effectiveScope}
               onChange={(event) => onScopeChange(event.target.value)}
-              style={{
-                height: 26,
-                background: "var(--bg-primary)",
-                color: "var(--text-secondary)",
-                border: "1px solid var(--border-primary)",
-                borderRadius: 5,
-                fontSize: "var(--text-xs)",
-                padding: "0 6px",
-              }}
+
             >
               <option value="">main worktree</option>
               {worktrees
@@ -95,14 +55,7 @@ export function GitFilesSection({
           )}
           {gitDetails && (
             <span
-              style={{
-                fontSize: "var(--text-xs)",
-                color: "var(--text-tertiary)",
-                background: "var(--bg-primary)",
-                padding: "2px 6px",
-                borderRadius: 5,
-                border: "1px solid var(--border-primary)",
-              }}
+              className="lt-git-files-section-7"
             >
               {scopedFiles.length} changes
             </span>
@@ -113,19 +66,11 @@ export function GitFilesSection({
       <div className="repository-file-list">
         {gitDetails && scopedFiles.length === 0 && (
           <div
-            style={{
-              textAlign: "center",
-              padding: "40px 0",
-              color: "var(--text-tertiary)",
-              fontSize: "var(--text-md)",
-            }}
+            className="lt-git-files-section-8"
           >
-            <i
-              className="material-symbols-outlined"
-              style={{ fontSize: 32, color: "#46b07d", marginBottom: 8, display: "block" }}
-            >
-              check_circle
-            </i>
+            <Icon name="check_circle" size={32}
+              className="lt-git-files-section-9"
+             />
             Working directory clean.
           </div>
         )}
@@ -135,27 +80,24 @@ export function GitFilesSection({
             <button
               type="button"
               key={`${effectiveScope}:${file.diff_target}:${file.path}`}
-              className="repository-file-row"
+              className={["repository-file-row", "lt-git-files-section-10"].filter(Boolean).join(" ")}
               aria-label={`View diff for ${file.path}, status ${file.status}, ${file.diff_target}`}
               onClick={() => onSelectFile(file)}
-              style={{ fontSize: "var(--text-sm)" }}
+
             >
               <div className="repository-file-copy">
                 <div
-                  className="repository-ellipsis"
+                  className={["repository-ellipsis", "lt-git-files-section-11"].filter(Boolean).join(" ")}
                   title={file.path}
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    color: "var(--text-primary)",
-                  }}
+
                 >
                   {file.path}
                 </div>
                 {file.original_path && (
                   <div
-                    className="repository-ellipsis"
+                    className={["repository-ellipsis", "lt-git-files-section-12"].filter(Boolean).join(" ")}
                     title={file.original_path}
-                    style={{ fontSize: "var(--text-2xs)", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}
+
                   >
                     renamed from: {file.original_path}
                   </div>
@@ -163,16 +105,7 @@ export function GitFilesSection({
               </div>
 
               <span
-                style={{
-                  fontSize: "var(--text-2xs)",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  color: getStatusColor(file.status),
-                  background: `${getStatusColor(file.status)}15`,
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                  flexShrink: 0,
-                }}
+                className={`lt-git-files-section-13 lt-file-status lt-file-status--${file.status}`}
               >
                 {file.status}
               </span>

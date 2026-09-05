@@ -1,3 +1,4 @@
+import "./markdown.css";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
@@ -53,13 +54,7 @@ function WikilinkHandler({
           tabIndex={0}
           role="button"
           aria-label={`Navigate to ${target}`}
-          style={{
-            color: "var(--accent-light)",
-            borderBottom: "1px dashed rgba(165,150,245,.5)",
-            cursor: "pointer",
-            fontFamily: "var(--font-mono)",
-            fontSize: "0.95em",
-          }}
+          className="lt-wikilink-resolved"
           title={`Navigate to ${target}`}
         >
           {children || target}
@@ -70,12 +65,7 @@ function WikilinkHandler({
     // Unresolved wikilink: muted, non-interactive text
     return (
       <span
-        style={{
-          color: "var(--text-tertiary)",
-          fontFamily: "var(--font-mono)",
-          fontSize: "0.95em",
-          cursor: "default",
-        }}
+        className="lt-wikilink-missing"
         title={`Unresolved link: ${target}`}
       >
         {children || target}
@@ -88,7 +78,7 @@ function WikilinkHandler({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      style={{ color: "var(--accent-light)", textDecoration: "underline" }}
+      className="lt-markdown-3"
     >
       {children}
     </a>
@@ -106,14 +96,7 @@ const defaultComponents: Components = {
     if (isInline) {
       return (
         <code
-          style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: "0.9em",
-            background: "rgba(124,108,246,.1)",
-            padding: "1px 5px",
-            borderRadius: 4,
-            color: "#bcaef6",
-          }}
+          className="lt-markdown-4"
           {...props}
         >
           {children}
@@ -122,31 +105,16 @@ const defaultComponents: Components = {
     }
     return (
       <pre
-        style={{
-          background: "#0e0c12",
-          border: "1px solid #221f29",
-          borderRadius: 10,
-          padding: "14px 16px",
-          overflowX: "auto",
-          fontFamily: "var(--font-mono)",
-          fontSize: "var(--text-sm)",
-          lineHeight: 1.85,
-          color: "#b6b1bb",
-        }}
+        className="lt-markdown-5"
       >
         <code {...props}>{children}</code>
       </pre>
     );
   },
   table: ({ children }) => (
-    <div style={{ overflowX: "auto", marginBottom: 16 }}>
+    <div className="lt-markdown-6">
       <table
-        style={{
-          borderCollapse: "collapse",
-          width: "100%",
-          fontSize: "var(--text-md)",
-          color: "#c2bdc8",
-        }}
+        className="lt-markdown-7"
       >
         {children}
       </table>
@@ -154,110 +122,66 @@ const defaultComponents: Components = {
   ),
   th: ({ children }) => (
     <th
-      style={{
-        borderBottom: "2px solid #2a2731",
-        padding: "8px 12px",
-        textAlign: "left",
-        fontWeight: 600,
-        color: "var(--text-primary)",
-      }}
+      className="lt-markdown-8"
     >
       {children}
     </th>
   ),
   td: ({ children }) => (
     <td
-      style={{
-        borderBottom: "1px solid #221f29",
-        padding: "8px 12px",
-      }}
+      className="lt-markdown-9"
     >
       {children}
     </td>
   ),
   blockquote: ({ children }) => (
     <div
-      style={{
-        display: "flex",
-        gap: 12,
-        background: "rgba(124,108,246,.08)",
-        border: "1px solid rgba(124,108,246,.22)",
-        borderLeft: "3px solid var(--accent)",
-        borderRadius: 10,
-        padding: "13px 15px",
-        marginBottom: 22,
-        color: "#c2bdc8",
-        fontSize: "var(--text-md)",
-        lineHeight: 1.6,
-      }}
+      className="lt-markdown-quote"
     >
       {children}
     </div>
   ),
   ul: ({ children }) => (
-    <ul style={{ paddingLeft: 18, lineHeight: 1.8, color: "#c2bdc8" }}>
+    <ul className="lt-markdown-11">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol style={{ paddingLeft: 18, lineHeight: 1.8, color: "#c2bdc8" }}>
+    <ol className="lt-markdown-11">
       {children}
     </ol>
   ),
   h1: ({ children }) => (
     <h1
-      style={{
-        fontSize: 30,
-        fontWeight: 800,
-        letterSpacing: "-.03em",
-        margin: "0 0 6px",
-      }}
+      className="lt-markdown-12"
     >
       {children}
     </h1>
   ),
   h2: ({ children }) => (
     <h2
-      style={{
-        fontSize: 19,
-        fontWeight: 700,
-        letterSpacing: "-.01em",
-        margin: "24px 0 11px",
-      }}
+      className="lt-markdown-13"
     >
       {children}
     </h2>
   ),
   h3: ({ children }) => (
     <h3
-      style={{
-        fontSize: "var(--text-lg)",
-        fontWeight: 600,
-        margin: "20px 0 8px",
-      }}
+      className="lt-markdown-14"
     >
       {children}
     </h3>
   ),
   p: ({ children }) => (
     <p
-      style={{
-        fontSize: "var(--text-md)",
-        lineHeight: 1.72,
-        color: "#c2bdc8",
-        margin: "0 0 16px",
-      }}
+      className="lt-markdown-15"
     >
       {children}
     </p>
   ),
   hr: () => (
     <div
-      style={{
-        height: 1,
-        background: "#221f29",
-        margin: "20px 0",
-      }}
+      className="lt-markdown-16"
     />
   ),
 };

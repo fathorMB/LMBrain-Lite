@@ -1,3 +1,4 @@
+import "./ArtifactListView.css";
 import { type ReactNode } from "react";
 import { CardGrid, EmptyState, PageHeader, PageShell } from "./PageLayout";
 
@@ -47,15 +48,7 @@ export function ArtifactListView<T>({
       {error && (
         <div
           role="alert"
-          style={{
-            border: "1px solid rgba(224,88,74,.25)",
-            background: "rgba(224,88,74,.08)",
-            color: "#f87171",
-            borderRadius: 8,
-            padding: "10px 14px",
-            marginBottom: 16,
-            fontSize: "var(--text-sm)",
-          }}
+          className="lt-artifact-list-view-1"
         >
           {error}
         </div>
@@ -64,11 +57,7 @@ export function ArtifactListView<T>({
       {loading && (
         <p
           role="status"
-          style={{
-            color: "var(--text-tertiary)",
-            fontSize: "var(--text-sm)",
-            marginBottom: 14,
-          }}
+          className="lt-artifact-list-view-2"
         >
           {loadingMessage}
         </p>

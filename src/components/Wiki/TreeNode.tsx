@@ -1,3 +1,5 @@
+import "./TreeNode.css";
+import { Icon } from "../Shared/Icon";
 import { useState } from "react";
 import type { WikiNode } from "../../types";
 
@@ -43,62 +45,23 @@ export function TreeNode({ node, onSelect, depth }: TreeNodeProps) {
         aria-expanded={isFile ? undefined : expanded}
         onClick={handleToggle}
         onKeyDown={handleKeyDown}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: `6px 8px 6px ${16 + depth * 20}px`,
-          color: isFile ? "var(--text-secondary)" : "#b6b1bb",
-          cursor: "pointer",
-          borderRadius: 7,
-          outline: "none",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = "var(--text-primary)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = isFile ? "var(--text-secondary)" : "#b6b1bb";
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.background = "#ffffff0c";
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.background = "transparent";
-        }}
+        className={["lt-tree-node-3", (isFile ? "lt-tree-node-1" : "lt-tree-node-2")].filter(Boolean).join(" ")} style={{ padding: `6px 8px 6px ${16 + depth * 20}px` }}
       >
         {/* Chevron for folders */}
         {!isFile && (
-          <i
-            className="material-symbols-outlined"
-            style={{
-              fontSize: 16,
-              color: "var(--text-tertiary)",
-              userSelect: "none",
-              marginRight: -4,
-            }}
-          >
-            {expanded ? "expand_more" : "chevron_right"}
-          </i>
+          <Icon name={expanded ? "expand_more" : "chevron_right"} size={16}
+            className="lt-tree-node-4"
+           />
         )}
         {/* Spacer for files to align them with folders having chevrons */}
-        {isFile && <div style={{ width: 12 }} />}
-        <i
-          className="material-symbols-outlined"
-          style={{
-            fontSize: isFile ? 15 : 17,
-            color: isFile ? "var(--text-tertiary)" : "#8a858f",
-          }}
-        >
-          {icon}
-        </i>
-        <span style={{ flex: 1 }}>{node.name}</span>
+        {isFile && <div className="lt-tree-node-5"  />}
+        <Icon name={icon} size={isFile ? 15 : 17}
+          className={[(isFile ? "lt-tree-node-6" : "lt-tree-node-7")].filter(Boolean).join(" ")}
+         />
+        <span className="lt-tree-node-8">{node.name}</span>
         {node.count !== null && node.count !== undefined && !isFile && (
           <span
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: "var(--text-2xs)",
-              color: "var(--text-muted)",
-            }}
+            className="lt-tree-node-9"
           >
             {node.count}
           </span>

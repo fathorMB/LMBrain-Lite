@@ -1,3 +1,5 @@
+import "./GitStatusSection.css";
+import { Icon } from "../Shared/Icon";
 import type { GitDetails, GitWorktree } from "../../types";
 
 export interface GitStatusSectionProps {
@@ -8,63 +10,32 @@ export interface GitStatusSectionProps {
 export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProps) {
   return (
     <div
-      className="repository-card"
-      style={{
-        background: "var(--bg-tertiary)",
-        border: "1px solid var(--border-secondary)",
-        borderRadius: 12,
-        padding: 18,
-      }}
+      className={["repository-card", "lt-git-status-section-1"].filter(Boolean).join(" ")}
+
     >
       <h2
-        style={{
-          fontSize: "var(--text-lg)",
-          fontWeight: 700,
-          margin: "0 0 16px",
-          color: "var(--text-primary)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-        }}
+        className="lt-git-status-section-2"
       >
-        <i className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-tertiary)" }}>
-          schema
-        </i>
+        <Icon name="schema" size={18} className="lt-git-status-section-3"  />
         Local Git Status
       </h2>
 
       {gitDetails ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="lt-git-status-section-4">
           <div className="repository-metadata-grid">
             {/* Branch */}
             <div
-              style={{
-                background: "var(--bg-primary)",
-                padding: "10px 14px",
-                borderRadius: 8,
-                border: "1px solid var(--border-primary)",
-              }}
+              className="lt-git-status-section-5"
             >
               <div
-                style={{
-                  fontSize: "var(--text-2xs)",
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  color: "var(--text-muted)",
-                  marginBottom: 4,
-                }}
+                className="lt-git-status-section-6"
               >
                 Current Branch
               </div>
               <div
-                className="repository-ellipsis"
+                className={["repository-ellipsis", "lt-git-status-section-7"].filter(Boolean).join(" ")}
                 title={gitDetails.branch}
-                style={{
-                  fontSize: "var(--text-md)",
-                  fontWeight: 700,
-                  color: "var(--cyan)",
-                  fontFamily: "var(--font-mono)",
-                }}
+
               >
                 {gitDetails.branch}
               </div>
@@ -72,31 +43,15 @@ export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProp
 
             {/* Commit */}
             <div
-              style={{
-                background: "var(--bg-primary)",
-                padding: "10px 14px",
-                borderRadius: 8,
-                border: "1px solid var(--border-primary)",
-              }}
+              className="lt-git-status-section-5"
             >
               <div
-                style={{
-                  fontSize: "var(--text-2xs)",
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  color: "var(--text-muted)",
-                  marginBottom: 4,
-                }}
+                className="lt-git-status-section-6"
               >
                 Active Commit
               </div>
               <div
-                style={{
-                  fontSize: "var(--text-md)",
-                  fontWeight: 700,
-                  color: "var(--text-secondary)",
-                  fontFamily: "var(--font-mono)",
-                }}
+                className="lt-git-status-section-8"
               >
                 {gitDetails.current_commit}
               </div>
@@ -105,58 +60,29 @@ export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProp
 
           {/* Sync State info */}
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              background: "var(--bg-primary)",
-              padding: "10px 14px",
-              borderRadius: 8,
-              border: "1px solid var(--border-primary)",
-            }}
+            className="lt-git-status-section-9"
           >
-            <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+            <span className="lt-git-status-section-10">
               Tracking Branch Status
             </span>
             {gitDetails.ahead === 0 && gitDetails.behind === 0 ? (
               <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  fontWeight: 600,
-                  color: "var(--text-muted)",
-                  background: "rgba(255,255,255,.05)",
-                  padding: "3px 8px",
-                  borderRadius: 5,
-                }}
+                className="lt-git-status-section-11"
               >
                 In sync with remote
               </span>
             ) : (
-              <div style={{ display: "flex", gap: 8 }}>
+              <div className="lt-git-status-section-12">
                 {gitDetails.ahead > 0 && (
                   <span
-                    style={{
-                      fontSize: "var(--text-xs)",
-                      fontWeight: 700,
-                      color: "#10b981",
-                      background: "rgba(16,185,129,.1)",
-                      padding: "3px 8px",
-                      borderRadius: 5,
-                    }}
+                    className="lt-git-status-section-13"
                   >
                     ↑ {gitDetails.ahead} ahead
                   </span>
                 )}
                 {gitDetails.behind > 0 && (
                   <span
-                    style={{
-                      fontSize: "var(--text-xs)",
-                      fontWeight: 700,
-                      color: "#ef4444",
-                      background: "rgba(239,68,68,.1)",
-                      padding: "3px 8px",
-                      borderRadius: 5,
-                    }}
+                    className="lt-git-status-section-14"
                   >
                     ↓ {gitDetails.behind} behind
                   </span>
@@ -168,12 +94,12 @@ export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProp
           {/* Remote URL info */}
           {gitDetails.remote_url && (
             <div
-              className="repository-remote repository-ellipsis"
+              className={["repository-remote repository-ellipsis", "lt-git-status-section-15"].filter(Boolean).join(" ")}
               title={gitDetails.remote_url}
-              style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}
+
             >
               Remote:{" "}
-              <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-secondary)" }}>
+              <span className="lt-git-status-section-16">
                 {gitDetails.remote_url}
               </span>
             </div>
@@ -183,94 +109,55 @@ export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProp
           {worktrees.length > 0 && (
             <div>
               <div
-                style={{
-                  fontSize: "var(--text-2xs)",
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  color: "var(--text-muted)",
-                  margin: "4px 0 8px",
-                }}
+                className="lt-git-status-section-17"
               >
                 Worktrees · {worktrees.length}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="lt-git-status-section-18">
                 {worktrees.map((worktree) => (
                   <div
                     key={worktree.name}
-                    style={{
-                      background: "var(--bg-primary)",
-                      padding: "10px 14px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-primary)",
-                    }}
+                    className="lt-git-status-section-5"
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div className="lt-git-status-section-19">
                       <span
-                        className="repository-ellipsis"
+                        className={["repository-ellipsis", "lt-git-status-section-20"].filter(Boolean).join(" ")}
                         title={worktree.path}
-                        style={{
-                          fontSize: "var(--text-sm)",
-                          fontWeight: 700,
-                          color: "var(--cyan)",
-                          fontFamily: "var(--font-mono)",
-                        }}
+
                       >
                         {worktree.branch ?? worktree.name}
                       </span>
                       {worktree.head && (
                         <span
-                          style={{
-                            fontSize: "var(--text-xs)",
-                            color: "var(--text-secondary)",
-                            fontFamily: "var(--font-mono)",
-                          }}
+                          className="lt-git-status-section-21"
                         >
                           {worktree.head}
                         </span>
                       )}
                       {worktree.prunable && (
                         <span
-                          style={{
-                            fontSize: "var(--text-2xs)",
-                            fontWeight: 700,
-                            color: "#ef4444",
-                            background: "rgba(239,68,68,.1)",
-                            padding: "2px 6px",
-                            borderRadius: 4,
-                          }}
+                          className="lt-git-status-section-22"
                         >
                           PRUNABLE
                         </span>
                       )}
                       {worktree.locked && (
                         <span
-                          style={{
-                            fontSize: "var(--text-2xs)",
-                            fontWeight: 700,
-                            color: "#f59e0b",
-                            background: "rgba(245,158,11,.1)",
-                            padding: "2px 6px",
-                            borderRadius: 4,
-                          }}
+                          className="lt-git-status-section-23"
                         >
                           LOCKED
                         </span>
                       )}
                       {worktree.details && (
-                        <span style={{ marginLeft: "auto", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+                        <span className="lt-git-status-section-24">
                           {worktree.details.files.length} changes
                         </span>
                       )}
                     </div>
                     <div
-                      className="repository-ellipsis"
+                      className={["repository-ellipsis", "lt-git-status-section-25"].filter(Boolean).join(" ")}
                       title={worktree.path}
-                      style={{
-                        marginTop: 3,
-                        fontSize: "var(--text-2xs)",
-                        color: "var(--text-muted)",
-                        fontFamily: "var(--font-mono)",
-                      }}
+
                     >
                       {worktree.path}
                     </div>
@@ -281,7 +168,7 @@ export function GitStatusSection({ gitDetails, worktrees }: GitStatusSectionProp
           )}
         </div>
       ) : (
-        <div style={{ color: "var(--text-tertiary)", fontSize: "var(--text-md)" }}>Loading git metadata...</div>
+        <div className="lt-git-status-section-26">Loading git metadata...</div>
       )}
     </div>
   );
