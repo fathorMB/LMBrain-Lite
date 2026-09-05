@@ -175,7 +175,7 @@
   border: none;
   border-radius: var(--r-s);
   background: var(--cyan-gradient);
-  color: #fff;
+  color: var(--paper);
   padding: 7px 11px;
   font-size: var(--text-xs);
   font-weight: 700;
@@ -267,8 +267,8 @@
   width: min(500px, 100%);
   padding: 20px;
   border-radius: var(--r);
-  border: 1px solid #332d3e;
-  background: #15111b;
+  border: 1px solid var(--line-2);
+  background: var(--surface-solid);
   box-shadow: 0 20px 70px rgba(0,0,0,.5);
 }
 

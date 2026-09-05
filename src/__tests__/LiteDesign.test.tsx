@@ -16,6 +16,16 @@ describe("Lite design contract", () => {
     }
     expect(html).not.toContain(["Material", "Symbols"].join("+"));
   });
+  it("keeps colour literals out of component stylesheets", () => {
+    // Replacing the palette aliases was not enough: raw hex survived and kept
+    // parts of the UI on the standard app's purple-tinted greys. Colour belongs
+    // to the tokens in global.css, which is the only place it may be written.
+    for (const [path, content] of Object.entries(sources)) {
+      if (!path.endsWith(".css") || path.includes("styles/global.css")) continue;
+      const literals = content.match(/#[0-9a-fA-F]{3,8}/g) ?? [];
+      expect(literals, `${path} must use tokens, not colour literals`).toEqual([]);
+    }
+  });
   it.each(["download", "close", "refresh", "shield", "content_copy", "open_in_new", "visibility", "visibility_off", "article", "html", "key", "call_merge", "check_circle", "error", "hourglass_bottom", "hourglass_top", "cancel", "skip_next", "remove", "history", "pending", "help", "link", "design_services", "folder_special", "edit_document", "schema", "logo", "maximize", "restore"])("renders %s locally without a font or fallback glyph", (name) => {
     const { container } = render(<Icon name={name} />);
     const icon = container.querySelector("svg")!;

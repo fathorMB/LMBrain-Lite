@@ -12,7 +12,7 @@ export function RefreshButton({ loading, onClick }: RefreshButtonProps) {
       type="button"
       onClick={() => void onClick()}
       disabled={loading}
-      className={["lt-refresh-button-3", (loading ? "lt-refresh-button-1" : "lt-refresh-button-2")].filter(Boolean).join(" ")}
+      className={`lt-refresh ${loading ? "lt-refresh--busy" : "lt-refresh--idle"}`}
     >
       <Icon name="refresh" size={16}
         className={` ${loading ? "spin-icon" : ""}`}

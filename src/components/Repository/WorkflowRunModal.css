@@ -73,7 +73,7 @@
   border: none;
   border-radius: var(--r-s);
   background: var(--cyan);
-  color: #06111a;
+  color: var(--on-cyan);
   padding: 8px 14px;
   font-size: var(--text-sm);
   font-weight: 700;

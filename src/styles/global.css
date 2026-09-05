@@ -40,6 +40,15 @@
   --cyan-light: #5fe3f5;
   --cyan-gradient: linear-gradient(180deg, #4fe0f5, var(--cyan-2));
   --info: #5b8def;
+  /* Text on a cyan fill; the app's one high-contrast inversion. */
+  --on-cyan: #06111a;
+  /* Recessed surfaces: terminals, diffs, code. Deeper than the page ground. */
+  --bg-sunken: #070a0e;
+  /* Readable warm text on the amber notice banner. */
+  --warn-text: #e6d9b0;
+  /* An operator-loaded mockup renders on real white paper, not on the app ground. */
+  --paper: #ffffff;
+  --paper-ink: #36323c;
   --crit-light: #fca5a5;
   --font-sans: "Manrope", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -507,13 +516,13 @@ select.app-select {
 }
 .lt-btn--primary {
   background: var(--cyan);
-  color: #06111a;
+  color: var(--on-cyan);
   border-color: var(--cyan);
   box-shadow: 0 0 18px var(--cyan-glow);
 }
 .lt-btn--primary:hover:not(:disabled) {
   background: #4fe0f5;
-  color: #06111a;
+  color: var(--on-cyan);
 }
 .lt-btn--ghost {
   background: transparent;
@@ -631,7 +640,7 @@ select.app-select {
 .lt-task--done .lt-box {
   background: var(--good);
   border-color: var(--good);
-  color: #06111a;
+  color: var(--on-cyan);
 }
 .lt-task--blocked .lt-box {
   border-color: var(--warn);

@@ -1,7 +1,7 @@
 /* Lite presentation for HistorySearchPanel; page geometry is preserved. */
 .lt-history-search-panel-1 {
   background: rgba(34, 211, 238, 0.45);
-  color: #fff;
+  color: var(--paper);
   border-radius: var(--r-s);
   padding: 0 2px;
 }
@@ -109,7 +109,7 @@
   border: none;
   border-radius: var(--r-s);
   background: var(--cyan);
-  color: #06111a;
+  color: var(--on-cyan);
   font-size: var(--text-2xs);
   font-weight: 700;
   padding: 4px 8px;
@@ -204,7 +204,7 @@
   bottom: 16px;
   right: 16px;
   background: var(--cyan);
-  color: #06111a;
+  color: var(--on-cyan);
   border: none;
   padding: 6px 12px;
   border-radius: var(--r);
