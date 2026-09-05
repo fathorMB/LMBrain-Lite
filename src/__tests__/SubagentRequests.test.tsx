@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SubagentRequests } from "../components/Sessions/SubagentRequests";
-import { modelForTier } from "../lib/subagents";
+import { modelForTier, reworkRoute } from "../lib/subagents";
 import { getSubagentSettings, subagentClose, subagentDecline, subagentDispatch } from "../lib/commands";
 import { renderWithWorkspace } from "../test/testUtils";
 import type { SessionInfo, SubagentRequest } from "../types";
@@ -32,6 +32,11 @@ const pending: SubagentRequest = {
   model: null,
   declined_reason: null,
   closed_reason: null,
+  host_session_id: null,
+  rework_of: null,
+  route: null,
+  context_reused: null,
+  awaiting_review: false,
   path: ".lmbrain-lite/subagents/SA-01.md",
   malformed: false,
 };
@@ -47,6 +52,7 @@ const subSession: SessionInfo = {
   status: "running",
   exit_code: null,
   subagent_request: "SA-01",
+  host_session_id: null,
 };
 
 describe("SubagentRequests", () => {
@@ -138,6 +144,33 @@ describe("SubagentRequests", () => {
     expect(setActiveSession).toHaveBeenCalledWith("sess-sub");
     fireEvent.click(screen.getByRole("button", { name: "Close SA-01" }));
     await waitFor(() => expect(subagentClose).toHaveBeenCalledWith("SA-01"));
+  });
+
+  // #22: the card says where a rework will go before the operator confirms,
+  // and never lets a fresh session pass for the old one.
+  it("states the rework route before dispatch and flags context that is not reused", () => {
+    const original: SubagentRequest = { ...pending, state: "dispatched", session_id: "sess-sub", host: "claude", host_session_id: "sess-sub", awaiting_review: true };
+    const rework: SubagentRequest = { ...pending, id: "SA-03", title: "Rework: Refresh-token rotation", brief: "Reject reused tokens.", rework_of: "SA-01" };
+    expect(reworkRoute(original, [subSession])).toBe("live");
+    expect(reworkRoute(original, [{ ...subSession, status: "exited" }])).toBe("resumed");
+    expect(reworkRoute({ ...original, host_session_id: null }, [])).toBe("fresh");
+
+    const { unmount } = renderWithWorkspace(<SubagentRequests />, { state: { subagentRequests: [original, rework], sessions: [subSession] } });
+    expect(screen.getByText("awaiting review")).toBeVisible();
+    expect(screen.getByText(/Rework of SA-01 · Route 1/)).toBeVisible();
+    unmount();
+
+    renderWithWorkspace(<SubagentRequests />, { state: { subagentRequests: [{ ...original, state: "closed", host_session_id: null }, rework], sessions: [] } });
+    const fresh = screen.getByText(/Rework of SA-01 · Route 3/);
+    expect(fresh.textContent).toContain("context NOT reused");
+    expect(fresh.className).toContain("lt-subagent-route--fresh");
+  });
+
+  it("shows the route a dispatched rework actually took", () => {
+    renderWithWorkspace(<SubagentRequests />, {
+      state: { subagentRequests: [{ ...pending, id: "SA-03", state: "dispatched", rework_of: "SA-01", route: "fresh", context_reused: false, session_id: "sess-sub" }], sessions: [subSession] },
+    });
+    expect(screen.getByText(/Route 3 · fresh session, context NOT reused/)).toBeVisible();
   });
 
   it("keeps settled requests out of the way with their reason", () => {

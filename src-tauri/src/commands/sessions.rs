@@ -23,6 +23,17 @@ use crate::models::session::{
 /// request. The sidecar inherits it from the host and refuses nested dispatch.
 pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
 
+/// How a native session gets its host-side identity (#22). Claude Code takes
+/// `--session-id <uuid>` to start under an id the app chose, or
+/// `--resume <session-id>` to reopen a stored one; the two never travel
+/// together. The Ollama route launches through `ollama launch`, which owns
+/// its own arguments, so it assigns nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostSession {
+    pub assign: Option<String>,
+    pub resume: Option<String>,
+}
+
 const DEFAULT_COLS: u16 = 120;
 const DEFAULT_ROWS: u16 = 32;
 const SESSION_OUTPUT_EVENT: &str = "session-output";
@@ -71,20 +82,22 @@ impl SessionManager {
         app: AppHandle,
         request: SessionStartRequest,
     ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, None)
+        self.start_with(cwd, app, request, None, None)
     }
 
     /// Start a session that serves a sub-agent request: labelled for it,
     /// carrying `LMBRAIN_SUBAGENT` so the sidecar refuses nested dispatch, and
     /// recorded on the session so the app can reap the request with it.
+    /// `resume` names a host session to reopen instead of starting fresh.
     pub fn start_subagent(
         &self,
         cwd: &Path,
         app: AppHandle,
         request: SessionStartRequest,
         subagent_request: &str,
+        resume: Option<&str>,
     ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, Some(subagent_request))
+        self.start_with(cwd, app, request, Some(subagent_request), resume)
     }
 
     fn start_with(
@@ -93,10 +106,15 @@ impl SessionManager {
         app: AppHandle,
         request: SessionStartRequest,
         subagent_request: Option<&str>,
+        resume: Option<&str>,
     ) -> Result<String, AppError> {
         let id = Uuid::new_v4().to_string();
         let label = default_label(&request);
-        let mut cmd = build_command(&request, cwd)?;
+        // The LMBrain id doubles as the host's session id: assigned at launch,
+        // not discovered afterwards, so a rework can find the session again.
+        let host_session = host_session_for(&request, &id, resume);
+        let host_session_id = host_session.resume.clone().or(host_session.assign.clone());
+        let mut cmd = build_command(&request, cwd, &host_session)?;
         if let Some(subagent_request) = subagent_request {
             cmd.env(SUBAGENT_SESSION_ENV, subagent_request);
         }
@@ -140,6 +158,7 @@ impl SessionManager {
                         status: SessionStatus::Running,
                         exit_code: None,
                         subagent_request: subagent_request.map(str::to_string),
+                        host_session_id,
                     },
                     master: pair.master,
                     writer,
@@ -265,6 +284,18 @@ impl SessionManager {
             .collect()
     }
 
+    /// A rework sent into a running session (#22): the session now serves the
+    /// rework request, so exits and kills reap that one.
+    pub fn reassign_subagent(&self, id: &str, subagent_request: &str) -> Result<(), AppError> {
+        let mut inner = self.lock_inner();
+        let session = inner
+            .sessions
+            .get_mut(id)
+            .ok_or_else(|| AppError::Session(format!("Unknown session: {id}")))?;
+        session.info.subagent_request = Some(subagent_request.to_string());
+        Ok(())
+    }
+
     pub fn info(&self, id: &str) -> Option<SessionInfo> {
         let inner = self.lock_inner();
         inner.sessions.get(id).map(|session| session.info.clone())
@@ -352,8 +383,28 @@ pub fn preflight_session(request: &SessionStartRequest) -> Result<(), AppError> 
     Ok(())
 }
 
-fn build_command(request: &SessionStartRequest, cwd: &Path) -> Result<CommandBuilder, AppError> {
-    let spec = launch_spec(request, cwd)?;
+fn host_session_for(request: &SessionStartRequest, id: &str, resume: Option<&str>) -> HostSession {
+    match (&request.host, &request.route) {
+        (AgentHost::Claude, ModelRoute::Native) => match resume {
+            Some(resume) => HostSession {
+                assign: None,
+                resume: Some(resume.to_string()),
+            },
+            None => HostSession {
+                assign: Some(id.to_string()),
+                resume: None,
+            },
+        },
+        _ => HostSession::default(),
+    }
+}
+
+fn build_command(
+    request: &SessionStartRequest,
+    cwd: &Path,
+    host_session: &HostSession,
+) -> Result<CommandBuilder, AppError> {
+    let spec = launch_spec(request, cwd, host_session)?;
     let mut builder = CommandBuilder::new(spec.program);
     for arg in spec.args {
         builder.arg(arg);
@@ -368,18 +419,36 @@ fn build_command(request: &SessionStartRequest, cwd: &Path) -> Result<CommandBui
     Ok(builder)
 }
 
-fn launch_spec(request: &SessionStartRequest, _cwd: &Path) -> Result<LaunchSpec, AppError> {
+fn launch_spec(
+    request: &SessionStartRequest,
+    _cwd: &Path,
+    host_session: &HostSession,
+) -> Result<LaunchSpec, AppError> {
     validate_route(request)?;
     let spec = match (&request.host, &request.route) {
-        (AgentHost::Claude, ModelRoute::Native) => LaunchSpec {
-            program: "claude".into(),
+        (AgentHost::Claude, ModelRoute::Native) => {
             // The alias comes from the closed `ClaudeModel` set, never from a
-            // free string.
-            args: request
+            // free string; the session ids are UUIDs the app minted.
+            let mut args = request
                 .claude_model
                 .map(|model| vec!["--model".to_string(), model.alias().to_string()])
-                .unwrap_or_default(),
-        },
+                .unwrap_or_default();
+            match (&host_session.resume, &host_session.assign) {
+                (Some(resume), _) => {
+                    args.push("--resume".into());
+                    args.push(resume.clone());
+                }
+                (None, Some(assign)) => {
+                    args.push("--session-id".into());
+                    args.push(assign.clone());
+                }
+                (None, None) => {}
+            }
+            LaunchSpec {
+                program: "claude".into(),
+                args,
+            }
+        }
         (AgentHost::Claude, ModelRoute::Ollama) => LaunchSpec {
             program: "ollama".into(),
             args: vec![
@@ -704,8 +773,8 @@ mod tests {
     #[cfg(windows)]
     use super::kill_error_means_process_absent;
     use super::{
-        default_label, display_model, is_cloud_model, launch_spec, parse_ollama_list_output,
-        validate_route, LaunchSpec,
+        default_label, display_model, host_session_for, is_cloud_model, launch_spec,
+        parse_ollama_list_output, validate_route, HostSession, LaunchSpec,
     };
     use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionStartRequest};
 
@@ -761,7 +830,7 @@ qwen3:32b           987654          19 GB     4 days ago
     #[test]
     fn builds_native_and_ollama_launch_specs_with_discrete_arguments() {
         assert_eq!(
-            launch_spec(&request(ModelRoute::Native, None), Path::new("/workspace")).unwrap(),
+            launch_spec(&request(ModelRoute::Native, None), Path::new("/workspace"), &HostSession::default()).unwrap(),
             LaunchSpec {
                 program: "claude".into(),
                 args: Vec::new(),
@@ -770,7 +839,8 @@ qwen3:32b           987654          19 GB     4 days ago
         assert_eq!(
             launch_spec(
                 &request(ModelRoute::Ollama, Some(" qwen3.5:cloud ")),
-                Path::new("/workspace")
+                Path::new("/workspace"),
+                &HostSession::default()
             )
             .unwrap(),
             LaunchSpec {
@@ -792,7 +862,7 @@ qwen3:32b           987654          19 GB     4 days ago
         let mut pinned = request(ModelRoute::Native, None);
         pinned.claude_model = Some(ClaudeModel::Haiku);
         assert_eq!(
-            launch_spec(&pinned, Path::new("/workspace")).unwrap(),
+            launch_spec(&pinned, Path::new("/workspace"), &HostSession::default()).unwrap(),
             LaunchSpec {
                 program: "claude".into(),
                 args: vec!["--model".into(), "haiku".into()],
@@ -808,11 +878,38 @@ qwen3:32b           987654          19 GB     4 days ago
         assert_eq!(ClaudeModel::parse("gpt-5"), None);
     }
 
+    /// #22: the app assigns the host's session id at launch (`--session-id`)
+    /// and resumes by it (`--resume`); never both, and never on the Ollama
+    /// route, which owns its own arguments.
+    #[test]
+    fn native_sessions_get_an_assigned_or_resumed_host_id() {
+        let native = request(ModelRoute::Native, None);
+        let assigned = host_session_for(&native, "11111111-2222-4333-8444-555555555555", None);
+        assert_eq!(assigned.assign.as_deref(), Some("11111111-2222-4333-8444-555555555555"));
+        assert_eq!(assigned.resume, None);
+        assert_eq!(
+            launch_spec(&native, Path::new("/workspace"), &assigned).unwrap().args,
+            vec!["--session-id", "11111111-2222-4333-8444-555555555555"]
+        );
+
+        let mut pinned = request(ModelRoute::Native, None);
+        pinned.claude_model = Some(ClaudeModel::Sonnet);
+        let resumed = host_session_for(&pinned, "new-id", Some("old-id"));
+        assert_eq!(resumed, HostSession { assign: None, resume: Some("old-id".into()) });
+        assert_eq!(
+            launch_spec(&pinned, Path::new("/workspace"), &resumed).unwrap().args,
+            vec!["--model", "sonnet", "--resume", "old-id"]
+        );
+
+        let ollama = request(ModelRoute::Ollama, Some("qwen3:32b"));
+        assert_eq!(host_session_for(&ollama, "id", Some("old")), HostSession::default());
+    }
+
     #[test]
     fn rejects_missing_ollama_models() {
         let without_model = request(ModelRoute::Ollama, Some("  "));
         assert!(validate_route(&without_model).is_ok());
-        assert!(launch_spec(&without_model, Path::new("/workspace")).is_err());
+        assert!(launch_spec(&without_model, Path::new("/workspace"), &HostSession::default()).is_err());
     }
 
     #[test]

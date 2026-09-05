@@ -79,6 +79,9 @@ pub struct SessionInfo {
     pub exit_code: Option<i32>,
     /// The sub-agent request (`SA-NN`) this session was dispatched for, if any.
     pub subagent_request: Option<String>,
+    /// The host's own session id, assigned by the app at launch (#22). Claude
+    /// Code stores its sessions itself, so this survives the LMBrain session.
+    pub host_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

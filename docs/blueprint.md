@@ -98,6 +98,7 @@ The lead requests; the app dispatches; the operator approves. No IPC channel fro
 - The brief is seeded through `session_write` as one bracketed paste.
 - A concurrency cap (default 2, Settings → General) counts running dispatched sessions. A confirmed dispatch above it stays `pending` and `queued`; the app opens it when a session exits or is closed. Leaving the workspace kills sessions like any other and closes their requests; a workspace open closes stale `dispatched` requests and un-queues queued ones without opening anything.
 - `--model` is also offered to the operator for their own native session in **New session**; that session may run on any model.
+- Rework (#22): every native session starts under `--session-id <uuid>` (the LMBrain id); the request records `host_session_id`. A request with `rework_of` goes back to the same sub-agent by the cheapest route: `live` (written into the running session), `resumed` (`claude --resume <id>`), or `fresh` (new session told the brief, the feedback and the prior log; `context_reused: false` in the file, on the card and in `lite_subagent_list`). A sub-agent that logs `kind: report` is marked `awaiting_review` and stays open until closed.
 
 ## App pages
 

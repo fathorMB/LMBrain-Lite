@@ -782,6 +782,20 @@ pub fn run() {
                     }
                 });
             });
+            // A sub-agent that logs its report is marked awaiting review as
+            // soon as the watcher sees the log change (#22).
+            let handle = app.handle().clone();
+            app.listen("file-changed", move |_event| {
+                let handle = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = handle.state::<AppState>();
+                    if let Some(root) = state.path_guard.get_root() {
+                        for id in lmbrain_core::subagent_reported(&root) {
+                            let _ = lmbrain_core::subagent_mark_awaiting_review(&root, &id);
+                        }
+                    }
+                });
+            });
 
             Ok(())
         })

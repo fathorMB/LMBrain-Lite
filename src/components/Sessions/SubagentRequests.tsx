@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { getSubagentSettings, subagentClose, subagentDecline, subagentDispatch } from "../../lib/commands";
-import { modelForTier, SUBAGENT_MODELS } from "../../lib/subagents";
-import type { ClaudeModel, SubagentRequest, SubagentSettings } from "../../types";
+import { modelForTier, REWORK_ROUTE_LABEL, reworkRoute, SUBAGENT_MODELS } from "../../lib/subagents";
+import type { ClaudeModel, ReworkRoute, SessionInfo, SubagentRequest, SubagentSettings } from "../../types";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -76,6 +76,7 @@ export function SubagentRequests() {
           max={max}
           busy={busy === request.id}
           error={errors[request.id]}
+          route={request.rework_of ? reworkRouteFor(request.rework_of, requests, state.sessions) : null}
           onDispatch={(model) =>
             run(request.id, async () => {
               const outcome = await subagentDispatch(request.id, model);
@@ -104,12 +105,18 @@ export function SubagentRequests() {
             <div className="lt-subagent-head">
               <span className="lt-mono lt-dim">{request.id}</span>
               <Pill kind="active">dispatched</Pill>
+              {request.awaiting_review && <Pill kind="proposed">awaiting review</Pill>}
               <span className="lt-subagent-title">{request.title}</span>
             </div>
             <div className="lt-subagent-meta lt-mono">
               sub:{request.name} · {request.host ?? "claude"} · {request.model ?? "default"}
               {session ? ` · ${session.status}` : " · session gone"}
             </div>
+            {request.rework_of && (
+              <div className={`lt-subagent-route${request.context_reused === false ? " lt-subagent-route--fresh" : ""}`}>
+                Rework of {request.rework_of} · {request.route ? REWORK_ROUTE_LABEL[request.route] : "route unknown"}
+              </div>
+            )}
             {errors[request.id] && (
               <div className="lt-critbox" role="alert">
                 {errors[request.id]}
@@ -160,12 +167,18 @@ export function SubagentRequests() {
   );
 }
 
+function reworkRouteFor(originalId: string, requests: SubagentRequest[], sessions: SessionInfo[]) {
+  const original = requests.find((candidate) => candidate.id === originalId);
+  return original ? reworkRoute(original, sessions) : null;
+}
+
 function PendingRequest({
   request,
   full,
   max,
   busy,
   error,
+  route,
   onDispatch,
   onDecline,
   onWithdraw,
@@ -175,6 +188,8 @@ function PendingRequest({
   max: number | null;
   busy: boolean;
   error?: string;
+  /** For a rework: where the dispatch will go, decided before confirming. */
+  route: ReworkRoute | null;
   onDispatch: (model: ClaudeModel) => Promise<void>;
   onDecline: (reason: string) => Promise<void>;
   onWithdraw: () => Promise<void>;
@@ -193,6 +208,12 @@ function PendingRequest({
       <div className="lt-subagent-meta lt-mono">
         {request.task} · {request.tier} · sub:{request.name}
       </div>
+      {request.rework_of && (
+        <div className={`lt-subagent-route${route === "fresh" ? " lt-subagent-route--fresh" : ""}`}>
+          Rework of {request.rework_of} · {route ? REWORK_ROUTE_LABEL[route] : "original request not found"}
+          {route === "fresh" && ": the sub-agent will be told the original brief, your feedback and what the previous attempt logged."}
+        </div>
+      )}
       <details className="lt-subagent-brief">
         <summary>Brief</summary>
         <pre className="lt-subagent-pre">{request.brief}</pre>
@@ -268,7 +289,7 @@ function PendingRequest({
           ) : (
             <>
               <button type="button" className="lt-btn lt-btn--primary" disabled={busy} aria-label={`Dispatch ${request.id}`} onClick={() => void onDispatch(model)}>
-                {busy ? "Working…" : full ? "Dispatch (queue)" : "Dispatch"}
+                {busy ? "Working…" : full && route !== "live" ? "Dispatch (queue)" : "Dispatch"}
               </button>
               <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} aria-label={`Decline ${request.id}`} onClick={() => setDeclining(true)}>
                 Decline

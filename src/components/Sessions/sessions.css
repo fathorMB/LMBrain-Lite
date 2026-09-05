@@ -250,3 +250,10 @@
   font-size: 11.5px;
   flex-basis: 100%;
 }
+.lt-subagent-route {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lt-subagent-route--fresh {
+  color: var(--warn);
+}

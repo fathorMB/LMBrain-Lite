@@ -614,6 +614,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         status: "running",
         exit_code: null,
         subagent_request: null,
+        host_session_id: null,
       };
       dispatch({ type: "ADD_SESSION", session });
       dispatch({ type: "SET_VIEW", view: "sessions" });

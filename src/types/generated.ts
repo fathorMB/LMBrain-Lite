@@ -79,6 +79,8 @@ export type SubagentTier = "implementation" | "mechanical" | "research";
 
 export type SubagentState = "pending" | "dispatched" | "declined" | "closed";
 
+export type ReworkRoute = "live" | "resumed" | "fresh";
+
 export type SubagentRequest = { id: string, 
 /**
  * `M-NN` or `M-NN/T-NN`.
@@ -105,7 +107,32 @@ session_id: string | null, host: string | null,
  * The model the tier resolved to (or the operator chose), once dispatched
  * or queued. Informational for the lead; never a string it supplied.
  */
-model: string | null, declined_reason: string | null, closed_reason: string | null, path: string, malformed: boolean, };
+model: string | null, declined_reason: string | null, closed_reason: string | null, 
+/**
+ * The host's own session id, assigned by the app at launch (#22). Route 2
+ * of a rework resumes it after the LMBrain session is gone.
+ */
+host_session_id: string | null, 
+/**
+ * The earlier request this one reworks (#22). Rework goes back to the
+ * sub-agent that did the work.
+ */
+rework_of: string | null, 
+/**
+ * How a rework reached its sub-agent: `live` (into the running session),
+ * `resumed` (the host reopened its own session), or `fresh` (a new
+ * session that had to be told everything).
+ */
+route: ReworkRoute | null, 
+/**
+ * Set on every dispatched rework: `false` means the sub-agent does not
+ * remember the previous attempt and the lead must restate what matters.
+ */
+context_reused: boolean | null, 
+/**
+ * The sub-agent logged a `report`; the session stays open for review.
+ */
+awaiting_review: boolean, path: string, malformed: boolean, };
 
 export type Skill = { id: string, title: string, 
 /**
@@ -158,7 +185,12 @@ model: string | null, status: SessionStatus, exit_code: number | null,
 /**
  * The sub-agent request (`SA-NN`) this session was dispatched for, if any.
  */
-subagent_request: string | null, };
+subagent_request: string | null, 
+/**
+ * The host's own session id, assigned by the app at launch (#22). Claude
+ * Code stores its sessions itself, so this survives the LMBrain session.
+ */
+host_session_id: string | null, };
 
 export type SessionOutputPayload = { id: string, data: string, };
 

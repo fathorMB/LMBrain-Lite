@@ -11,6 +11,7 @@ const sessionA: SessionInfo = {
   status: "running",
   exit_code: null,
   subagent_request: null,
+  host_session_id: null,
 };
 
 const sessionB: SessionInfo = {
@@ -22,6 +23,7 @@ const sessionB: SessionInfo = {
   status: "running",
   exit_code: null,
   subagent_request: null,
+  host_session_id: null,
 };
 
 const sessionC: SessionInfo = {
@@ -33,6 +35,7 @@ const sessionC: SessionInfo = {
   status: "exited",
   exit_code: 0,
   subagent_request: null,
+  host_session_id: null,
 };
 
 describe("sessionReducer (production code)", () => {

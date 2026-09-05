@@ -21,8 +21,8 @@ The command resolves via `LMBRAIN_MCP_BIN`, then a binary next to the app execut
 | `lite_task_set` | Set a task open, done, or blocked (with reason). |
 | `lite_log` | Append one log line. |
 | `lite_note_set` | Replace the Pulse note. |
-| `lite_subagent_request` | Ask the operator to dispatch a sub-agent for one bounded job (task, brief, files, done-when, tier). The app picks the model from the tier. |
-| `lite_subagent_list` | Every sub-agent request with its state, the session and model that served it, and the reason when declined. |
+| `lite_subagent_request` | Ask the operator to dispatch a sub-agent for one bounded job (task, brief, files, done-when, tier). The app picks the model from the tier. With `rework_of`, sends rework back to the sub-agent that did the work. |
+| `lite_subagent_list` | Every sub-agent request with its state, the session and model that served it, the reason when declined, whether it awaits review, and for a rework the route taken and `context_reused`. |
 | `dream_capture` | Capture a dream during an invited session. |
 | `lmbrain_feedback_record` / `_report` / `_resolve` | Kit feedback report. |
 | `harness_*` | Harness manifest intent, approval, plan, apply, drift. |

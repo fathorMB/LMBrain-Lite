@@ -49,7 +49,10 @@ You do not spawn sub-agents yourself. You **request** one with `lite_subagent_re
 - `pending`: waiting for the operator (or, when marked `queued`, for a free slot under the concurrency cap). Keep working; do not repeat the request.
 - `dispatched`: a session `sub:<name>` is open with your brief; `session_id` and `model` say which. The sub-agent logs with `lite_log` and `by: sub:<name>`, so its work shows in the log.
 - `declined`: the operator said no; `declined_reason` says why. Replan: do it yourself, split it differently, or drop it.
-- `closed`: the session ended. Review what came back against your brief and `done_when`; you own that review.
+- `dispatched` and `awaiting_review`: the sub-agent logged its `report`. Its session stays open until you or the operator close it. Review what came back against your brief and `done_when`; you own that review.
+- `closed`: the session ended or the operator closed it.
+
+**Rework goes back to the sub-agent that did the work.** When your review sends work back, do not write a new brief: call `lite_subagent_request` with `rework_of: SA-NN` and put only what changed, the review feedback, in `brief`. Task, files, tier, exit criterion and the sub-agent's name are inherited. The app routes it, cheapest first: into the running session; by resuming the host's own session when that session has exited; or, when neither is possible, into a fresh session that is given the original brief, your feedback and what the previous attempt logged. Read the outcome with `lite_subagent_list`: `route` says which, and `context_reused: false` means the sub-agent does **not** remember the previous attempt, so restate what matters instead of assuming it does.
 
 **The rules that do not change.** A sub-agent owns no project state: it never sets tasks or milestone statuses, never touches the note or the roadmap, and cannot request sub-agents (one level, enforced by the app). Only you set tasks and milestone statuses.
 

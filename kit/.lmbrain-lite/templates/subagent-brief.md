@@ -13,6 +13,10 @@ What a `lite_subagent_request` must carry. The sub-agent sees this brief and not
 - **files**: the workspace-relative paths the sub-agent may touch. Leave empty only when the brief itself bounds the scope.
 - **done_when**: the exit criterion it can check on its own: a command that must pass, a test to add and make green, an observable result.
 
+## Rework
+
+For rework, pass `rework_of: SA-NN` and put only the review feedback in `brief`: what is wrong, what must change, what stays. Everything else is inherited from the original request. Check `route` and `context_reused` in `lite_subagent_list` afterwards; a fresh session (`context_reused: false`) was told the original brief and the log, nothing more.
+
 ## The brief
 
 Cover, in this order:
