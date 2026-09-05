@@ -203,3 +203,26 @@
     border-bottom: 1px solid var(--line);
   }
 }
+
+/* Standard-project take-over inventory (#23) */
+.lt-takeover-inventory {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0;
+  font-size: 12.5px;
+}
+.lt-takeover-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(128, 168, 196, 0.05);
+}
+.lt-takeover-row > span:first-child {
+  color: var(--muted);
+}
+.lt-takeover-row--warn > span:last-child {
+  color: var(--warn);
+}

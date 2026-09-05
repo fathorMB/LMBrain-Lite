@@ -62,6 +62,10 @@ The operator may run a session, yours or a sub-agent's, in a linked git worktree
 
 Project state stays single-sourced in the main tree. A session in a worktree gets a `.mcp.json` whose `lmbrain-lite` entry points `--root` at the main tree, so every `lite_*` call lands in the one `.lmbrain-lite/` the operator watches, and Pulse stays live. The `.lmbrain-lite/` directory checked out inside the worktree is therefore a **stale copy**: correct through the tools, wrong as files. In a worktree, read and change project state only through the `lite_*` tools, never by reading or editing those files. Commit on the worktree's branch; landing it is the operator's plain-git decision, and so is removing the worktree afterwards.
 
+## Taken over from LMBrain standard
+
+If the repository also has a `.lmbrain/` directory, this project was an LMBrain standard project taken over as a Lite one. `.lmbrain/` is legacy material: readable for reference, never to be updated. Project state now lives in `.lmbrain-lite/` and is changed only through the `lite_*` tools. The conversion of the standard roadmap, specs and status is yours, following `templates/takeover-prompt.md`: never invent a milestone or a task that has no source in the standard project, and report what you left behind.
+
 ## Notes and knowledge
 
 - `lite_note_set` writes the one short note shown on the Pulse page. Use it for the single thing the operator should know right now (a risk, a needed decision, a credential you lack). Clear it when it no longer applies.

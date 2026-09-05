@@ -151,7 +151,7 @@ const wikilinkIndex: Record<string, string[]> = {
 
 const workspace: WorkspaceInfo = {
   path: "C:\\Git\\atlas-api", name: "atlas-api", kit_version: "0.1.0", health: "ok", diagnostics: [], branch: "feat/login", is_clean: false,
-  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: "0.1.0", bundled_kit_version: "0.1.0", bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: "up-to-date",
+  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: "0.1.0", bundled_kit_version: "0.1.0", bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: "up-to-date", standard_project: null,
 };
 const recent: WorkspaceSummary[] = [
   { path: "C:\\Git\\atlas-api", name: "atlas-api", health: "ok", last_opened: "today 11:52", branch: null, is_clean: null },

@@ -98,6 +98,7 @@ describe("WikiView link-resolution integration", () => {
           bundled_kit_version: "2.2.7",
           bundled_kit_path: "C:/app/kit/.lmbrain",
           kit_migration_status: "migration-available",
+          standard_project: null,
           health: "ok",
           diagnostics: [],
           branch: null,

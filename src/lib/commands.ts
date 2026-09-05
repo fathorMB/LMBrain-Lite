@@ -7,6 +7,7 @@ import type {
   SubagentDispatchOutcome,
   SubagentRequest,
   SubagentSettings,
+  TakeoverResult,
   DesignMockup,
   DesignMockupHtml,
   DirEntry,
@@ -56,6 +57,11 @@ export async function openWorkspace(path: string): Promise<WorkspaceInfo> {
 
 export async function initializeWorkspaceKit(path: string): Promise<WorkspaceInfo> {
   return invoke("initialize_workspace_kit", { path });
+}
+
+/** The mechanical take-over of an LMBrain standard project (#23); `.lmbrain/` is never written. */
+export async function takeoverStandardProject(path: string): Promise<TakeoverResult> {
+  return invoke("takeover_standard_project", { path });
 }
 
 export async function listRecentWorkspaces(): Promise<WorkspaceSummary[]> {

@@ -88,6 +88,14 @@ Progress = done / total. `[!]` counts as open and is highlighted in Pulse.
 
 Files stay the source of truth. The agent may still edit them by hand, except `ROADMAP.md`.
 
+### Taking over an LMBrain standard project (#23)
+
+The two kits are not versions of one another, so this is a translation, not a kit migration. Opening a repository with `.lmbrain/` and no `.lmbrain-lite/` offers **Take over as a Lite project** instead of a bare initialize, with an inventory first: milestones in the standard `ROADMAP.md`, specs per state, the families carried as files (`knowledge/`, `skills/`, `design/`, `reports/`), and, stated just as plainly, what has **no destination in Lite**: reviews, debts, decisions, agent profiles and proposals, handoffs, MCP specs and proposals, the contract material and the root documents.
+
+The mechanical pass (`takeover_standard_project`) initializes `.lmbrain-lite/` from the bundled kit and records the kit baseline, carries the four families (the kit's own README files are kept), registers the sidecar in `.mcp.json`, and rewrites the `<!-- lmbrain:begin -->` block in `AGENTS.md` to point at the Lite contract. Nothing else is written, and nothing under `.lmbrain/`: it stays byte-for-byte as an archive. The take-over is refused once `.lmbrain-lite/` exists, so it never runs twice over its own output.
+
+The semantic pass is the agent's: Pulse offers a Lite-specific take-over prompt (`templates/takeover-prompt.md`) while the Lite roadmap is empty. It drives the agent through the `lite_*` tools, one milestone per standard milestone, tasks from each non-discarded spec's own content, `STATUS.md` compressed into the note, and either a distillation into `knowledge/` or an explicit "left behind" for every family Lite has no home for. It must never invent work with no source, and must report what it left behind. `AGENT.md` states that `.lmbrain/` is legacy and read-only.
+
 ### Sub-agent dispatch (#17)
 
 The lead requests; the app dispatches; the operator approves. No IPC channel from the sidecar to the app: a request is a file under `.lmbrain-lite/subagents/`, seen by the watcher like any other kit file.
@@ -113,7 +121,7 @@ Pulse · Sessions · Wiki · Roadmap · Dream Journal · Kit Feedback · Design 
 - **Browser** (#16) mirrors the agent's Chromium when the harness manifest declares `browser_mcp` in `app-hosted` mode: the app launches the Playwright-provisioned Chromium on a loopback CDP port in a throwaway profile, hands the endpoint to the session as `LMBRAIN_BROWSER_CDP` (the derived `.mcp.json` entry references `${LMBRAIN_BROWSER_CDP}`; the value is never in a file), and paints its screencast on a canvas. Read-only; no input is forwarded. The sidecar has no browser tools: it is file-only with no channel to the app, and a Tauri webview is not agent-grade.
 
 ### Tauri commands (Lite-specific)
-`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, `browser_status`, `browser_start`, `browser_stop` (events `browser-status`, `browser-frame`), `get_insights`, plus the inherited workspace/session/harness/git/design commands.
+`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, `browser_status`, `browser_start`, `browser_stop` (events `browser-status`, `browser-frame`), `get_insights`, `takeover_standard_project`, plus the inherited workspace/session/harness/git/design commands.
 
 ## Visual direction
 
