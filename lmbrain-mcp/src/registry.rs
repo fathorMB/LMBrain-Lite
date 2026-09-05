@@ -286,20 +286,20 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_note_set",
         category: "Lite",
-        description: "Replace the short agent note shown on the Pulse page (max 2000 characters). Supports Markdown, rendered on Pulse. Use it for one thing the operator should know right now. Empty text clears it.",
+        description: "Replace the short agent note shown on the Pulse page (max 2000 characters). Supports Markdown, rendered on Pulse. Use it for one thing the operator should know right now. Clearing requires an explicit empty text string; omission or non-string text is an error.",
         schema_fn: || json!({
             "type":"object",
             "required":["text"],
             "properties":{
-                "text":{"type":"string"},
+                "text":{"type":"string","description":"Required. Supply an explicit empty string to clear the note."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
-            let text_value = args.get("text").and_then(Value::as_str).unwrap_or_default();
+            let text_value = args.get("text").and_then(Value::as_str).ok_or("text missing or not a string")?;
             note_set(root, text_value, by(args))
-                .map(|note| text(json!({"note": note})))
+                .map(|outcome| text(json!(outcome)))
                 .map_err(|error| error.to_string())
         },
     },
@@ -673,6 +673,38 @@ mod tests {
 
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
         assert_eq!(log.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn note_argument_errors_preserve_previous_bytes() {
+        let dir = workspace();
+        let path = dir.path().join(".lmbrain-lite/NOTE.md");
+        call_tool(dir.path(), "lite_note_set", json!({"text":"Keep this hand-off"})).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        for args in [json!({}), json!({"note":"wrong key"}), json!({"text":42}), json!({"text":{}}), json!({"text":null}), json!({"text":"x".repeat(2001)}), json!({"text":"   "})] {
+            let error = call_tool(dir.path(), "lite_note_set", args).unwrap_err();
+            assert!(error.contains("text") || error.contains("2000"), "{error}");
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn notes_round_trip_and_explicit_clear_has_an_outcome() {
+        let dir = workspace();
+        for note in ["x".repeat(38), "x".repeat(600), "x".repeat(900), "Next: review\nThen ship.\n\nKeep context.".into()] {
+            let result = payload(&call_tool(dir.path(), "lite_note_set", json!({"text":note,"by":"lead: notes"})).unwrap());
+            assert_eq!(result["cleared"], false);
+            assert_eq!(result["note"]["text"], note);
+            assert_eq!(result["note"]["by"], "lead: notes");
+            let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+            assert_eq!(digest["note"]["text"], note);
+            let bytes = std::fs::read_to_string(dir.path().join(".lmbrain-lite/NOTE.md")).unwrap();
+            assert!(bytes.ends_with(&format!("\n{note}\n")));
+        }
+        let clear = payload(&call_tool(dir.path(), "lite_note_set", json!({"text":""})).unwrap());
+        assert_eq!(clear, json!({"note":null,"cleared":true}));
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(digest["note"].is_null());
     }
 
     #[test]
