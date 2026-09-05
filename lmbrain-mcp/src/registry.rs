@@ -286,7 +286,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_note_set",
         category: "Lite",
-        description: "Replace the short agent note shown on the Pulse page (max 2000 characters). Use it for one thing the operator should know right now. Empty text clears it.",
+        description: "Replace the short agent note shown on the Pulse page (max 2000 characters). Supports Markdown, rendered on Pulse. Use it for one thing the operator should know right now. Empty text clears it.",
         schema_fn: || json!({
             "type":"object",
             "required":["text"],

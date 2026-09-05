@@ -1026,3 +1026,8 @@ select.app-select {
   user-select: text;
 }
 .lt-note-full { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.lt-note-markdown { overflow-wrap: anywhere; user-select: text; }
+.lt-note-markdown > p { white-space: pre-wrap; }
+.lt-note-markdown > :first-child { margin-top: 0; }
+.lt-note-markdown > :last-child { margin-bottom: 0; }

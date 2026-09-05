@@ -10,6 +10,8 @@ interface MarkdownRendererProps {
   /** Set of known/resolved wikilink targets (lowercase). */
   resolvedTargets?: Set<string>;
   className?: string;
+  /** Flatten block markup for a measured, inline-only card preview. */
+  inline?: boolean;
 }
 
 /**
@@ -265,6 +267,7 @@ export function MarkdownRenderer({
   onWikilinkClick,
   resolvedTargets,
   className,
+  inline = false,
 }: MarkdownRendererProps) {
   // Preprocess [[wikilinks]] to standard markdown links with #wikilink: fragment
   const processed = preprocessWikilinksToMarkdown(content);
@@ -272,6 +275,7 @@ export function MarkdownRenderer({
   // Create components with the wikilink click handler and resolution context injected
   const components: Partial<Components> = {
     ...defaultComponents,
+    ...(inline ? { code: ({ children }: React.PropsWithChildren) => <code>{children}</code> } : {}),
     a: ({ href, children }) => (
       <WikilinkHandler
         href={href}
@@ -289,6 +293,8 @@ export function MarkdownRenderer({
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeSanitize]}
         components={components}
+        allowedElements={inline ? ["a", "strong", "em", "code", "del", "br"] : undefined}
+        unwrapDisallowed={inline}
       >
         {processed}
       </ReactMarkdown>

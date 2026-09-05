@@ -1,15 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { getWikiPage } from "../lib/commands";
 import { ProjectPulse } from "../components/Pulse/ProjectPulse";
 
 const workspace = vi.hoisted(() => ({
-  state: { pulseData: {
+  state: { currentWorkspace: { path: "/project" }, pulseData: {
     note: null as null | { text: string; by: string; updated: string },
     active_milestone: null, next_milestone: null, diagnostics: [], recent_log: [], blocked_tasks: [],
   } },
-  approveMilestone: vi.fn(), navigateTo: vi.fn(),
+  approveMilestone: vi.fn(), navigateTo: vi.fn(), setWikiPage: vi.fn(), showToast: vi.fn(),
 }));
 vi.mock("../hooks/useWorkspace", () => ({ useWorkspace: () => workspace }));
+
+vi.mock("../lib/commands", () => ({
+  getWikiTree: vi.fn().mockResolvedValue({ root: { name: "root", path: "", kind: "directory", children: [
+    { name: "Guide.md", path: "wiki/Guide.md", kind: "file", children: [] },
+  ] } }),
+  getWikiPage: vi.fn().mockResolvedValue({ path: "wiki/Guide.md", body: "Guide" }),
+}));
 
 describe("Pulse agent note", () => {
   beforeEach(() => {
@@ -31,6 +39,42 @@ describe("Pulse agent note", () => {
     expect(screen.getByText("Ready for review.")).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Read full note" })).toBeNull());
     expect(screen.getByText("by lead · 2026-09-05")).toBeVisible();
+  });
+  it("renders Markdown safely in the preview and expanded note", async () => {
+    const text = "**Headline** with `identifier`\n\n- First\n- Second\n\n```ts\nconst value = 1;\n```\n\n[Docs](https://example.com)\n\n" + "More context. ".repeat(30);
+    workspace.state.pulseData.note = { text, by: "lead", updated: "2026-09-05" };
+    const { container } = render(<ProjectPulse />);
+    const preview = container.querySelector(".lt-note-preview")!;
+    expect(preview.textContent).not.toContain("**");
+    expect(preview.textContent).not.toContain("`");
+    expect(preview.querySelector("strong")).toHaveTextContent("Headline");
+    expect(preview.querySelector("code")).toHaveTextContent("identifier");
+    fireEvent.click(await screen.findByRole("button", { name: "Read full note" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector("strong")).toHaveTextContent("Headline");
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+    expect(dialog.querySelector("pre")).toHaveTextContent("const value = 1;");
+    expect(within(dialog).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "https://example.com");
+  });
+  it("resolves and navigates wikilinks in both preview and full note", async () => {
+    workspace.state.pulseData.note = { text: "Read [[Guide|the guide]]. " + "Context. ".repeat(40), by: "lead", updated: "2026-09-05" };
+    const { container } = render(<ProjectPulse />);
+    await screen.findByRole("button", { name: "Read full note" });
+    await screen.findByRole("button", { name: "Navigate to Guide" });
+    expect(container.querySelector(".lt-note-preview")?.textContent).not.toContain("[[");
+    fireEvent.click(screen.getByRole("button", { name: "Navigate to Guide" }));
+    await waitFor(() => expect(getWikiPage).toHaveBeenCalledWith("/project/wiki/Guide.md"));
+    expect(workspace.navigateTo).toHaveBeenCalledWith("wiki");
+    expect(workspace.setWikiPage).toHaveBeenCalledWith({ path: "wiki/Guide.md", body: "Guide" });
+    fireEvent.click(await screen.findByRole("button", { name: "Read full note" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Navigate to Guide" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+  it("does not render executable agent content", () => {
+    workspace.state.pulseData.note = { text: "<script>alert(1)</script> [unsafe](javascript:alert(1))", by: "lead", updated: "2026-09-05" };
+    const { container } = render(<ProjectPulse />);
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
   });
   it.each(["escape", "button", "backdrop"])("expands a 2000-character note and closes via %s with focus restored", async (method) => {
     const text = "Full hand-off note. ".repeat(110).slice(0, 2000);
