@@ -2083,6 +2083,7 @@ dependencies = [
  "fs2",
  "libc",
  "regex",
+ "semver",
  "serde",
  "serde-saphyr",
  "serde_json",
