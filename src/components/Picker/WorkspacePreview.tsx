@@ -8,7 +8,7 @@ import { Pill } from "../Shared/Card";
  * it never lands here; errors do.
  */
 export function WorkspacePreview({ appVersion }: { appVersion: string | null }) {
-  const { state, initializeWorkspaceKit, clearWorkspaceSelection } = useWorkspace();
+  const { state, initializeWorkspaceKit, takeoverStandardProject, clearWorkspaceSelection } = useWorkspace();
   const ws = state.currentWorkspace;
   const versionLine = `${appVersion ? `v${appVersion}` : "LMBrain Lite"}${ws?.bundled_kit_version ? ` · kit ${ws.bundled_kit_version}` : ""}`;
 
@@ -44,6 +44,88 @@ export function WorkspacePreview({ appVersion }: { appVersion: string | null }) 
         </div>
         <div className="lt-picker-foot">
           <span className="lt-dim">{versionLine}</span>
+        </div>
+      </>
+    );
+  }
+
+  const standard = ws.standard_project;
+  if (standard) {
+    // An LMBrain standard project: never a bare initialize beside it (#23).
+    const specs = standard.specs_by_state.filter((state) => state.count > 0);
+    return (
+      <>
+        <div className="lt-eyebrow lt-mono" style={{ textTransform: "none", letterSpacing: 0 }}>
+          {ws.path}
+        </div>
+        <h2>Take over as a Lite project?</h2>
+        <p className="lt-muted" style={{ margin: 0, fontSize: 13.5 }}>
+          <b>{ws.name}</b> is an LMBrain standard project (<code>.lmbrain/</code>) with no <code>.lmbrain-lite/</code>. The two kits are not versions of one another, so this is a
+          translation: the app does the mechanical part, the agent does the rest through <code>lite_*</code> tools, and <code>.lmbrain/</code> stays exactly where it is.
+        </p>
+        <div className="lt-takeover-inventory" role="table" aria-label="Standard project inventory">
+          <div className="lt-takeover-row">
+            <span>Milestones</span>
+            <span>
+              {standard.milestones.length}
+              {standard.milestones.length > 0 ? ` · ${standard.milestones.map((m) => m.id).join(", ")}` : ""}
+            </span>
+          </div>
+          <div className="lt-takeover-row">
+            <span>Specs</span>
+            <span>{specs.length ? specs.map((state) => `${state.family} ${state.count}`).join(" · ") : "none"}</span>
+          </div>
+          <div className="lt-takeover-row">
+            <span>Carried as files</span>
+            <span>{standard.carried.map((family) => `${family.family} ${family.count}`).join(" · ")}</span>
+          </div>
+          <div className="lt-takeover-row lt-takeover-row--warn">
+            <span>No destination in Lite</span>
+            <span>{standard.left_behind.length ? standard.left_behind.map((family) => `${family.family} ${family.count}`).join(" · ") : "nothing"}</span>
+          </div>
+        </div>
+        <div className="lt-steps">
+          <div>
+            <i>1</i>
+            <span>
+              Creates <code>.lmbrain-lite/</code> from the bundled kit{ws.bundled_kit_version ? ` ${ws.bundled_kit_version}` : ""} and records the kit baseline.
+            </span>
+          </div>
+          <div>
+            <i>2</i>
+            <span>
+              Copies <code>knowledge/</code>, <code>skills/</code>, <code>design/</code> and <code>reports/</code> across. Reviews, debts, decisions, profiles, handoffs, MCP specs and the contract stay in the archive.
+            </span>
+          </div>
+          <div>
+            <i>3</i>
+            <span>
+              Registers <code>lmbrain-lite-mcp</code> and repoints the managed block in <code>AGENTS.md</code> at <code>.lmbrain-lite/AGENT.md</code>.
+            </span>
+          </div>
+          <div>
+            <i>4</i>
+            <span>Writes nothing else, and nothing under <code>.lmbrain/</code>. Milestones and tasks come next, from the agent.</span>
+          </div>
+        </div>
+        <div className="lt-warnbox">
+          <Icon name="warning" size={15} style={{ marginTop: 1 }} />
+          <span>Afterwards, Pulse offers the take-over prompt: the lead converts the roadmap, the specs and STATUS.md through the tools, so it all lands in the log.</span>
+        </div>
+        {state.error && (
+          <div className="lt-critbox" role="alert" style={{ marginTop: 12 }}>
+            {state.error}
+          </div>
+        )}
+        <div className="lt-picker-foot">
+          <button type="button" className="lt-btn lt-btn--primary" onClick={() => void takeoverStandardProject(ws.path)}>
+            <Icon name="arrow" size={14} />
+            Take over as a Lite project
+          </button>
+          <button type="button" className="lt-btn lt-btn--ghost" onClick={clearWorkspaceSelection}>
+            Cancel
+          </button>
+          <span className="lt-dim">.lmbrain/ is read, never written</span>
         </div>
       </>
     );

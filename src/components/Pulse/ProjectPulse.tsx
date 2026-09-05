@@ -4,6 +4,7 @@ import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
 import { LogList, TaskList } from "../Shared/ProjectBits";
 import { Icon } from "../Shared/Icon";
 import { KitMigrationCard } from "./KitMigrationCard";
+import { TakeoverCard } from "./TakeoverCard";
 
 export function ProjectPulse() {
   const { state, approveMilestone, navigateTo } = useWorkspace();
@@ -22,6 +23,7 @@ export function ProjectPulse() {
   return (
     <div className="lt-stack">
       <KitMigrationCard />
+      <TakeoverCard />
       <div className="lt-grid lt-g3">
         <Card accent active={Boolean(active)}>
           <Eyebrow>Active milestone</Eyebrow>

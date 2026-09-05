@@ -260,6 +260,7 @@ export interface WorkspaceContextValue {
   unreadCounts: Record<UnreadPage, number>;
   openWorkspace: (path: string) => Promise<void>;
   initializeWorkspaceKit: (path: string) => Promise<void>;
+  takeoverStandardProject: (path: string) => Promise<void>;
   loadAllData: () => Promise<void>;
   refreshWorkspaceData: () => Promise<void>;
   refreshRecentWorkspaces: () => Promise<void>;
@@ -582,6 +583,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => dispatch({ type: "SET_TOAST", toast: null }), 2600);
   }, []);
 
+  const takeoverStandardProject = useCallback(
+    async (path: string) => {
+      dispatch({ type: "SET_LOADING", loading: true, message: "Taking over the standard project...", path });
+      dispatch({ type: "SET_ERROR", error: null });
+      try {
+        const result = await commands.takeoverStandardProject(path);
+        const carried = result.carried.filter((family) => family.count > 0).map((family) => `${family.family} ${family.count}`).join(", ");
+        await openWorkspace(path);
+        showToast(`Taken over as a Lite project. Carried: ${carried || "nothing to carry"}. .lmbrain/ was not touched.`);
+      } catch (err) {
+        dispatch({
+          type: "SET_ERROR",
+          error: typeof err === "string" ? err : "Failed to take over the standard project",
+        });
+      } finally {
+        dispatch({ type: "SET_LOADING", loading: false });
+      }
+    },
+    [openWorkspace, showToast],
+  );
+
   const approveMilestone = useCallback(
     async (milestoneId: string) => {
       const milestone = await commands.approveMilestone(milestoneId);
@@ -699,6 +721,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         unreadCounts,
         openWorkspace,
         initializeWorkspaceKit,
+        takeoverStandardProject,
         loadAllData,
         refreshWorkspaceData,
         refreshRecentWorkspaces,

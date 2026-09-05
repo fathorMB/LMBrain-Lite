@@ -357,7 +357,38 @@ export type KitMigrationStatus = "up-to-date" | "migration-available" | "project
 
 export type WorkspaceSummary = { path: string, name: string, health: KitHealth, last_opened: string, branch: string | null, is_clean: boolean | null, };
 
-export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, };
+export type FamilyCount = { family: string, count: number, 
+/**
+ * Where it goes in Lite, or why it goes nowhere.
+ */
+note: string, };
+
+export type StandardMilestone = { id: string, title: string, status: string, 
+/**
+ * Specs the standard roadmap references from this milestone.
+ */
+specs: number, };
+
+export type StandardProjectInventory = { milestones: Array<StandardMilestone>, specs_by_state: Array<FamilyCount>, specs_total: number, 
+/**
+ * Families carried across as files: knowledge, skills, design, reports.
+ */
+carried: Array<FamilyCount>, 
+/**
+ * Families with no destination in Lite at all.
+ */
+left_behind: Array<FamilyCount>, has_status: boolean, has_project: boolean, };
+
+export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, 
+/**
+ * Present when the repository holds an LMBrain standard `.lmbrain/`
+ * (#23). With no `.lmbrain-lite/` beside it, the picker offers the
+ * take-over instead of a bare initialize; with one, the archive is
+ * only reported.
+ */
+standard_project: StandardProjectInventory | null, };
+
+export type TakeoverResult = { info: WorkspaceInfo, carried: Array<FamilyCount>, agents_md_rewritten: boolean, mcp_registered: boolean, baseline_recorded: boolean, };
 
 export type WorkspaceRegistry = { recent: Array<WorkspaceSummary>, pinned: Array<string>, };
 

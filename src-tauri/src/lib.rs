@@ -121,6 +121,24 @@ fn initialize_workspace_kit(
     Ok(info)
 }
 
+/// Take over an LMBrain standard project (#23): the mechanical pass only.
+/// Refused once `.lmbrain-lite/` exists; `.lmbrain/` is never written.
+#[tauri::command(async)]
+fn takeover_standard_project(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<commands::takeover::TakeoverResult, String> {
+    let template = bundled_kit_path(&app).map_err(|e| e.to_string())?;
+    let root = Path::new(&path);
+    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
+    let result = commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
+        .map_err(|e| e.to_string())?;
+    let _ = state.claude_eli5.apply_if_enabled(root);
+    register_agent_hosts(root);
+    Ok(result)
+}
+
 fn bundled_kit_path(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
     if cfg!(debug_assertions) {
         return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kit/.lmbrain-lite"));
@@ -889,6 +907,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_workspace,
             initialize_workspace_kit,
+            takeover_standard_project,
             list_recent_workspaces,
             remove_recent_workspace,
             preview_kit_migration,

@@ -21,7 +21,7 @@ Installed builds bundle the `lmbrain-lite-mcp` sidecar and the kit. No account, 
 ## First run
 
 1. Launch LMBrain Lite and choose a repository folder.
-2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**.
+2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**. If it is an LMBrain standard project (`.lmbrain/`), the app offers **Take over as a Lite project** instead: it shows what the standard kit holds and what Lite will not carry (reviews, debts, decisions, agent profiles, handoffs, MCP specs, the contract), initializes the Lite kit beside the untouched `.lmbrain/`, carries `knowledge/`, `skills/`, `design/` and `reports/`, and then Pulse offers the prompt with which the lead converts the roadmap, specs and status through the `lite_*` tools.
 3. From **Sessions**, start Claude Code (natively, or through a local Ollama model) and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
 4. Approve the first milestone on **Roadmap**. Watch **Pulse** while the agent works.
 5. When the lead asks for a sub-agent, its request appears in **Sessions**: dispatch it on the model its tier resolves to, or decline it with a reason.

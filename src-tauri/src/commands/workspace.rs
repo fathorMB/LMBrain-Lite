@@ -133,8 +133,21 @@ impl WorkspaceService {
             String::new()
         };
 
+        let standard_project = crate::commands::takeover::inspect_standard_project(&root_clean);
+
         // Check .lmbrain-lite directory exists
         if !lmbrain_dir.exists() || !lmbrain_dir.is_dir() {
+            let (message, next_action) = if standard_project.is_some() {
+                (
+                    "LMBrain standard project detected (.lmbrain/) with no .lmbrain-lite directory".to_string(),
+                    "Take it over as a Lite project; .lmbrain/ stays untouched as an archive.".to_string(),
+                )
+            } else {
+                (
+                    "No .lmbrain-lite directory found".to_string(),
+                    "Initialize the LMBrain kit in this workspace.".to_string(),
+                )
+            };
             return Ok(WorkspaceInfo {
                 path: root_clean.to_string_lossy().to_string(),
                 name: root_clean
@@ -147,11 +160,11 @@ impl WorkspaceService {
                     schema_version: "1.0".into(),
                     id: "DIAG-workspace-missing".into(),
                     code: "workspace-missing".into(),
-                    message: "No .lmbrain-lite directory found".into(),
+                    message,
                     severity: DiagnosticSeverity::Error,
                     artifact_id: None,
                     path: Some(".lmbrain-lite".into()),
-                    next_action: "Initialize the LMBrain kit in this workspace.".into(),
+                    next_action,
                     fixability: DiagnosticFixability::GovernedMutation,
                 }],
                 branch: None,
@@ -163,6 +176,7 @@ impl WorkspaceService {
                 bundled_kit_version,
                 bundled_kit_path: bundled_kit_path_display,
                 kit_migration_status: KitMigrationStatus::UnknownProjectVersion,
+                standard_project,
             });
         }
 
@@ -283,6 +297,7 @@ impl WorkspaceService {
             bundled_kit_version,
             bundled_kit_path: bundled_kit_path_display,
             kit_migration_status,
+            standard_project,
         })
     }
 
