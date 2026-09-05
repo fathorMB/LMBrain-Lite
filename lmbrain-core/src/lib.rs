@@ -66,7 +66,9 @@ pub use lite::{
 };
 pub use path::{read_artifact, ArtifactReadError};
 pub use subagents::{
-    subagent_close, subagent_decline, subagent_list, subagent_mark_dispatched, subagent_queue,
-    subagent_read, subagent_request, subagent_seed_text, subagent_unqueue, SubagentDispatch, SubagentRequest,
+    subagent_close, subagent_decline, subagent_list, subagent_log_entries,
+    subagent_mark_awaiting_review, subagent_mark_dispatched, subagent_queue, subagent_read,
+    subagent_reported, subagent_request, subagent_rework_message, subagent_rework_seed_text,
+    subagent_seed_text, subagent_unqueue, ReworkRoute, SubagentDispatch, SubagentRequest,
     SubagentRequestInput, SubagentState, SubagentTier, SUBAGENTS_DIR,
 };

@@ -20,13 +20,15 @@ use tauri::{AppHandle, Manager};
 use ts_rs::TS;
 
 use lmbrain_core::{
-    subagent_close, subagent_list, subagent_mark_dispatched, subagent_queue, subagent_read,
-    subagent_seed_text, SubagentDispatch, SubagentRequest, SubagentState, SubagentTier,
+    subagent_close, subagent_list, subagent_log_entries, subagent_mark_awaiting_review,
+    subagent_mark_dispatched, subagent_queue, subagent_read, subagent_reported,
+    subagent_rework_message, subagent_rework_seed_text, subagent_seed_text, ReworkRoute,
+    SubagentDispatch, SubagentRequest, SubagentState, SubagentTier,
 };
 
 use crate::commands::mcp_registration::{register_mcp_server, resolve_mcp_command_for_root};
 use crate::commands::sessions::preflight_session;
-use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionStartRequest, SessionStatus};
+use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionInfo, SessionStartRequest, SessionStatus};
 use crate::AppState;
 
 pub const DEFAULT_MAX_CONCURRENT: u32 = 2;
@@ -57,6 +59,27 @@ pub fn subagent_model_allowed(model: ClaudeModel) -> Result<(), String> {
 /// Free slots under the cap. Pure so the rule is testable.
 pub fn slots_free(max_concurrent: u32, running: usize) -> usize {
     (max_concurrent as usize).saturating_sub(running)
+}
+
+/// Where a rework goes (#22), cheapest first: into the original's session
+/// while it runs; by resuming the host's own session when the app assigned
+/// one and the host can resume (Claude Code: `--resume`); otherwise a fresh
+/// session that is told everything, and told that it was told.
+pub fn rework_route(original: &SubagentRequest, sessions: &[SessionInfo]) -> ReworkRoute {
+    let live = original
+        .session_id
+        .as_deref()
+        .and_then(|id| sessions.iter().find(|session| session.id == id))
+        .is_some_and(|session| session.status == SessionStatus::Running);
+    if live {
+        return ReworkRoute::Live;
+    }
+    let resumable = original.host.as_deref() == Some("claude") && original.host_session_id.is_some();
+    if resumable {
+        ReworkRoute::Resumed
+    } else {
+        ReworkRoute::Fresh
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -151,6 +174,19 @@ pub fn dispatch(
             request.state.as_str()
         ));
     }
+    if let Some(original_id) = request.rework_of.as_deref() {
+        let original = subagent_read(root, original_id).map_err(|error| error.to_string())?;
+        if rework_route(&original, &state.sessions.list()) == ReworkRoute::Live {
+            // Route 1 needs no slot: the session is already running.
+            let dispatched = rework_into_live_session(state, root, &request, &original)?;
+            return Ok(SubagentDispatchOutcome {
+                session_id: dispatched.session_id.clone(),
+                request: dispatched,
+                queued: false,
+                detail: format!("rework sent into the running session sub:{}; context reused", original.name),
+            });
+        }
+    }
     let max = state.subagents.settings().max_concurrent;
     let running = state.sessions.running_subagent_count();
     if slots_free(max, running) == 0 {
@@ -165,12 +201,55 @@ pub fn dispatch(
         });
     }
     let (session_id, dispatched) = open_session(app, state, root, &request, model)?;
+    let detail = match dispatched.route {
+        Some(ReworkRoute::Resumed) => format!("host session resumed for the rework on {}; context reused", model.alias()),
+        Some(ReworkRoute::Fresh) => format!("fresh session opened for the rework on {}; CONTEXT NOT REUSED", model.alias()),
+        _ => format!("session {session_id} opened on {}", model.alias()),
+    };
     Ok(SubagentDispatchOutcome {
         request: dispatched,
-        session_id: Some(session_id.clone()),
+        session_id: Some(session_id),
         queued: false,
-        detail: format!("session {session_id} opened on {}", model.alias()),
+        detail,
     })
+}
+
+/// Route 1 (#22): write the feedback into the running session. The session
+/// now serves the rework; the original is closed as superseded.
+fn rework_into_live_session(
+    state: &AppState,
+    root: &Path,
+    rework: &SubagentRequest,
+    original: &SubagentRequest,
+) -> Result<SubagentRequest, String> {
+    let session_id = original
+        .session_id
+        .clone()
+        .ok_or_else(|| format!("{} has no session", original.id))?;
+    let message = subagent_rework_message(rework, original);
+    let paste = format!("\u{1b}[200~{}\u{1b}[201~\r", message.trim_end());
+    state
+        .sessions
+        .write(&session_id, &paste)
+        .map_err(|error| error.to_string())?;
+    state
+        .sessions
+        .reassign_subagent(&session_id, &rework.id)
+        .map_err(|error| error.to_string())?;
+    let dispatched = subagent_mark_dispatched(
+        root,
+        &rework.id,
+        &SubagentDispatch {
+            session_id,
+            host: original.host.clone().unwrap_or_else(|| "claude".into()),
+            model: original.model.clone().unwrap_or_else(|| "default".into()),
+            host_session_id: original.host_session_id.clone(),
+            route: Some(ReworkRoute::Live),
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let _ = subagent_close(root, &original.id, Some(&format!("superseded by rework {}", rework.id)));
+    Ok(dispatched)
 }
 
 fn open_session(
@@ -190,10 +269,30 @@ fn open_session(
         label: Some(format!("sub:{}", request.name)),
     };
     preflight_session(&start).map_err(|error| error.to_string())?;
+    // A rework whose session is gone: resume the host's own session when the
+    // app assigned one (route 2), else start fresh and say so (route 3).
+    let original = match request.rework_of.as_deref() {
+        Some(id) => Some(subagent_read(root, id).map_err(|error| error.to_string())?),
+        None => None,
+    };
+    let route = original
+        .as_ref()
+        .map(|original| match rework_route(original, &state.sessions.list()) {
+            ReworkRoute::Live => ReworkRoute::Resumed,
+            other => other,
+        });
+    let resume = match route {
+        Some(ReworkRoute::Resumed) => original.as_ref().and_then(|o| o.host_session_id.clone()),
+        _ => None,
+    };
     let session_id = state
         .sessions
-        .start_subagent(root, app.clone(), start, &request.id)
+        .start_subagent(root, app.clone(), start, &request.id, resume.as_deref())
         .map_err(|error| error.to_string())?;
+    let host_session_id = state
+        .sessions
+        .info(&session_id)
+        .and_then(|info| info.host_session_id);
     let dispatched = subagent_mark_dispatched(
         root,
         &request.id,
@@ -201,10 +300,23 @@ fn open_session(
             session_id: session_id.clone(),
             host: "claude".into(),
             model: model.alias().into(),
+            host_session_id,
+            route,
         },
     )
     .map_err(|error| error.to_string())?;
-    seed_session(app.clone(), session_id.clone(), subagent_seed_text(&dispatched));
+    let seed = match (route, original.as_ref()) {
+        // A resumed session still holds the brief: only the feedback travels.
+        (Some(ReworkRoute::Resumed), Some(original)) => subagent_rework_message(&dispatched, original),
+        (Some(ReworkRoute::Fresh), Some(original)) => {
+            subagent_rework_seed_text(&dispatched, original, &subagent_log_entries(root, original))
+        }
+        _ => subagent_seed_text(&dispatched),
+    };
+    if let Some(original) = original.as_ref() {
+        let _ = subagent_close(root, &original.id, Some(&format!("superseded by rework {}", dispatched.id)));
+    }
+    seed_session(app.clone(), session_id.clone(), seed);
     Ok((session_id, dispatched))
 }
 
@@ -229,6 +341,11 @@ fn seed_session(app: AppHandle, session_id: String, text: String) {
 /// is killed, and when a workspace opens (which never dispatches: a queued
 /// request from a previous run goes back to plain pending).
 pub fn reconcile(app: &AppHandle, state: &AppState, root: &Path, drain_queue: bool) {
+    // A sub-agent that logged its report stays open, marked awaiting review,
+    // rather than being closed the moment it delivers (#22).
+    for id in subagent_reported(root) {
+        let _ = subagent_mark_awaiting_review(root, &id);
+    }
     let sessions = state.sessions.list();
     for request in subagent_list(root) {
         if request.malformed {
@@ -287,9 +404,71 @@ pub fn reconcile(app: &AppHandle, state: &AppState, root: &Path, drain_queue: bo
 
 #[cfg(test)]
 mod tests {
-    use super::{model_for_tier, slots_free, subagent_model_allowed, SubagentService, DEFAULT_MAX_CONCURRENT};
-    use crate::models::session::ClaudeModel;
-    use lmbrain_core::SubagentTier;
+    use super::{model_for_tier, rework_route, slots_free, subagent_model_allowed, SubagentService, DEFAULT_MAX_CONCURRENT};
+    use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionInfo, SessionStatus};
+    use lmbrain_core::{ReworkRoute, SubagentRequest, SubagentState, SubagentTier};
+
+    fn original(session_id: Option<&str>, host_session_id: Option<&str>) -> SubagentRequest {
+        SubagentRequest {
+            id: "SA-01".into(),
+            task: "M-01".into(),
+            title: "t".into(),
+            name: "t".into(),
+            tier: SubagentTier::Mechanical,
+            state: SubagentState::Closed,
+            created: String::new(),
+            updated: String::new(),
+            by: "lead".into(),
+            files: Vec::new(),
+            brief: String::new(),
+            done_when: String::new(),
+            queued: false,
+            session_id: session_id.map(str::to_string),
+            host: Some("claude".into()),
+            model: Some("haiku".into()),
+            declined_reason: None,
+            closed_reason: None,
+            host_session_id: host_session_id.map(str::to_string),
+            rework_of: None,
+            route: None,
+            context_reused: None,
+            awaiting_review: false,
+            path: String::new(),
+            malformed: false,
+        }
+    }
+
+    fn session(id: &str, status: SessionStatus) -> SessionInfo {
+        SessionInfo {
+            id: id.into(),
+            label: "sub:t".into(),
+            host: AgentHost::Claude,
+            route: ModelRoute::Native,
+            model: None,
+            status,
+            exit_code: None,
+            subagent_request: Some("SA-01".into()),
+            host_session_id: Some(id.into()),
+        }
+    }
+
+    /// #22: cheapest route first, and never a fresh session pretending to be
+    /// the old one.
+    #[test]
+    fn rework_routes_are_live_then_resumed_then_fresh() {
+        let running = vec![session("s1", SessionStatus::Running)];
+        let exited = vec![session("s1", SessionStatus::Exited)];
+        assert_eq!(rework_route(&original(Some("s1"), Some("s1")), &running), ReworkRoute::Live);
+        assert_eq!(rework_route(&original(Some("s1"), Some("s1")), &exited), ReworkRoute::Resumed);
+        assert_eq!(rework_route(&original(Some("s1"), Some("s1")), &[]), ReworkRoute::Resumed);
+        assert_eq!(rework_route(&original(Some("s1"), None), &exited), ReworkRoute::Fresh);
+        let mut other_host = original(Some("s1"), Some("s1"));
+        other_host.host = Some("unknown".into());
+        assert_eq!(rework_route(&other_host, &[]), ReworkRoute::Fresh);
+        assert!(ReworkRoute::Live.context_reused());
+        assert!(ReworkRoute::Resumed.context_reused());
+        assert!(!ReworkRoute::Fresh.context_reused());
+    }
 
     #[test]
     fn tiers_resolve_to_cheap_models_and_never_opus() {

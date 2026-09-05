@@ -5,7 +5,7 @@ use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
     KitMigrationPreview, KitMigrationResult, LogEntry, Milestone,
-    MilestoneSummary, Note, ProjectDigest, Roadmap, SubagentRequest, SubagentState, SubagentTier,
+    MilestoneSummary, Note, ProjectDigest, ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier,
     Task, TaskRef, TaskState,
 };
 
@@ -61,6 +61,7 @@ fn generate_typescript() -> String {
         // Core sub-agents (#17)
         SubagentTier::decl(),
         SubagentState::decl(),
+        ReworkRoute::decl(),
         SubagentRequest::decl(),
         // Tauri models
         Skill::decl(),

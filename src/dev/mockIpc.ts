@@ -44,6 +44,7 @@ const visualSubagents = [
     brief: "Implement rotation of refresh tokens on every use. The contract is in knowledge/auth.md; keep the existing session cookie shape.",
     done_when: "vitest passes and the new test covers a reused token.",
     queued: false, session_id: null, host: null, model: null, declined_reason: null, closed_reason: null,
+    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
     path: ".lmbrain-lite/subagents/SA-01.md", malformed: false,
   },
   {
@@ -51,6 +52,7 @@ const visualSubagents = [
     created: "2026-09-04T16:40", updated: "2026-09-04T16:45", by: "lead", files: [],
     brief: "List every dependency with a known advisory.", done_when: "A table in knowledge/deps.md.",
     queued: false, session_id: null, host: null, model: null, declined_reason: "Not now: finish M-02 first", closed_reason: null,
+    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
     path: ".lmbrain-lite/subagents/SA-02.md", malformed: false,
   },
 ];
@@ -173,7 +175,7 @@ export function installMockIpc() {
       case "get_git_info": return { branch: "feat/login", is_clean: false, current_commit: "a41c9e2" };
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
-      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null }];
+      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null, host_session_id: null }];
       case "subagent_list": return visualSubagents;
       case "get_subagent_settings": return { max_concurrent: 2 };
       case "get_pulse_data": return digest();

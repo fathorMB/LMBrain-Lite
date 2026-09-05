@@ -43,6 +43,38 @@ dispatched sessions like any other and closes their requests with the reason;
 opening a workspace closes requests left `dispatched` by a previous run and
 un-queues queued ones without opening anything.
 
+### Rework goes back to the sub-agent that did the work (#22)
+
+Every native Claude session is launched under an id the app assigns
+(`claude --session-id <uuid>`, the same UUID as the LMBrain session), so the
+host's own session can be found again after the LMBrain one is gone. The
+request file records both ids. A dispatched sub-agent that logs a `report`
+line is marked *awaiting review* and its session stays open until the
+operator closes it or the request is closed; it is never killed the moment it
+delivers.
+
+The lead requests rework with `rework_of`; the card shows the route before the
+operator confirms, and the request file and `lite_subagent_list` record the
+route taken:
+
+1. **Live.** The original session is still running: the feedback is written
+   into it through `session_write`, the session now serves the rework request,
+   and the original is closed as superseded. Full context, no new session, no
+   slot needed.
+2. **Resumed.** The session has exited but the app assigned a host session id:
+   a new session runs `claude --resume <id>` in the same directory, on the
+   model the tier resolves to, and receives only the feedback. Claude Code
+   stores its sessions itself, so this works across an app restart.
+3. **Fresh.** Neither is possible (no host id recorded, or a host that cannot
+   resume): a new session is seeded with the original brief, the feedback and
+   what the previous attempt logged, and the card, the file
+   (`context_reused: false`) and `lite_subagent_list` say that context was not
+   reused, so the lead restates what matters instead of assuming the agent
+   remembers.
+
+`--session-id` and `--resume` never travel together; the Ollama route launches
+through `ollama launch` and assigns nothing, so it has no route 2.
+
 ## Backend
 
 Sessions are owned by `SessionManager` in `src-tauri/src/commands/sessions.rs`.

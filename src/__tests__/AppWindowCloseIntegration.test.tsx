@@ -57,6 +57,7 @@ const runningSession: SessionInfo = {
   status: "running",
   exit_code: null,
   subagent_request: null,
+  host_session_id: null,
 };
 
 describe("App window close integration", () => {

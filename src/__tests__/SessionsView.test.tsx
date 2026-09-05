@@ -21,6 +21,7 @@ const runningSession: SessionInfo = {
   status: "running",
   exit_code: null,
   subagent_request: null,
+  host_session_id: null,
 };
 
 const exitedSession: SessionInfo = {
@@ -32,6 +33,7 @@ const exitedSession: SessionInfo = {
   status: "exited",
   exit_code: 0,
   subagent_request: null,
+  host_session_id: null,
 };
 
 const failedSession: SessionInfo = {
@@ -43,6 +45,7 @@ const failedSession: SessionInfo = {
   status: "exited",
   exit_code: 1,
   subagent_request: null,
+  host_session_id: null,
 };
 
 vi.mock("../lib/commands", () => ({
