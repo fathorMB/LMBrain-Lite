@@ -3,6 +3,7 @@ import { useWorkspace } from "../../hooks/useWorkspace";
 import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
 import { LogList, TaskList } from "../Shared/ProjectBits";
 import { Icon } from "../Shared/Icon";
+import { KitMigrationCard } from "./KitMigrationCard";
 
 export function ProjectPulse() {
   const { state, approveMilestone, navigateTo } = useWorkspace();
@@ -20,6 +21,7 @@ export function ProjectPulse() {
 
   return (
     <div className="lt-stack">
+      <KitMigrationCard />
       <div className="lt-grid lt-g3">
         <Card accent active={Boolean(active)}>
           <Eyebrow>Active milestone</Eyebrow>
