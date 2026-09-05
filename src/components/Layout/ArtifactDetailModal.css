@@ -102,7 +102,7 @@
   border-radius: var(--r-s);
   padding: 6px 14px;
   font-size: var(--text-sm);
-  color: #fff;
+  color: var(--paper);
   cursor: pointer;
   font-weight: 600;
 }

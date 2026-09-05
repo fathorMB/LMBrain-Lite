@@ -2,7 +2,7 @@
 .lt-artifact-list-view-1 {
   border: 1px solid rgba(224,88,74,.25);
   background: rgba(224,88,74,.08);
-  color: #f87171;
+  color: var(--crit);
   border-radius: var(--r-s);
   padding: 10px 14px;
   margin-bottom: var(--space-4);

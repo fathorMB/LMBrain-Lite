@@ -105,7 +105,7 @@
   min-height: 0;
   border-radius: var(--r);
   border: 1px solid var(--line);
-  background: #070a0e;
+  background: var(--bg-sunken);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -157,6 +157,6 @@
 }
 
 /* Keep the session action visible; longer starter hints wrap in their own pane. */
-.lt-starters { min-height: 0; overflow-y: auto; flex: 0 1 auto; }
+.lt-starters { min-height: 0; overflow-x: hidden; overflow-y: auto; flex: 0 1 auto; }
 .lt-starters .lt-item-t, .lt-starters .lt-item-s { white-space: normal; overflow-wrap: anywhere; }
 .lt-sessions-side > .lt-btn { flex-shrink: 0; }
