@@ -9,6 +9,7 @@ Maintenance release. Fixes sourced from 0.1.1 kit feedback (KIT-NOTE-001..003), 
 ### Fixed
 - Milestone titles containing `:` — or any other YAML metacharacter — no longer produce an unparseable milestone file. Free-text frontmatter values are now emitted through one quoting helper (#1).
 - `lite_milestone_create` and every other milestone mutation now fail with the parse error and the file path instead of returning a milestone with `malformed: true`; a malformed milestone is rendered as malformed in `ROADMAP.md` rather than as an empty one (#2).
+- The Sessions starters no longer point at kit templates a workspace on an older kit does not have; the full prompt is copied instead (#14).
 - `lite_note_set` no longer clears `NOTE.md` when `text` is missing or is not a string. Clearing requires an explicit empty string, and the payload says whether the note was written or cleared (#3).
 
 ### App
@@ -18,6 +19,10 @@ Maintenance release. Fixes sourced from 0.1.1 kit feedback (KIT-NOTE-001..003), 
 - The agent note renders as Markdown, with navigable wikilinks (#6).
 - In-app updates against the private release repository, using the operator's own GitHub PAT so the app carries no shared secret. An **Updates** panel in Settings, and a control in the title bar that appears only when there is an update (#9, #10, #11).
 - Sessions: two more ready-made prompts in **Start with** — invite a bounded dreaming session, and carve out an isolated feature to hand to a second agent (#7).
+
+### Kit migration
+- Kit upgrades are no longer a manual file-copying exercise. `lmbrain-core` gained a migration mechanism with a recorded baseline, a classified preview and a staged, backed-up apply, following the file rules the kit's own `UPGRADING.md` states (#12).
+- Pulse shows a card when the project kit is behind the bundled one, comparing the versions, saying what would be realigned and what carries local edits, and offering a Lite-specific migration prompt for the agent — plus a one-click migration when nothing would be lost (#13).
 
 ### Release
 - Installers are signed and the release carries `latest.json`, so the app can verify what it installs (#9).

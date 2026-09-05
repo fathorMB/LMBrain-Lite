@@ -8,6 +8,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `templates/carve-out-prompt.md`: ask the lead to carve an isolated feature out of the work in progress for a second agent, and to own the review of what comes back.
 - `templates/resume-milestone-prompt.md`: the Sessions starter text now lives in the kit instead of the app.
 - `AGENT.md`: the agent note supports Markdown; Pulse renders it.
+- The app can now migrate a project's kit for you: Pulse offers a migration prompt and, when nothing would be lost, a one-click upgrade. `UPGRADING.md` remains the authority on which files the kit owns.
 
 ## 0.1.1 — 2026-09-04
 
