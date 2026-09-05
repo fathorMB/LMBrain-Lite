@@ -1,6 +1,6 @@
+pub mod agents_md;
 pub mod antigravity_registration;
 pub mod claude_eli5;
-pub mod codex_registration;
 pub mod snapshot;
 pub mod design;
 pub mod filesystem;
@@ -13,7 +13,6 @@ pub mod harness_planner;
 pub mod harnesses;
 pub mod mcp_registration;
 pub mod parser;
-pub mod pi_registration;
 pub mod process;
 pub mod sessions;
 pub mod updates;

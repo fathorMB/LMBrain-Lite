@@ -273,7 +273,6 @@ export interface WorkspaceContextValue {
     route: ModelRoute;
     model?: string;
     label?: string;
-    codex_bin?: string;
   }) => Promise<string>;
   closeSession: (id: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -485,25 +484,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
         beginReadStateForWorkspace(info.path ?? path);
 
-        // Pi package installation talks to the network and can take a while:
-        // it runs in the background and only reports a notice when it fails.
-        void commands
-          .preparePiIntegration()
-          .then((preparation) => {
-            if (preparation.status === "unavailable") {
-              dispatch({ type: "SET_WORKSPACE_NOTICE", notice: preparation.message });
-            }
-          })
-          .catch((error) => {
-            dispatch({
-              type: "SET_WORKSPACE_NOTICE",
-              notice:
-                typeof error === "string"
-                  ? error
-                  : "Pi integration could not be prepared; the workspace remains available.",
-            });
-          });
-
         dispatch({ type: "SET_LOADING", loading: true, message: "Reading Git state..." });
         try {
           const gitInfo = await commands.getGitInfo();
@@ -606,20 +586,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const createSession = useCallback(
-    async (request: { host: AgentHost; route: ModelRoute; model?: string; label?: string; codex_bin?: string }) => {
+    async (request: { host: AgentHost; route: ModelRoute; model?: string; label?: string }) => {
       const id = await commands.sessionStart(request);
       const info = (await commands.sessionList()).find((session) => session.id === id);
       const session: SessionInfo = info ?? {
         id,
         label:
           request.label?.trim() ||
-          (request.host === "claude" && request.route === "ollama" && request.model
-            ? `Claude via ${request.model}`
-            : request.host === "pi" && request.model
-              ? `Pi via ${request.model}`
-              : request.host === "codex"
-                ? "Codex"
-                : "Claude"),
+          (request.route === "ollama" && request.model ? `Claude via ${request.model}` : "Claude"),
         host: request.host,
         route: request.route,
         model: request.model ?? null,

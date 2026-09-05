@@ -30,7 +30,6 @@ import type {
   ModelRoute,
   OllamaModel,
   ParsedDocument,
-  PiPreparationResult,
   ProjectStatistics,
   PulseData,
   Roadmap,
@@ -59,10 +58,6 @@ export async function listRecentWorkspaces(): Promise<WorkspaceSummary[]> {
 
 export async function removeRecentWorkspace(path: string): Promise<void> {
   return invoke("remove_recent_workspace", { path });
-}
-
-export async function preparePiIntegration(): Promise<PiPreparationResult> {
-  return invoke("prepare_pi_integration");
 }
 
 // ─── Files ───────────────────────────────────────────────────────
@@ -226,7 +221,6 @@ export interface SessionStartRequest {
   route: ModelRoute;
   model?: string;
   label?: string;
-  codex_bin?: string;
 }
 
 export async function sessionStart(request: SessionStartRequest): Promise<string> {
@@ -263,8 +257,8 @@ export async function listOllamaModels(): Promise<OllamaModel[]> {
 
 // ─── Harnesses ───────────────────────────────────────────────────
 
-export async function probeHarnesses(codexBin?: string): Promise<HarnessStatus[]> {
-  return invoke("probe_harnesses", { codexBin });
+export async function probeHarnesses(): Promise<HarnessStatus[]> {
+  return invoke("probe_harnesses");
 }
 
 export async function updateHarness(request: HarnessUpdateRequest): Promise<HarnessUpdateResult> {

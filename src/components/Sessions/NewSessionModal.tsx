@@ -18,7 +18,7 @@ function ModeButton({ label, selected, onClick }: { label: string; selected: boo
 }
 
 export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalProps) {
-  const [host, setHost] = useState<AgentHost>("claude");
+  const host: AgentHost = "claude";
   const [route, setRoute] = useState<ModelRoute>("native");
   const [model, setModel] = useState("");
   const [label, setLabel] = useState("");
@@ -46,20 +46,6 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
 
   const ensureModelsLoaded = () => {
     if (models.length === 0 && !modelsLoading) void refreshModels();
-  };
-
-  const selectHost = (next: AgentHost) => {
-    setHost(next);
-    if (next === "pi") {
-      setRoute("ollama");
-      ensureModelsLoaded();
-      return;
-    }
-    if (next === "codex") {
-      setRoute("native");
-      return;
-    }
-    if (route === "ollama") ensureModelsLoaded();
   };
 
   const handleStart = async () => {
@@ -91,28 +77,19 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
     >
       <div role="dialog" aria-modal="true" aria-labelledby="start-session-title" className="lt-modal-box" style={{ width: "min(480px, 100%)" }}>
         <h2 id="start-session-title">Start a session</h2>
-        <p>An interactive terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
-
-        <Eyebrow>Agent</Eyebrow>
-        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          <ModeButton label="Claude Code" selected={host === "claude"} onClick={() => selectHost("claude")} />
-          <ModeButton label="Codex" selected={host === "codex"} onClick={() => selectHost("codex")} />
-          <ModeButton label="Pi" selected={host === "pi"} onClick={() => selectHost("pi")} />
-        </div>
+        <p>An interactive Claude Code terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
 
         <Eyebrow>Connection</Eyebrow>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          {host !== "pi" && <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />}
-          {host !== "codex" && (
-            <ModeButton
-              label="Ollama"
-              selected={route === "ollama"}
-              onClick={() => {
-                setRoute("ollama");
-                ensureModelsLoaded();
-              }}
-            />
-          )}
+          <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />
+          <ModeButton
+            label="Ollama"
+            selected={route === "ollama"}
+            onClick={() => {
+              setRoute("ollama");
+              ensureModelsLoaded();
+            }}
+          />
         </div>
 
         {route === "ollama" && (

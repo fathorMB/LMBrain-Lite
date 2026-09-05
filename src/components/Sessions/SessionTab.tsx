@@ -8,7 +8,7 @@ export interface SessionTabProps {
   onClose: () => void;
 }
 
-const HOST_SHORT: Record<string, string> = { claude: "CC", codex: "CX", pi: "Pi" };
+const HOST_SHORT: Record<string, string> = { claude: "CC" };
 
 /** One row in the session list. Not a real <button>: it holds a close button. */
 export function SessionTab({ session, active, onSelect, onClose }: SessionTabProps) {

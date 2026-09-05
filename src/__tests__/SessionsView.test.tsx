@@ -25,7 +25,7 @@ const runningSession: SessionInfo = {
 const exitedSession: SessionInfo = {
   id: "session-2",
   label: "Backend work",
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status: "exited",
@@ -75,7 +75,7 @@ describe("SessionsView", () => {
     vi.mocked(listOllamaModels).mockResolvedValue([
       { name: "qwen3.5:cloud", cloud: true, capabilities: ["tools"] },
     ]);
-    mockWorkspace.createSession.mockResolvedValue("session-pi");
+    mockWorkspace.createSession.mockResolvedValue("session-ollama");
   });
 
   it("copies the template pointer when the workspace kit has the template", async () => {
@@ -181,11 +181,35 @@ describe("SessionsView", () => {
     expect(overlay?.classList.contains("lt-modal")).toBe(true);
   });
 
-  it("loads Ollama models when Pi is selected and submits the Pi route", async () => {
+  it("offers only the native and Ollama routes for Claude Code", () => {
     render(<SessionsView active />);
 
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Pi" }));
+    const modes = screen.getAllByRole("button", { pressed: true }).concat(screen.getAllByRole("button", { pressed: false }));
+    expect(modes.map((button) => button.textContent)).toEqual(["Native", "Ollama"]);
+  });
+
+  it("submits a native Claude session without a model", async () => {
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(mockWorkspace.createSession).toHaveBeenCalledWith({
+        host: "claude",
+        route: "native",
+        model: undefined,
+        label: "",
+      })
+    );
+    expect(listOllamaModels).not.toHaveBeenCalled();
+  });
+
+  it("loads Ollama models when the Ollama route is selected and submits it", async () => {
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ollama" }));
 
     await waitFor(() => expect(listOllamaModels).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("option", { name: "qwen3.5:cloud" })).toBeDefined();
@@ -193,25 +217,24 @@ describe("SessionsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() =>
       expect(mockWorkspace.createSession).toHaveBeenCalledWith({
-        host: "pi",
+        host: "claude",
         route: "ollama",
         model: "qwen3.5:cloud",
-        codex_bin: undefined,
         label: "",
       })
     );
   });
 
-  it("keeps the modal open and shows Pi launch errors", async () => {
-    mockWorkspace.createSession.mockRejectedValueOnce("Pi MCP prerequisite is missing");
+  it("keeps the modal open and shows launch errors", async () => {
+    mockWorkspace.createSession.mockRejectedValueOnce("Ollama is not reachable at http://localhost:11434.");
     render(<SessionsView active />);
 
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Pi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ollama" }));
     await screen.findByRole("option", { name: "qwen3.5:cloud" });
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
 
-    expect(await screen.findByText("Pi MCP prerequisite is missing")).toBeDefined();
+    expect(await screen.findByText("Ollama is not reachable at http://localhost:11434.")).toBeDefined();
     expect(screen.getByRole("dialog", { name: "Start a session" })).toBeDefined();
   });
 

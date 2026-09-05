@@ -56,14 +56,6 @@
   font-size: 12px;
   flex: none;
 }
-.lt-sess-host--codex {
-  background: rgba(167, 139, 250, 0.12);
-  color: var(--violet);
-}
-.lt-sess-host--pi {
-  background: rgba(52, 211, 153, 0.12);
-  color: var(--good);
-}
 .lt-sess-label {
   font-weight: 700;
   font-size: 13px;

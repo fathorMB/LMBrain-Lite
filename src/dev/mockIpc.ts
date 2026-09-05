@@ -35,28 +35,6 @@ const visualHarnesses = [
     install_url: "https://example.com/claude",
     install_command: "npm install -g @anthropic-ai/claude-code",
   },
-  {
-    host: "codex",
-    label: "Codex",
-    state: "installed",
-    executable: "C:\\Tools\\codex.exe",
-    version: "0.144.1",
-    detail: null,
-    probed_at: "2026-07-11T10:00:00+02:00",
-    install_url: "https://example.com/codex",
-    install_command: "npm install -g @openai/codex",
-  },
-  {
-    host: "pi",
-    label: "Pi",
-    state: "missing",
-    executable: null,
-    version: null,
-    detail: "Executable not found",
-    probed_at: "2026-07-11T10:00:00+02:00",
-    install_url: "https://example.com/pi",
-    install_command: "npm install -g @earendil-works/pi-coding-agent",
-  },
 ];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:
 // open http://localhost:5173/?mock . Sample data only; never bundled in

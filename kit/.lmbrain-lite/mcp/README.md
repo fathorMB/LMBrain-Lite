@@ -3,8 +3,7 @@
 The repository-scoped `lmbrain-lite-mcp` server is registered **automatically** when the LMBrain Lite app opens a workspace.
 
 - **Claude Code**: `.mcp.json` at the workspace root gets a `lmbrain-lite` server entry pointing at the binary with `--root <workspace>`.
-- **Codex**: `.codex/config.toml` gets `[mcp_servers.lmbrain-lite]`, and the workspace is trusted in the user's Codex config.
-- **Pi**: `.pi/mcp.json` gets the same entry.
+- **Antigravity**: the same entry is merged into its user-global `mcp_config.json` when an installation is detectable.
 
 The command resolves via `LMBRAIN_MCP_BIN`, then a binary next to the app executable, then `PATH`.
 

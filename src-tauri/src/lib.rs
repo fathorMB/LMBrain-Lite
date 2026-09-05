@@ -51,11 +51,8 @@ fn register_agent_hosts(root: &Path) {
     // Best-effort: never block opening a workspace if a registration cannot be written.
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
     let _ = commands::mcp_registration::register_mcp_server(root, &mcp_command);
-    let _ = commands::codex_registration::register_codex_mcp_server(root, &mcp_command);
-    let _ = commands::pi_registration::register_pi_mcp_server(root, &mcp_command);
     let _ = commands::antigravity_registration::register_antigravity_mcp_server(root, &mcp_command);
-    let _ = commands::codex_registration::ensure_codex_workspace_trusted(root);
-    let _ = commands::codex_registration::scaffold_agents_md(root);
+    let _ = commands::agents_md::scaffold_agents_md(root);
 }
 
 // ─── Workspace ────────────────────────────────────────────────────
@@ -195,18 +192,6 @@ fn set_claude_eli5_preference(
 ) -> Result<ClaudeEli5Preference, String> {
     let root = state.path_guard.get_root();
     state.claude_eli5.set_enabled(enabled, root.as_deref())
-}
-
-#[tauri::command]
-async fn prepare_pi_integration(
-    state: State<'_, AppState>,
-) -> Result<commands::pi_registration::PiPreparationResult, String> {
-    let root = workspace_root(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        commands::pi_registration::prepare_pi_mcp_extension(&root)
-    })
-    .await
-    .map_err(|error| format!("Pi preparation worker failed: {error}"))
 }
 
 // ─── Files ────────────────────────────────────────────────────────
@@ -538,16 +523,9 @@ fn session_start(
     request: SessionStartRequest,
 ) -> Result<String, String> {
     let root = workspace_root(&state)?;
-    if matches!(request.host, models::session::AgentHost::Pi) {
-        let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
-        commands::pi_registration::register_pi_mcp_server(&root, &mcp_command)
-            .map_err(|err| format!("Unable to register LMBrain Lite tools for Pi: {err}"))?;
-    }
-    if matches!(request.host, models::session::AgentHost::Claude) {
-        let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
-        let _ = commands::mcp_registration::register_mcp_server(&root, &mcp_command);
-    }
-    commands::sessions::preflight_session(&root, &request).map_err(|err| err.to_string())?;
+    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+    let _ = commands::mcp_registration::register_mcp_server(&root, &mcp_command);
+    commands::sessions::preflight_session(&request).map_err(|err| err.to_string())?;
     state
         .sessions
         .start(&root, app, request)
@@ -604,10 +582,8 @@ fn list_ollama_models() -> Result<Vec<OllamaModel>, String> {
 }
 
 #[tauri::command]
-async fn probe_harnesses(codex_bin: Option<String>) -> Result<Vec<HarnessStatus>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        commands::harnesses::probe_all(codex_bin.as_deref())
-    })
+async fn probe_harnesses() -> Result<Vec<HarnessStatus>, String> {
+    tauri::async_runtime::spawn_blocking(commands::harnesses::probe_all)
     .await
     .map_err(|error| format!("Harness probe worker failed: {error}"))
 }
@@ -624,7 +600,7 @@ async fn update_harness(
     let lease = state.harnesses.try_begin(&request.host)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _lease = lease;
-        commands::harnesses::update_harness(&request.host, request.codex_bin.as_deref())
+        commands::harnesses::update_harness(&request.host)
     })
     .await
     .map_err(|error| format!("Harness update worker failed: {error}"))?
@@ -732,7 +708,6 @@ pub fn run() {
             set_update_check_on_launch,
             get_claude_eli5_preference,
             set_claude_eli5_preference,
-            prepare_pi_integration,
             read_file,
             list_directory,
             parse_markdown,

@@ -99,13 +99,13 @@ export type GitInfo = { branch: string | null, is_clean: boolean | null, current
 
 export type ParsedDocument = { path: string, frontmatter: Record<string, unknown>, body: string, wikilinks: Array<string>, diagnostics: Array<string>, malformed: boolean, };
 
-export type AgentHost = "claude" | "codex" | "pi";
+export type AgentHost = "claude";
 
 export type ModelRoute = "native" | "ollama";
 
 export type SessionStatus = "running" | "exited";
 
-export type SessionStartRequest = { host: AgentHost, route: ModelRoute, model: string | null, label: string | null, codex_bin: string | null, };
+export type SessionStartRequest = { host: AgentHost, route: ModelRoute, model: string | null, label: string | null, };
 
 export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, model: string | null, status: SessionStatus, exit_code: number | null, };
 
@@ -143,7 +143,7 @@ export type HarnessProbeState = "installed" | "missing" | "error";
 
 export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, };
 
-export type HarnessUpdateRequest = { host: AgentHost, codex_bin: string | null, };
+export type HarnessUpdateRequest = { host: AgentHost, };
 
 export type HarnessUpdateResult = { host: AgentHost, success: boolean, already_current: boolean, before: HarnessStatus, after: HarnessStatus, exit_code: number | null, timed_out: boolean, stdout: string, stderr: string, };
 

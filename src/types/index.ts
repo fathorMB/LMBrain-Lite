@@ -59,7 +59,7 @@ export interface HarnessBrowserMcpReadiness {
 }
 
 export interface HarnessHostPlan {
-  host: "claude-code" | "codex" | "pi";
+  host: "claude-code";
   effective: {
     enabled: boolean;
     required_tools: string[];
@@ -90,13 +90,6 @@ export interface HarnessDriftEntry {
   state: "changed" | "missing";
   expected_digest: string;
   actual_digest: string | null;
-}
-
-export type PiPreparationStatus = "ready" | "installed" | "unavailable";
-
-export interface PiPreparationResult {
-  status: PiPreparationStatus;
-  message: string;
 }
 
 export type AppView =

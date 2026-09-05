@@ -15,7 +15,7 @@ const sessionA: SessionInfo = {
 const sessionB: SessionInfo = {
   id: "b",
   label: "Session B",
-  host: "codex",
+  host: "claude",
   route: "native",
   model: null,
   status: "running",

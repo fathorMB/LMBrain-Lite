@@ -6,7 +6,7 @@ LMBrain Lite is for projects run by **one coding agent** (the lead) that may spa
 
 ## First use in a new repository
 
-1. Open the repository in LMBrain Lite and select **Initialize kit**. This copies `.lmbrain-lite/` into the repository and registers the `lmbrain-lite-mcp` tools for Claude Code, Codex, and Pi.
+1. Open the repository in LMBrain Lite and select **Initialize kit**. This copies `.lmbrain-lite/` into the repository and registers the `lmbrain-lite-mcp` tools for Claude Code.
 2. Start the lead agent from **Sessions** (or in your own terminal).
 3. Give it `templates/lead-bootstrap-prompt.md`.
 4. Read its report. It will have personalized `PROJECT.md` and proposed the first milestone.
@@ -26,7 +26,7 @@ To change a task, a priority, or scope, tell the agent. The app does not edit ta
 - **Pulse**: active milestone, progress, blocked tasks, the last log lines, the agent note, diagnostics.
 - **Roadmap**: every milestone with its tasks. Approve and reorder here.
 - **Wiki**: `knowledge/`, milestone files, skills, and root documents.
-- **Sessions**: interactive terminals for the agent hosts installed on this machine.
+- **Sessions**: interactive Claude Code terminals, native or through a local Ollama model.
 
 Everything is Markdown under `.lmbrain-lite/`. Commit it with the repository so the state travels with the code.
 

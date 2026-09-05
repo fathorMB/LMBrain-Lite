@@ -69,7 +69,7 @@ export function WorkspacePreview({ appVersion }: { appVersion: string | null }) 
         <div>
           <i>2</i>
           <span>
-            Registers <code>lmbrain-lite-mcp</code> for Claude Code, Codex, and Pi in this repository.
+            Registers <code>lmbrain-lite-mcp</code> for Claude Code in this repository.
           </span>
         </div>
         <div>

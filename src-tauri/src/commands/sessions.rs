@@ -12,7 +12,6 @@ use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
 use crate::commands::mcp_registration::resolve_mcp_command_for_root;
-use crate::commands::pi_registration::{has_pinned_pi_mcp_extension, PI_MCP_EXTENSION_SOURCE};
 use crate::commands::process::hide_console;
 use crate::errors::AppError;
 use crate::models::session::{
@@ -282,7 +281,7 @@ struct LaunchSpec {
     args: Vec<String>,
 }
 
-pub fn preflight_session(cwd: &Path, request: &SessionStartRequest) -> Result<(), AppError> {
+pub fn preflight_session(request: &SessionStartRequest) -> Result<(), AppError> {
     validate_route(request)?;
 
     if matches!(request.route, ModelRoute::Ollama) {
@@ -301,35 +300,6 @@ pub fn preflight_session(cwd: &Path, request: &SessionStartRequest) -> Result<()
         }
     }
 
-    if matches!(request.host, AgentHost::Pi) {
-        let pi = require_command_on_path("pi")?;
-        let mut command = Command::new(&pi);
-        command
-            .arg("list")
-            .arg("--approve")
-            .current_dir(cwd)
-            .env("PI_OFFLINE", "1")
-            .env("PI_SKIP_VERSION_CHECK", "1")
-            .env("PI_TELEMETRY", "0");
-        hide_console(&mut command);
-        let output = command.output().map_err(|err| {
-            AppError::Session(format!(
-                "Unable to inspect Pi packages with `{}`: {err}",
-                pi.to_string_lossy()
-            ))
-        })?;
-        let package_list = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        if !output.status.success() || !has_pinned_pi_mcp_extension(&package_list) {
-            return Err(AppError::Session(format!(
-                "Pi MCP integration is not ready. Reopen the workspace to retry automatic preparation, or run `pi install {PI_MCP_EXTENSION_SOURCE} -l --approve` in this workspace, then retry."
-            )));
-        }
-    }
-
     Ok(())
 }
 
@@ -344,14 +314,6 @@ fn build_command(request: &SessionStartRequest, cwd: &Path) -> Result<CommandBui
         (AgentHost::Claude, ModelRoute::Native)
     ) {
         configure_lmbrain_mcp_environment(&mut builder, cwd);
-    }
-    if matches!(
-        (&request.host, &request.route),
-        (AgentHost::Pi, ModelRoute::Ollama)
-    ) {
-        builder.env("PI_OFFLINE", "1");
-        builder.env("PI_SKIP_VERSION_CHECK", "1");
-        builder.env("PI_TELEMETRY", "0");
     }
     builder.cwd(cwd);
     Ok(builder)
@@ -373,20 +335,6 @@ fn launch_spec(request: &SessionStartRequest, _cwd: &Path) -> Result<LaunchSpec,
                 required_ollama_model(request)?.to_string(),
             ],
         },
-        (AgentHost::Pi, ModelRoute::Ollama) => LaunchSpec {
-            program: "ollama".into(),
-            args: vec![
-                "launch".into(),
-                "pi".into(),
-                "--model".into(),
-                required_ollama_model(request)?.to_string(),
-            ],
-        },
-        (AgentHost::Codex, ModelRoute::Native) => LaunchSpec {
-            program: resolve_codex_command(request.codex_bin.as_deref()),
-            args: vec!["--no-alt-screen".into()],
-        },
-        _ => unreachable!("validated session route"),
     };
     Ok(spec)
 }
@@ -428,10 +376,7 @@ pub(crate) fn command_on_path(command: &str) -> Option<PathBuf> {
 fn validate_route(request: &SessionStartRequest) -> Result<(), AppError> {
     let valid = matches!(
         (&request.host, &request.route),
-        (AgentHost::Claude, ModelRoute::Native)
-            | (AgentHost::Claude, ModelRoute::Ollama)
-            | (AgentHost::Codex, ModelRoute::Native)
-            | (AgentHost::Pi, ModelRoute::Ollama)
+        (AgentHost::Claude, ModelRoute::Native) | (AgentHost::Claude, ModelRoute::Ollama)
     );
     if valid {
         Ok(())
@@ -480,73 +425,7 @@ fn default_label(request: &SessionStartRequest) -> String {
                 .filter(|value| !value.is_empty())
                 .map(|model| format!("Claude via {model}"))
                 .unwrap_or_else(|| "Claude via Ollama".to_string()),
-            (AgentHost::Codex, ModelRoute::Native) => "Codex".to_string(),
-            (AgentHost::Pi, ModelRoute::Ollama) => request
-                .model
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(|model| format!("Pi via {model}"))
-                .unwrap_or_else(|| "Pi via Ollama".to_string()),
-            _ => "Agent session".to_string(),
         })
-}
-
-pub fn resolve_codex_command(configured: Option<&str>) -> String {
-    if let Ok(value) = std::env::var("LMBRAIN_CODEX_BIN") {
-        if !value.trim().is_empty() {
-            return value;
-        }
-    }
-
-    if let Some(value) = configured.map(str::trim).filter(|value| !value.is_empty()) {
-        return value.to_string();
-    }
-
-    if let Some(installed) = newest_desktop_codex_command() {
-        return installed.to_string_lossy().into_owned();
-    }
-
-    codex_on_path().unwrap_or_else(|| "codex".to_string())
-}
-
-fn newest_desktop_codex_command() -> Option<PathBuf> {
-    let local_app_data = std::env::var_os("LOCALAPPDATA")?;
-    newest_desktop_codex_command_in(Path::new(&local_app_data))
-}
-
-fn newest_desktop_codex_command_in(local_app_data: &Path) -> Option<PathBuf> {
-    let bin_dir = local_app_data.join("OpenAI").join("Codex").join("bin");
-    let entries = std::fs::read_dir(bin_dir).ok()?;
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let candidate = entry
-                .path()
-                .join(if cfg!(windows) { "codex.exe" } else { "codex" });
-            let metadata = candidate.metadata().ok()?;
-            if !metadata.is_file() {
-                return None;
-            }
-            let modified = metadata.modified().ok()?;
-            Some((modified, candidate))
-        })
-        .max_by_key(|(modified, _)| *modified)
-        .map(|(_, path)| path)
-}
-
-fn codex_on_path() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    let candidates: &[&str] = if cfg!(windows) {
-        &["codex.exe", "codex"]
-    } else {
-        &["codex"]
-    };
-
-    std::env::split_paths(&path)
-        .flat_map(|dir| candidates.iter().map(move |name| dir.join(name)))
-        .find(|candidate| candidate.is_file())
-        .map(|candidate| candidate.to_string_lossy().into_owned())
 }
 
 fn spawn_output_reader(
@@ -764,10 +643,19 @@ mod tests {
     #[cfg(windows)]
     use super::kill_error_means_process_absent;
     use super::{
-        default_label, is_cloud_model, launch_spec, newest_desktop_codex_command_in,
-        parse_ollama_list_output, resolve_codex_command, validate_route, LaunchSpec,
+        default_label, is_cloud_model, launch_spec, parse_ollama_list_output, validate_route,
+        LaunchSpec,
     };
     use crate::models::session::{AgentHost, ModelRoute, SessionStartRequest};
+
+    fn request(route: ModelRoute, model: Option<&str>) -> SessionStartRequest {
+        SessionStartRequest {
+            host: AgentHost::Claude,
+            route,
+            model: model.map(str::to_string),
+            label: None,
+        }
+    }
 
     #[cfg(windows)]
     #[test]
@@ -785,7 +673,10 @@ mod tests {
 
     #[test]
     fn parses_ollama_list_rows() {
-        let output = "NAME                ID              SIZE      MODIFIED\nglm-5.1:cloud       abcdef          4.2 GB    2 hours ago\nqwen3:32b           987654          19 GB     4 days ago\n";
+        let output = "NAME                ID              SIZE      MODIFIED
+glm-5.1:cloud       abcdef          4.2 GB    2 hours ago
+qwen3:32b           987654          19 GB     4 days ago
+";
         let parsed = parse_ollama_list_output(output);
         assert_eq!(
             parsed,
@@ -795,57 +686,36 @@ mod tests {
 
     #[test]
     fn derives_default_labels_from_mode() {
-        let native = SessionStartRequest {
-            host: AgentHost::Claude,
-            route: ModelRoute::Native,
-            model: None,
-            label: None,
-            codex_bin: None,
-        };
-        let ollama = SessionStartRequest {
-            host: AgentHost::Claude,
-            route: ModelRoute::Ollama,
-            model: Some("glm-5.1:cloud".into()),
-            label: None,
-            codex_bin: None,
-        };
-        let codex = SessionStartRequest {
-            host: AgentHost::Codex,
-            route: ModelRoute::Native,
-            model: None,
-            label: None,
-            codex_bin: None,
-        };
-        let pi = SessionStartRequest {
-            host: AgentHost::Pi,
-            route: ModelRoute::Ollama,
-            model: Some("qwen3.5:cloud".into()),
-            label: None,
-            codex_bin: None,
-        };
+        let native = request(ModelRoute::Native, None);
+        let ollama = request(ModelRoute::Ollama, Some("glm-5.1:cloud"));
+        let mut labelled = request(ModelRoute::Native, None);
+        labelled.label = Some("  Lead · login flow ".into());
 
         assert_eq!(default_label(&native), "Claude");
         assert_eq!(default_label(&ollama), "Claude via glm-5.1:cloud");
-        assert_eq!(default_label(&codex), "Codex");
-        assert_eq!(default_label(&pi), "Pi via qwen3.5:cloud");
+        assert_eq!(default_label(&labelled), "Lead · login flow");
     }
 
     #[test]
-    fn builds_pi_ollama_launch_spec_with_discrete_arguments() {
-        let request = SessionStartRequest {
-            host: AgentHost::Pi,
-            route: ModelRoute::Ollama,
-            model: Some(" qwen3.5:cloud ".into()),
-            label: None,
-            codex_bin: None,
-        };
+    fn builds_native_and_ollama_launch_specs_with_discrete_arguments() {
         assert_eq!(
-            launch_spec(&request, Path::new("/workspace")).unwrap(),
+            launch_spec(&request(ModelRoute::Native, None), Path::new("/workspace")).unwrap(),
+            LaunchSpec {
+                program: "claude".into(),
+                args: Vec::new(),
+            }
+        );
+        assert_eq!(
+            launch_spec(
+                &request(ModelRoute::Ollama, Some(" qwen3.5:cloud ")),
+                Path::new("/workspace")
+            )
+            .unwrap(),
             LaunchSpec {
                 program: "ollama".into(),
                 args: vec![
                     "launch".into(),
-                    "pi".into(),
+                    "claude".into(),
                     "--model".into(),
                     "qwen3.5:cloud".into(),
                 ],
@@ -854,50 +724,10 @@ mod tests {
     }
 
     #[test]
-    fn launches_codex_inline_to_preserve_xterm_scrollback() {
-        let request = SessionStartRequest {
-            host: AgentHost::Codex,
-            route: ModelRoute::Native,
-            model: None,
-            label: None,
-            codex_bin: Some("codex-custom".into()),
-        };
-        assert_eq!(
-            launch_spec(&request, Path::new("/workspace")).unwrap(),
-            LaunchSpec {
-                program: "codex-custom".into(),
-                args: vec!["--no-alt-screen".into()],
-            }
-        );
-    }
-
-    #[test]
-    fn rejects_unsupported_host_route_combinations_and_missing_models() {
-        let pi_native = SessionStartRequest {
-            host: AgentHost::Pi,
-            route: ModelRoute::Native,
-            model: None,
-            label: None,
-            codex_bin: None,
-        };
-        let codex_ollama = SessionStartRequest {
-            host: AgentHost::Codex,
-            route: ModelRoute::Ollama,
-            model: Some("qwen".into()),
-            label: None,
-            codex_bin: None,
-        };
-        let pi_without_model = SessionStartRequest {
-            host: AgentHost::Pi,
-            route: ModelRoute::Ollama,
-            model: Some("  ".into()),
-            label: None,
-            codex_bin: None,
-        };
-
-        assert!(validate_route(&pi_native).is_err());
-        assert!(validate_route(&codex_ollama).is_err());
-        assert!(launch_spec(&pi_without_model, Path::new("/workspace")).is_err());
+    fn rejects_missing_ollama_models() {
+        let without_model = request(ModelRoute::Ollama, Some("  "));
+        assert!(validate_route(&without_model).is_ok());
+        assert!(launch_spec(&without_model, Path::new("/workspace")).is_err());
     }
 
     #[test]
@@ -905,27 +735,5 @@ mod tests {
         assert!(is_cloud_model("glm-5.1:cloud", None));
         assert!(is_cloud_model("qwen3:32b", Some("api.ollama.ai")));
         assert!(!is_cloud_model("qwen3:32b", Some("localhost")));
-    }
-
-    #[test]
-    fn detects_newest_desktop_codex_binary() {
-        let dir = tempfile::tempdir().unwrap();
-        let old_dir = dir.path().join("OpenAI/Codex/bin/old");
-        let new_dir = dir.path().join("OpenAI/Codex/bin/new");
-        std::fs::create_dir_all(&old_dir).unwrap();
-        std::fs::create_dir_all(&new_dir).unwrap();
-        let binary = if cfg!(windows) { "codex.exe" } else { "codex" };
-        std::fs::write(old_dir.join(binary), "").unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        std::fs::write(new_dir.join(binary), "").unwrap();
-
-        let detected = newest_desktop_codex_command_in(dir.path()).unwrap();
-        assert_eq!(detected, new_dir.join(binary));
-    }
-
-    #[test]
-    fn codex_resolver_honors_configured_path() {
-        let configured = resolve_codex_command(Some(r"E:\Tools\codex.exe"));
-        assert_eq!(configured, r"E:\Tools\codex.exe");
     }
 }
