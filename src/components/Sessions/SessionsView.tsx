@@ -22,7 +22,17 @@ const STARTERS: Array<{ title: string; text: string; hint: string }> = [
   {
     title: "Resume the active milestone",
     hint: "Any later session",
-    text: "Call lite_digest, then continue the active milestone task by task. Log as you go.",
+    text: "Read .lmbrain-lite/templates/resume-milestone-prompt.md and follow it.",
+  },
+  {
+    title: "Invite a dreaming session",
+    hint: "Bounded observation pass · writes only to the dream journal",
+    text: "Read .lmbrain-lite/templates/dreaming-session-prompt.md and follow it.",
+  },
+  {
+    title: "Carve out an isolated feature",
+    hint: "Hand a slice to a second agent · review it here after",
+    text: "Read .lmbrain-lite/templates/carve-out-prompt.md and follow it.",
   },
 ];
 
@@ -78,7 +88,7 @@ export function SessionsView({ active }: SessionsViewProps) {
           <Icon name="plus" size={14} />
           New session
         </button>
-        <Card flat>
+        <Card flat className="lt-starters">
           <Eyebrow>Start with</Eyebrow>
           <div className="lt-list">
             {STARTERS.map((starter) => (
@@ -87,7 +97,7 @@ export function SessionsView({ active }: SessionsViewProps) {
                   <div className="lt-item-t">{starter.title}</div>
                   <div className="lt-item-s">{starter.hint}</div>
                 </div>
-                <button type="button" className="lt-btn lt-btn--ghost" onClick={() => void copy(starter.text)}>
+                <button type="button" className="lt-btn lt-btn--ghost" aria-label={`Copy ${starter.title}`} onClick={() => void copy(starter.text)}>
                   Copy
                 </button>
               </div>
