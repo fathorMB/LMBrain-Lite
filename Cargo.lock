@@ -1969,7 +1969,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lmbrain"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "glob",
@@ -1999,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "lmbrain-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "fs2",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "lmbrain-lite-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lmbrain-core",
  "serde",
