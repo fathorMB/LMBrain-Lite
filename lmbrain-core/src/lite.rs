@@ -1290,7 +1290,11 @@ mod tests {
     #[test]
     fn every_milestone_mutation_refuses_malformed_state_with_path() {
         let dir = workspace();
-        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        // The mutations resolve the workspace through PathGuard, so the path they
+        // report is canonical. On Windows a temporary directory can reach us as an
+        // 8.3 short name, which the raw tempdir path would keep and the error would not.
+        let root = PathGuard::new(dir.path()).unwrap();
+        let path = root.root().join(MILESTONES_DIR).join("M-01.md");
         fs::write(&path, "---\nid: wrong\ntitle: Broken\nstatus: proposed\npriority: 1\n---\n## Tasks\n- [ ] T-01 One\n").unwrap();
         let before = fs::read(&path).unwrap();
         let errors = [
