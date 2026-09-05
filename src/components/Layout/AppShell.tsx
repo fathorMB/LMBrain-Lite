@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { DotGrid } from "./DotGrid";
 import { TitleBar } from "./TitleBar";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { getUpdateSettings } from "../../lib/commands";
+import { check as checkForUpdates } from "../../lib/updates";
 import { Icon } from "../Shared/Icon";
 import "./shell.css";
 
@@ -43,6 +45,17 @@ const FULL_BLEED = new Set(["wiki", "graph", "repository", "environment", "setti
 
 export function AppShell() {
   const { state, setWorkspaceNotice } = useWorkspace();
+
+  // After the window is up, never before: a hung request must not delay start-up.
+  useEffect(() => {
+    getUpdateSettings()
+      .then((settings) => {
+        if (settings.check_on_launch) void checkForUpdates();
+      })
+      .catch(() => {
+        // Not running under Tauri, or preferences unreadable: no automatic check.
+      });
+  }, []);
   const [viewRefreshRevision, setViewRefreshRevision] = useState(0);
   const [sessionsLoaded, setSessionsLoaded] = useState(state.view === "sessions");
   if (state.view === "sessions" && !sessionsLoaded) {

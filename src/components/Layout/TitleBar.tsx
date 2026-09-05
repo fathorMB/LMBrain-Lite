@@ -2,6 +2,7 @@ import { Icon } from "../Shared/Icon";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { UpdateBadge } from "../Updates/UpdateBadge";
 import "./titlebar.css";
 
 /**
@@ -64,6 +65,7 @@ export function TitleBar() {
             <i /> {ws.name}
           </span>
         )}
+        <UpdateBadge />
       </div>
       <div className="lt-titlebar-controls">
         <button type="button" aria-label="Minimize" title="Minimize" onClick={call("minimize")}>
