@@ -153,6 +153,21 @@ describe("Pulse kit migration card", () => {
     expect(screen.queryByRole("button", { name: "Migrate now" })).toBeNull();
   });
 
+  it("withholds one-click migration when local edits cannot be ruled out", async () => {
+    // A kit installed before baselines existed has none, so every difference is
+    // unverified. Reporting that as "no local edits" would be a false all-clear.
+    setWorkspace("migration-available");
+    vi.mocked(previewKitMigration).mockResolvedValue({
+      ...preview,
+      items: preview.items.map((item) => ({ ...item, classification: "kit-owned-unverified" })),
+    });
+    render(<KitMigrationCard />);
+    expect(await screen.findByText(/cannot be checked for local edits/)).toBeVisible();
+    expect(screen.queryByText(/None carry local edits/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Migrate now" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Copy migration prompt/ })).toBeVisible();
+  });
+
   it("copies a Lite migration prompt", async () => {
     setWorkspace("migration-available");
     render(<KitMigrationCard />);
