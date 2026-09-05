@@ -5,6 +5,7 @@ import { listOllamaModels } from "../lib/commands";
 import type { SessionInfo } from "../types";
 
 const mockWorkspace = vi.hoisted(() => ({
+  showToast: vi.fn(),
   closeSession: vi.fn(),
   createSession: vi.fn(),
   setActiveSession: vi.fn(),
@@ -50,6 +51,7 @@ vi.mock("../hooks/useWorkspace", () => ({
       sessions: [runningSession, exitedSession, failedSession],
       activeSessionId: "session-1",
     },
+    showToast: mockWorkspace.showToast,
     createSession: mockWorkspace.createSession,
     closeSession: mockWorkspace.closeSession,
     setActiveSession: mockWorkspace.setActiveSession,
@@ -69,6 +71,26 @@ describe("SessionsView", () => {
       { name: "qwen3.5:cloud", cloud: true, capabilities: ["tools"] },
     ]);
     mockWorkspace.createSession.mockResolvedValue("session-pi");
+  });
+
+  it("renders all kit starters and copies each template pointer with a toast", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<SessionsView active />);
+    const starters = [
+      ["Lead bootstrap prompt", "lead-bootstrap-prompt"],
+      ["Resume the active milestone", "resume-milestone-prompt"],
+      ["Invite a dreaming session", "dreaming-session-prompt"],
+      ["Carve out an isolated feature", "carve-out-prompt"],
+    ];
+    for (const [title, template] of starters) {
+      expect(screen.getByText(title)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: `Copy ${title}` }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`Read .lmbrain-lite/templates/${template}.md and follow it.`));
+    }
+    await waitFor(() => expect(mockWorkspace.showToast).toHaveBeenCalledTimes(4));
+    expect(mockWorkspace.showToast).toHaveBeenLastCalledWith("Copied. Paste it into the agent session.");
+    expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
   });
 
   it("renders tabs for each session", () => {
