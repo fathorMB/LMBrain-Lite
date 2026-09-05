@@ -16,7 +16,7 @@ describe("MarkdownRenderer integration", () => {
     // Resolved wikilink: rendered as span with dashed border-bottom
     const spans = container.querySelectorAll("span");
     const resolvedSpan = Array.from(spans).find(
-      (s) => s.style.borderBottom && s.style.borderBottom.includes("dashed")
+      (s) => s.classList.contains("lt-wikilink-resolved")
     );
     expect(resolvedSpan).toBeDefined();
     expect(resolvedSpan!.textContent).toContain("ADR-001");
@@ -42,7 +42,7 @@ describe("MarkdownRenderer integration", () => {
     // Unresolved wikilink: rendered as span without dashed border
     const spans = container.querySelectorAll("span");
     const unresolvedSpan = Array.from(spans).find(
-      (s) => s.style.cursor === "default"
+      (s) => s.classList.contains("lt-wikilink-missing")
     );
     expect(unresolvedSpan).toBeDefined();
     expect(unresolvedSpan!.textContent).toContain("MISSING-ADR");
@@ -51,7 +51,7 @@ describe("MarkdownRenderer integration", () => {
     // Should NOT have role="button"
     expect(unresolvedSpan!.getAttribute("role")).toBeNull();
     // Should have muted color, routed through the shared text token
-    expect(unresolvedSpan!.style.color).toBe("var(--text-tertiary)");
+    expect(unresolvedSpan).toHaveClass("lt-wikilink-missing");
     // Click should NOT invoke handler
     unresolvedSpan!.click();
     expect(handler).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe("MarkdownRenderer integration", () => {
     );
     const spans = container.querySelectorAll("span");
     const resolvedSpan = Array.from(spans).find(
-      (s) => s.style.borderBottom && s.style.borderBottom.includes("dashed")
+      (s) => s.classList.contains("lt-wikilink-resolved")
     );
     expect(resolvedSpan).toBeDefined();
     expect(resolvedSpan!.textContent).toContain("the specification");
@@ -89,10 +89,10 @@ describe("MarkdownRenderer integration", () => {
     );
     const spans = container.querySelectorAll("span");
     const resolvedSpans = Array.from(spans).filter(
-      (s) => s.style.borderBottom && s.style.borderBottom.includes("dashed")
+      (s) => s.classList.contains("lt-wikilink-resolved")
     );
     const unresolvedSpans = Array.from(spans).filter(
-      (s) => s.style.cursor === "default"
+      (s) => s.classList.contains("lt-wikilink-missing")
     );
     expect(resolvedSpans.length).toBe(1);
     expect(unresolvedSpans.length).toBe(1);
@@ -107,7 +107,7 @@ describe("MarkdownRenderer integration", () => {
     );
     const spans = container.querySelectorAll("span");
     const resolvedSpan = Array.from(spans).find(
-      (s) => s.style.borderBottom && s.style.borderBottom.includes("dashed")
+      (s) => s.classList.contains("lt-wikilink-resolved")
     );
     expect(resolvedSpan).toBeDefined();
     expect(() => resolvedSpan!.click()).not.toThrow();
@@ -136,7 +136,7 @@ describe("MarkdownRenderer integration", () => {
     const { container } = render(<MarkdownRenderer content="> A quote" />);
     const divs = container.querySelectorAll("div");
     const quoteDiv = Array.from(divs).find(
-      (d) => d.style.borderLeft && d.textContent?.includes("A quote")
+      (d) => d.classList.contains("lt-markdown-quote") && d.textContent?.includes("A quote")
     );
     expect(quoteDiv).toBeDefined();
   });

@@ -55,10 +55,10 @@ describe("PageShell archetypes", () => {
 });
 
 describe("PageHeader", () => {
-  it("renders one page title, with optional description and actions", () => {
+  it("renders body actions without repeating the top bar title", () => {
     render(<PageHeader title="Decisions" description="Records" actions={<button>New</button>} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Decisions" })).toBeTruthy();
-    expect(screen.getByText("Records")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.queryByText("Records")).toBeNull();
     expect(screen.getByRole("button", { name: "New" })).toBeTruthy();
   });
 

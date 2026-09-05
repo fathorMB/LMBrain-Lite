@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
 import "./RefreshButton.css";
+import { Icon } from "./Shared/Icon";
 
 interface RefreshButtonProps {
   loading: boolean;
@@ -12,33 +12,12 @@ export function RefreshButton({ loading, onClick }: RefreshButtonProps) {
       type="button"
       onClick={() => void onClick()}
       disabled={loading}
-      style={{ ...buttonStyle, opacity: loading ? 0.6 : 1 }}
+      className={["lt-refresh-button-3", (loading ? "lt-refresh-button-1" : "lt-refresh-button-2")].filter(Boolean).join(" ")}
     >
-      <i
-        aria-hidden="true"
-        className={`material-symbols-outlined ${loading ? "spin-icon" : ""}`}
-        style={{ fontSize: 16 }}
-      >
-        refresh
-      </i>
+      <Icon name="refresh" size={16}
+        className={` ${loading ? "spin-icon" : ""}`}
+       />
       Refresh
     </button>
   );
 }
-
-const buttonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  alignSelf: "flex-start",
-  flexShrink: 0,
-  gap: 6,
-  border: "1px solid #302a39",
-  borderRadius: 7,
-  background: "#19151f",
-  color: "var(--text-secondary)",
-  padding: "7px 12px",
-  fontSize: "var(--text-sm)",
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-};

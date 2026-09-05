@@ -1,3 +1,4 @@
+import "./EnvironmentView.css";
 import { useCallback, useEffect, useState } from "react";
 import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } from "../../lib/commands";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
@@ -45,12 +46,12 @@ export function EnvironmentView() {
   const approvalKind = approval?.state === "approved" ? "approved" : approval?.state === "stale" ? "warn" : approval?.state === "approval-required" ? "proposed" : "neutral";
 
   return (
-    <div style={{ height: "100%", overflow: "auto", padding: "24px 26px 40px" }} className="lt-stack">
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span className="lt-dim" style={{ fontSize: 12.5, maxWidth: "70ch" }}>
+    <div  className={["lt-stack", "lt-environment-view-1"].filter(Boolean).join(" ")}>
+      <div className="lt-environment-view-2">
+        <span className={["lt-dim", "lt-environment-view-3"].filter(Boolean).join(" ")} >
           Read-only. The agent manages the manifest with the <code>harness_*</code> MCP tools: approve, apply, revoke. This page never writes anything.
         </span>
-        <button type="button" className="lt-btn" onClick={() => void refresh()} disabled={busy} style={{ marginLeft: "auto" }}>
+        <button type="button" className={["lt-btn", "lt-environment-view-4"].filter(Boolean).join(" ")} onClick={() => void refresh()} disabled={busy} >
           Refresh
         </button>
       </div>
@@ -61,7 +62,7 @@ export function EnvironmentView() {
         </div>
       )}
       {busy && !approval && (
-        <p role="status" className="lt-dim" style={{ fontSize: 12.5 }}>
+        <p role="status" className={["lt-dim", "lt-environment-view-5"].filter(Boolean).join(" ")} >
           Loading environment status…
         </p>
       )}
@@ -69,7 +70,7 @@ export function EnvironmentView() {
       {approval?.state === "unconfigured" && (
         <Card dashed flat>
           <h3>No harness manifest</h3>
-          <p className="lt-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
+          <p className={["lt-muted", "lt-environment-view-6"].filter(Boolean).join(" ")} >
             This project has not opted into governed harness configuration. The agent can create <code>.lmbrain-lite/HARNESSES.json</code> with{" "}
             <code>harness_config_validate</code> and <code>harness_config_set</code>.
           </p>
@@ -81,13 +82,13 @@ export function EnvironmentView() {
           <div className="lt-grid lt-g21">
             <Card>
               <Eyebrow>Approval</Eyebrow>
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <div className="lt-environment-view-7">
                 <Pill kind={approvalKind}>{approval.state}</Pill>
-                <span className="lt-mono lt-dim" style={{ fontSize: 11.5, overflowWrap: "anywhere" }}>
+                <span className={["lt-mono lt-dim", "lt-environment-view-8"].filter(Boolean).join(" ")} >
                   {approval.manifest_digest ?? "no digest"}
                 </span>
               </div>
-              <dl className="lt-kv" style={{ marginTop: 12 }}>
+              <dl className={["lt-kv", "lt-environment-view-9"].filter(Boolean).join(" ")} >
                 <dt>Approved digest</dt>
                 <dd>{approval.approved_digest ?? "None"}</dd>
                 <dt>Approved at</dt>
@@ -105,7 +106,7 @@ export function EnvironmentView() {
                   {drift.map((entry) => (
                     <div className="lt-item" key={entry.path}>
                       <Pill kind="warn">{entry.state}</Pill>
-                      <div className="lt-item-grow lt-mono" style={{ fontSize: 12 }}>
+                      <div className={["lt-item-grow lt-mono", "lt-environment-view-10"].filter(Boolean).join(" ")} >
                         {entry.path}
                       </div>
                     </div>
@@ -113,7 +114,7 @@ export function EnvironmentView() {
                 </div>
               )}
               {plan?.has_conflicts && (
-                <div className="lt-critbox" role="alert" style={{ marginTop: 10 }}>
+                <div className={["lt-critbox", "lt-environment-view-11"].filter(Boolean).join(" ")} role="alert">
                   Native configuration conflicts exist. The agent must resolve them before approval or apply.
                 </div>
               )}
@@ -123,37 +124,37 @@ export function EnvironmentView() {
           <div className="lt-grid lt-g3e">
             {plan?.hosts.map((host) => (
               <Card key={host.host}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div className="lt-environment-view-12">
                   <h3>{HOST_LABELS[host.host] ?? host.host}</h3>
                   <Pill kind={host.ready ? "done" : "warn"}>{host.ready ? "ready" : "needs attention"}</Pill>
                 </div>
-                <div className="lt-muted" style={{ fontSize: 12.5, marginTop: 6 }}>
+                <div className={["lt-muted", "lt-environment-view-13"].filter(Boolean).join(" ")} >
                   {host.supported_capabilities.length ? `Capabilities: ${host.supported_capabilities.join(", ")}` : "No extra capabilities"}
                 </div>
                 {host.lsp && (
-                  <div className="lt-dim" style={{ fontSize: 12, marginTop: 4 }}>
+                  <div className={["lt-dim", "lt-environment-view-14"].filter(Boolean).join(" ")} >
                     LSP: {host.lsp.state} · prerequisite {host.lsp.prerequisite_ready ? "ready" : "missing"}
                   </div>
                 )}
                 {host.browser_mcp && (
-                  <div style={{ fontSize: 12, marginTop: 4, color: host.browser_mcp.state === "prerequisite-ready" ? "var(--good)" : "var(--warn)" }}>
+                  <div className={["lt-environment-view-14", (host.browser_mcp.state === "prerequisite-ready" ? "lt-environment-view-15" : "lt-environment-view-16")].filter(Boolean).join(" ")} >
                     Browser MCP ({host.browser_mcp.provider}): {host.browser_mcp.state} · {host.browser_mcp.detail}
                   </div>
                 )}
                 {host.tools.length > 0 && (
-                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 2 }}>
+                  <div className="lt-environment-view-17">
                     {host.tools.map((tool) => (
-                      <div key={tool.tool} className="lt-mono" style={{ fontSize: 11.5, color: tool.available ? "var(--good)" : "var(--warn)" }}>
+                      <div key={tool.tool} className={["lt-mono", "lt-environment-view-18", (tool.available ? "lt-environment-view-15" : "lt-environment-view-16")].filter(Boolean).join(" ")} >
                         {tool.tool}: {tool.available ? "available" : "missing"}
                       </div>
                     ))}
                   </div>
                 )}
                 {host.native_files.map((file) => (
-                  <div key={file.path} style={{ marginTop: 8, padding: 8, borderRadius: 7, background: "rgba(128,168,196,.05)", fontSize: 12 }}>
+                  <div key={file.path} className="lt-environment-view-19">
                     <Pill kind={file.action === "conflicted" ? "crit" : file.action === "preserved" ? "neutral" : "approved"}>{file.action}</Pill>{" "}
                     <span className="lt-mono">{file.path}</span>
-                    <div className="lt-dim" style={{ marginTop: 4 }}>
+                    <div className={["lt-dim", "lt-environment-view-20"].filter(Boolean).join(" ")} >
                       {file.detail}
                     </div>
                   </div>

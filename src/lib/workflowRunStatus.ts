@@ -8,6 +8,7 @@
  */
 
 export interface WorkflowRunStatusStyle {
+  className: string;
   label: string;
   color: string;
   bg: string;
@@ -21,6 +22,7 @@ const style = (
   icon: string,
   spin = false,
 ): WorkflowRunStatusStyle => ({
+  className: `lt-workflow-${color.slice(1)}`,
   label,
   color,
   bg: `${color}1f`,

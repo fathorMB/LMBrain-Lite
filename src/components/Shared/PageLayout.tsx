@@ -33,15 +33,11 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+/** TopBar owns the page title and subtitle. Body headers contain actions only. */
+export function PageHeader({ title, actions }: PageHeaderProps) {
+  if (!actions) return null;
   return (
-    <header className="lm-page-header">
-      <div>
-        <h1 className="lm-page-header__title">{title}</h1>
-        {description !== undefined && description !== null && (
-          <p className="lm-page-header__description">{description}</p>
-        )}
-      </div>
+    <header className="lm-page-header" aria-label={typeof title === "string" ? `${title} actions` : "Page actions"}>
       {actions ? <div className="lm-page-header__actions">{actions}</div> : null}
     </header>
   );

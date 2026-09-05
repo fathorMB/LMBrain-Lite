@@ -1,3 +1,4 @@
+import { Icon } from "../Shared/Icon";
 interface ModalCloseButtonProps {
   label: string;
   onClick: () => void;
@@ -6,7 +7,7 @@ interface ModalCloseButtonProps {
 export function ModalCloseButton({ label, onClick }: ModalCloseButtonProps) {
   return (
     <button type="button" className="modal-close-button" aria-label={label} onClick={onClick}>
-      <i className="material-symbols-outlined" aria-hidden="true">close</i>
+      <Icon name="close" />
     </button>
   );
 }

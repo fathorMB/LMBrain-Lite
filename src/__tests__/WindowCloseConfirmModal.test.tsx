@@ -38,7 +38,7 @@ describe("WindowCloseConfirmModal", () => {
   it("renders an application-styled confirmation for every open session tab", () => {
     render(<WindowCloseConfirmModal />);
 
-    expect(screen.getByRole("dialog", { name: "Close LMBrain?" })).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Close LMBrain Lite?" })).toBeDefined();
     expect(screen.getByText(/2 agent sessions are still open/)).toBeDefined();
     expect(document.activeElement).toBe(screen.getByText("Keep app open"));
   });
@@ -56,7 +56,7 @@ describe("WindowCloseConfirmModal", () => {
   it("stops the watcher and running sessions before destroying the window", async () => {
     render(<WindowCloseConfirmModal />);
 
-    fireEvent.click(screen.getByText("Close LMBrain"));
+    fireEvent.click(screen.getByText("Close LMBrain Lite"));
 
     await waitFor(() => expect(mocks.destroy).toHaveBeenCalledTimes(1));
     expect(mocks.stopWatcher).toHaveBeenCalledTimes(1);
@@ -68,7 +68,7 @@ describe("WindowCloseConfirmModal", () => {
     mocks.sessionKill.mockRejectedValueOnce(new Error("kill failed"));
     render(<WindowCloseConfirmModal />);
 
-    fireEvent.click(screen.getByText("Close LMBrain"));
+    fireEvent.click(screen.getByText("Close LMBrain Lite"));
     await screen.findByText("Close anyway");
 
     expect(mocks.destroy).not.toHaveBeenCalled();

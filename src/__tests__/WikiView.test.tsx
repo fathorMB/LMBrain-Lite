@@ -123,7 +123,7 @@ describe("WikiView link-resolution integration", () => {
     expect(existing.getAttribute("tabindex")).toBe("0");
     expect(missing.getAttribute("role")).toBeNull();
     expect(missing.getAttribute("tabindex")).toBeNull();
-    expect(missing.style.cursor).toBe("default");
+    expect(missing).toHaveClass("lt-wikilink-missing");
 
     fireEvent.click(missing);
     expect(mocks.getWikiPage).toHaveBeenCalledTimes(1);

@@ -1,3 +1,63 @@
+const visualFeedback = {
+  schema_version: "1",
+  path: ".lmbrain/reports/lmbrain-kit-feedback.md",
+  updated: "2026-07-31",
+  total: 3,
+  counts_by_category: { usability: 2, compatibility: 1 },
+  counts_by_severity: { high: 1, medium: 2 },
+  notes: [
+    {
+      id: "KIT-NOTE-001", timestamp: "2026-07-30", lmbrain_version: "3.1.4", category: "usability", severity: "medium",
+      summary: "Current note", observed_behavior: "Current behavior", expected_behavior: "Expected behavior", impact: "Medium impact",
+      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
+    },
+    {
+      id: "KIT-NOTE-002", timestamp: "2026-07-29", lmbrain_version: "3.1.3", category: "compatibility", severity: "high",
+      summary: "Older note", observed_behavior: "Older behavior", expected_behavior: "Expected behavior", impact: "High impact",
+      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
+    },
+    {
+      id: "KIT-NOTE-003", timestamp: "2026-07-28", lmbrain_version: "3.1.4", category: "usability", severity: "medium",
+      summary: "Second current note", observed_behavior: "Current behavior", expected_behavior: "Expected behavior", impact: "Medium impact",
+      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
+    },
+  ],
+};
+const visualHarnesses = [
+  {
+    host: "claude",
+    label: "Claude Code",
+    state: "installed",
+    executable: "C:\\Tools\\claude.exe",
+    version: "2.1.206",
+    detail: null,
+    probed_at: "2026-07-11T10:00:00+02:00",
+    install_url: "https://example.com/claude",
+    install_command: "npm install -g @anthropic-ai/claude-code",
+  },
+  {
+    host: "codex",
+    label: "Codex",
+    state: "installed",
+    executable: "C:\\Tools\\codex.exe",
+    version: "0.144.1",
+    detail: null,
+    probed_at: "2026-07-11T10:00:00+02:00",
+    install_url: "https://example.com/codex",
+    install_command: "npm install -g @openai/codex",
+  },
+  {
+    host: "pi",
+    label: "Pi",
+    state: "missing",
+    executable: null,
+    version: null,
+    detail: "Executable not found",
+    probed_at: "2026-07-11T10:00:00+02:00",
+    install_url: "https://example.com/pi",
+    install_command: "npm install -g @earendil-works/pi-coding-agent",
+  },
+];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:
 // open http://localhost:5173/?mock . Sample data only; never bundled in
 // production builds (guarded by import.meta.env.DEV in main.tsx).
@@ -131,7 +191,7 @@ export function installMockIpc() {
         };
         return snapshot;
       }
-      case "get_kit_feedback": return { id: "LMBRAIN-KIT-FEEDBACK", schema_version: "1", updated: "2026-09-04", lmbrain_version: "0.1.0", notes: [], resolutions: [], note_statuses: [], category_counts: {}, severity_counts: {} };
+      case "get_kit_feedback": return visualFeedback;
       case "get_dreams": return [];
       case "get_wiki_tree": return wikiTree;
       case "get_wikilink_index": return wikilinkIndex;
@@ -145,7 +205,7 @@ export function installMockIpc() {
       case "get_git_worktrees": return [];
       case "get_github_pat_configured": return false;
       case "get_claude_eli5_preference": return { enabled: false };
-      case "probe_harnesses": return [];
+      case "probe_harnesses": return visualHarnesses;
       default:
         console.warn("[mock] unhandled command", cmd, args);
         return null;

@@ -1,3 +1,4 @@
+import "./inlineRichText.css";
 import { Fragment } from "react";
 
 /**
@@ -27,7 +28,7 @@ export function InlineRichText({
       {parts.map((part, i) => {
         if (part.startsWith("**") && part.endsWith("**")) {
           return (
-            <strong key={i} style={{ fontWeight: 700, color: "var(--text-primary)" }}>
+            <strong key={i} className="lt-inline-rich-text-1">
               {part.slice(2, -2)}
             </strong>
           );
@@ -55,13 +56,7 @@ export function InlineRichText({
                   onWikilinkClick?.(target);
                 }
               }}
-              style={{
-                color: "var(--accent-light)",
-                borderBottom: "1px dashed rgba(165,150,245,.5)",
-                cursor: "pointer",
-                fontFamily: "var(--font-mono)",
-                fontSize: "0.95em",
-              }}
+              className="lt-inline-rich-text-2"
             >
               {label}
             </span>

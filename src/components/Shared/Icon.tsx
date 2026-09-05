@@ -1,6 +1,29 @@
 import type { CSSProperties } from "react";
 
 const PATHS: Record<string, string> = {
+  logo: '<g transform="scale(.75)"><path d="M16 3 L28 9.5 V22.5 L16 29 L4 22.5 V9.5 Z"/><path d="M16 3 V29 M4 9.5 L28 22.5 M28 9.5 L4 22.5" opacity=".45"/><circle cx="16" cy="16" r="3.2" fill="currentColor" stroke="none"/></g>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+  content_copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+  open_in_new: '<path d="M14 3h7v7m0-7L10 14M10 3H3v18h18v-7"/>',
+  shield: '<path d="m12 3 9 4v6c0 5-9 9-9 9S3 18 3 13V7z"/>',
+  visibility: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  visibility_off: '<path d="m3 3 18 18M9 5c7-2 13 7 13 7a22 22 0 0 1-4 4M6 6a23 23 0 0 0-4 6s4 7 10 7c2 0 4-1 5-2"/>',
+  article: '<path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h6"/>',
+  html: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/>',
+  key: '<circle cx="8" cy="8" r="5"/><path d="m12 12 9 9m-5-5 3-3m-1 5 3-3"/>',
+  call_merge: '<path d="M5 21v-3c0-5 7-3 7-9V3m-4 4 4-4 4 4M19 21v-3c0-4-7-3-7-9"/>',
+  check_circle: '<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>',
+  error: '<circle cx="12" cy="12" r="9"/><path d="M12 6v7m0 4h.01"/>',
+  hourglass_bottom: '<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
+  cancel: '<circle cx="12" cy="12" r="9"/><path d="m8 8 8 8m0-8-8 8"/>',
+  skip_next: '<path d="m5 4 11 8-11 8zM19 4v16"/>',
+  remove: '<path d="M5 12h14"/>',
+  history: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/>',
+  pending: '<circle cx="12" cy="12" r="9"/><path d="M7 12h.01M12 12h.01M17 12h.01"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9 8a3 3 0 0 1 6 0c0 2-3 3-3 5m0 4h.01"/>',
+  link: '<path d="m10 14 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"/>',
+  maximize: '<rect x="4" y="4" width="16" height="16"/>',
+  restore: '<path d="M8 3h13v13M3 8h13v13H3z"/>',
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   sessions: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   wiki: '<path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
@@ -33,12 +56,30 @@ const PATHS: Record<string, string> = {
   hex: '<path d="M12 3 21 8v8l-9 5-9-5V8z"/>',
 };
 
+PATHS.hourglass_top = PATHS.hourglass_bottom!;
+PATHS.design_services = PATHS.design!;
+PATHS.progress_activity = PATHS.refresh!;
+PATHS.system_update_alt = PATHS.download!;
+PATHS.folder_special = PATHS.folder!;
+PATHS.folder_open = PATHS.folder!;
+PATHS.chevron_right = PATHS.right!;
+PATHS.expand_more = PATHS.down!;
+PATHS.arrow_downward = PATHS.down!;
+PATHS.cycle = PATHS.refresh!;
+PATHS.schema = PATHS.repository!;
+PATHS.edit_document = PATHS.article!;
+PATHS.description = PATHS.article!;
+PATHS.check_circle_outline = PATHS.check_circle!;
+PATHS.link_off = PATHS.link!;
+PATHS.arrow_back = PATHS.leave!;
+
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 16, style, className }: { name: IconName | string; size?: number; style?: CSSProperties; className?: string }) {
+export function Icon({ name, size = 16, style, className, dragRegion }: { name: IconName | string; size?: number; style?: CSSProperties; className?: string; dragRegion?: boolean }) {
   const d = PATHS[name] ?? PATHS.hex ?? "";
   return (
     <svg
+      data-tauri-drag-region={dragRegion ? "" : undefined}
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -47,6 +88,7 @@ export function Icon({ name, size = 16, style, className }: { name: IconName | s
       strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
+      data-icon={name}
       aria-hidden="true"
       className={className}
       style={{ flex: "none", ...style }}
