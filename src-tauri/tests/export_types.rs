@@ -3,7 +3,8 @@ use ts_rs::TS;
 
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
-    KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, LogEntry, Milestone,
+    KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
+    KitMigrationPreview, KitMigrationResult, LogEntry, Milestone,
     MilestoneSummary, Note, ProjectDigest, Roadmap, Task, TaskRef, TaskState,
 };
 
@@ -39,6 +40,10 @@ fn generate_typescript() -> String {
         KitFeedbackResolution::decl(),
         KitFeedbackNoteStatus::decl(),
         KitFeedbackReport::decl(),
+        // Core kit migration
+        KitMigrationItem::decl(),
+        KitMigrationPreview::decl(),
+        KitMigrationResult::decl(),
         // Core dream
         Dream::decl(),
         // Core lite project state

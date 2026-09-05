@@ -15,6 +15,30 @@ export type KitFeedbackNoteStatus = { note_id: string, status: string, resolved_
 
 export type KitFeedbackReport = { schema_version: string, path: string, updated: string, total: number, open: number, resolved: number, counts_by_category: { [key in string]?: number }, counts_by_severity: { [key in string]?: number }, notes: Array<KitFeedbackNote>, resolutions: Array<KitFeedbackResolution>, note_statuses: Array<KitFeedbackNoteStatus>, };
 
+export type KitMigrationItem = { path: string, 
+/**
+ * `add` when the project does not have the file, `update` when it differs.
+ */
+action: string, classification: string, description: string, };
+
+export type KitMigrationPreview = { from_version: string, to_version: string, 
+/**
+ * Identifies this exact plan. `kit_migrate` refuses a digest it did not
+ * produce, so a plan the operator never saw cannot be applied.
+ */
+digest: string, items: Array<KitMigrationItem>, 
+/**
+ * Kit-owned files whose content no longer matches what the kit shipped.
+ * Realigning them discards a local edit.
+ */
+locally_modified: Array<string>, can_migrate: boolean, blocker_reason: string | null, };
+
+export type KitMigrationResult = { previous_version: string, current_version: string, updated_items: Array<string>, 
+/**
+ * Workspace-relative path of the kit as it was before the migration.
+ */
+backed_up_to: string, };
+
 export type Dream = { id: string, title: string, status: string, classification: string, confidence: string, area: string | null, related_artifacts: Array<string>, context_digest: string, created: string, updated: string, body: string, path: string, malformed: boolean, };
 
 export type TaskState = "open" | "done" | "blocked";
