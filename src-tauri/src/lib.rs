@@ -15,6 +15,7 @@ use commands::harnesses::HarnessManager;
 use commands::sessions::SessionManager;
 use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
+use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
 use commands::workspace::WorkspaceService;
 use models::design::{DesignMockup, DesignMockupHtml};
@@ -105,6 +106,9 @@ fn initialize_workspace_kit(
         .initialize_kit(Path::new(&path), &template)
         .map_err(|e| e.to_string())?;
     let root = Path::new(&path);
+    // Without a baseline the first migration cannot tell a local edit from a
+    // stale file, so record it while the kit is still exactly as it shipped.
+    let _ = record_kit_baseline(root, &template);
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(root);
     Ok(info)
@@ -133,6 +137,30 @@ fn remove_recent_workspace(state: State<'_, AppState>, path: String) -> Result<(
 #[tauri::command(async)]
 fn get_claude_eli5_preference(state: State<'_, AppState>) -> ClaudeEli5Preference {
     state.claude_eli5.preference()
+}
+
+// ─── Kit migration ────────────────────────────────────────────────
+
+#[tauri::command(async)]
+fn preview_kit_migration(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<KitMigrationPreview, String> {
+    let root = workspace_root(&state)?;
+    let bundled = bundled_kit_path(&app).map_err(|error| error.to_string())?;
+    kit_migration_preview(&root, &bundled).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn migrate_kit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    expected_digest: String,
+    confirmed: bool,
+) -> Result<KitMigrationResult, String> {
+    let root = workspace_root(&state)?;
+    let bundled = bundled_kit_path(&app).map_err(|error| error.to_string())?;
+    kit_migrate(&root, &bundled, &expected_digest, confirmed).map_err(|error| error.to_string())
 }
 
 // ─── Updates ──────────────────────────────────────────────────────
@@ -696,6 +724,8 @@ pub fn run() {
             initialize_workspace_kit,
             list_recent_workspaces,
             remove_recent_workspace,
+            preview_kit_migration,
+            migrate_kit,
             check_for_update,
             install_update,
             get_update_settings,

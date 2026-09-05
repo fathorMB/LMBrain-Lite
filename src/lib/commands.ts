@@ -10,6 +10,8 @@ import type {
   GitDiffTarget,
   GitFileDiff,
   GitHubDashboard,
+  KitMigrationPreview,
+  KitMigrationResult,
   UpdateSettings,
   UpdateStatus,
   GitInfo,
@@ -297,4 +299,14 @@ export async function getUpdateSettings(): Promise<UpdateSettings> {
 
 export async function setUpdateCheckOnLaunch(enabled: boolean): Promise<UpdateSettings> {
   return invoke("set_update_check_on_launch", { enabled });
+}
+
+// ─── Kit migration ───────────────────────────────────────────────
+
+export async function previewKitMigration(): Promise<KitMigrationPreview> {
+  return invoke("preview_kit_migration");
+}
+
+export async function migrateKit(expectedDigest: string, confirmed: boolean): Promise<KitMigrationResult> {
+  return invoke("migrate_kit", { expectedDigest, confirmed });
 }
