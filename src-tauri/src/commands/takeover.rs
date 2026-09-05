@@ -112,7 +112,7 @@ pub fn parse_standard_roadmap(source: &str) -> Vec<StandardMilestone> {
             current.status = value.trim().to_string();
         } else if let Some(value) = trimmed.strip_prefix("- `specs`:") {
             current.specs = value
-                .split(|c: char| c == ',' || c == '[' || c == ']')
+                .split([',', '[', ']'])
                 .filter(|part| part.trim().starts_with("SPEC-"))
                 .count();
         }
