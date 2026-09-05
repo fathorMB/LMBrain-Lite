@@ -1,3 +1,5 @@
+import "./FeedbackView.css";
+import { Icon } from "../Shared/Icon";
 import { useMemo, useState } from "react";
 import { getKitFeedback, saveTextFile } from "../../lib/commands";
 import type { KitFeedbackReport, KitFeedbackNote, KitFeedbackNoteStatus } from "../../types";
@@ -60,7 +62,7 @@ export function FeedbackView() {
         note.id, note.summary, note.observed_behavior, note.expected_behavior,
         note.impact, note.workaround, note.suggested_improvement, note.actor
       ].filter(Boolean).join(" ").toLowerCase();
-      
+
       return (severity === "all" || note.severity === severity)
         && (category === "all" || note.category === category)
         && (version === "all" || note.lmbrain_version === version)
@@ -72,7 +74,7 @@ export function FeedbackView() {
   }, [report, severity, category, version, query]);
 
   const categories = Object.keys(report?.counts_by_category ?? {}).sort();
-  const severities = Object.keys(report?.counts_by_severity ?? {}).sort((a, b) => 
+  const severities = Object.keys(report?.counts_by_severity ?? {}).sort((a, b) =>
     (severityRank[b] ?? 0) - (severityRank[a] ?? 0)
   );
   const versions = [...new Set((report?.notes ?? []).map((note) => note.lmbrain_version).filter(Boolean))]
@@ -93,60 +95,60 @@ export function FeedbackView() {
     <PageShell archetype="dense">
       <PageHeader
         title="Kit Feedback"
-        description="Evidence-backed observations about LMBrain itself. This view is read-only."
+        description="Evidence-backed observations about LMBrain Lite itself. This view is read-only."
         actions={<RefreshButton loading={loading} onClick={() => { void fetchFeedback(); }} />}
       />
 
-      {error && <div role="alert" style={errorStyle}>{error}</div>}
-      {loading && !report && <p role="status" style={muted}>Loading kit feedback…</p>}
+      {error && <div role="alert" className="lt-feedback-view-error-style">{error}</div>}
+      {loading && !report && <p role="status" className="lt-feedback-view-muted">Loading kit feedback…</p>}
 
       {!loading && report && report.total === 0 && (
-        <div style={empty}>No kit feedback notes found.</div>
+        <div className="lt-empty lt-feedback-view-empty">No kit feedback notes found.</div>
       )}
 
       {report && report.total > 0 && (
         <>
-          <div style={{ display: "flex", justifyContent: "flex-end", margin: "18px 0 0" }}>
+          <div className="lt-feedback-view-1">
             <button
               type="button"
               aria-expanded={exportOpen}
               aria-controls="feedback-export-options"
               onClick={() => setExportOpen((open) => !open)}
-              style={exportButton}
+              className="lt-btn lt-feedback-view-export-button"
             >
-              <i className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 17 }}>download</i>
+              <Icon name="download" size={17} />
               Export feedback
             </button>
           </div>
           {exportOpen && (
-            <section id="feedback-export-options" aria-label="Feedback export options" style={exportOptions}>
-              <span style={muted}>Exports use all loaded notes and ignore the current view filters.</span>
-              <button type="button" onClick={() => void handleExport(null)} style={exportOptionButton}>
+            <section id="feedback-export-options" aria-label="Feedback export options" className="lt-feedback-view-export-options">
+              <span className="lt-feedback-view-muted">Exports use all loaded notes and ignore the current view filters.</span>
+              <button type="button" onClick={() => void handleExport(null)} className="lt-btn lt-feedback-view-export-option-button">
                 Download all items
               </button>
               {versions.map((item) => (
-                <button key={item} type="button" onClick={() => void handleExport(item)} style={exportOptionButton}>
+                <button key={item} type="button" onClick={() => void handleExport(item)} className="lt-btn lt-feedback-view-export-option-button">
                   Download v{item}
                 </button>
               ))}
             </section>
           )}
 
-          <section aria-label="Feedback summary" style={summaryGrid}>
-            <div style={card}>
-              <div style={summaryValue}>{report.total}</div>
-              <div style={muted}>Total</div>
+          <section aria-label="Feedback summary" className="lt-feedback-view-summary-grid">
+            <div className="lt-card lt-card--flat lt-feedback-view-card">
+              <div className="lt-feedback-view-summary-value">{report.total}</div>
+              <div className="lt-feedback-view-muted">Total</div>
             </div>
             {Object.entries(report.counts_by_severity).sort((a, b) => (severityRank[b[0]] ?? 0) - (severityRank[a[0]] ?? 0)).map(([label, count]) => (
-              <div key={`sev-${label}`} style={card}>
-                <div style={summaryValue}>{count}</div>
-                <div style={muted}>{label} (severity)</div>
+              <div key={`sev-${label}`} className="lt-card lt-card--flat lt-feedback-view-card">
+                <div className="lt-feedback-view-summary-value">{count}</div>
+                <div className="lt-feedback-view-muted">{label} (severity)</div>
               </div>
             ))}
             {Object.entries(report.counts_by_category).map(([label, count]) => (
-              <div key={`cat-${label}`} style={card}>
-                <div style={summaryValue}>{count}</div>
-                <div style={muted}>{label}</div>
+              <div key={`cat-${label}`} className="lt-card lt-card--flat lt-feedback-view-card">
+                <div className="lt-feedback-view-summary-value">{count}</div>
+                <div className="lt-feedback-view-muted">{label}</div>
               </div>
             ))}
           </section>
@@ -185,8 +187,8 @@ export function FeedbackView() {
             />
           </FilterBar>
 
-          {filteredNotes.length === 0 && <div style={empty}>No feedback matches these filters.</div>}
-          
+          {filteredNotes.length === 0 && <div className="lt-empty lt-feedback-view-empty">No feedback matches these filters.</div>}
+
           {/* Notes expand into multi-paragraph prose, so they get a wider
               column minimum than the 360px default. */}
           <CardGrid minColumnWidth={420}>
@@ -214,69 +216,69 @@ function FeedbackNoteCard({
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div style={findingCard}>
+    <div className="lt-card lt-card--flat lt-feedback-view-finding-card">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        style={{ cursor: "pointer", width: "100%", border: "none", background: "transparent", textAlign: "left", fontFamily: "inherit", padding: 0 }}
+        className="lt-feedback-view-2"
         aria-expanded={expanded}
       >
-        <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap" }}>
-          <strong style={{ fontFamily: "var(--font-mono)", color: "#bcaef6" }}>{note.id}</strong>
-          <span style={getSeverityBadgeStyle(note.severity)}>{note.severity}</span>
-          <span style={tagBadgeStyle}>{note.category}</span>
-          <span style={tagBadgeStyle}>v{note.lmbrain_version}</span>
+        <div className="lt-feedback-view-3">
+          <strong className="lt-feedback-view-4">{note.id}</strong>
+          <span className={`lt-pill lt-pill--${["blocking", "critical", "high"].includes(note.severity) ? "crit" : note.severity === "medium" ? "warn" : note.severity === "low" ? "done" : "neutral"}`}>{note.severity}</span>
+          <span className="lt-feedback-view-tag-badge-style">{note.category}</span>
+          <span className="lt-feedback-view-tag-badge-style">v{note.lmbrain_version}</span>
           {status?.status === "resolved" && (
-            <span style={{ ...tagBadgeStyle, color: "#91d5ad" }}>
+            <span className="lt-feedback-view-5">
               resolved{status.resolved_in ? ` in ${status.resolved_in}` : ""}
             </span>
           )}
           {status?.status === "open" && status.reconfirmed_in.length > 0 && (
-            <span style={{ ...tagBadgeStyle, color: "#d6b277" }}>
+            <span className="lt-feedback-view-6">
               reconfirmed {status.reconfirmed_in[status.reconfirmed_in.length - 1]}
             </span>
           )}
         </div>
-        <div style={{ fontWeight: 650, marginTop: 7 }}>{note.summary}</div>
+        <div className="lt-feedback-view-7">{note.summary}</div>
       </button>
-      
+
       {expanded && (
-        <div style={{ marginTop: 12, borderTop: "1px solid var(--border-secondary)", paddingTop: 12, fontSize: "var(--text-md)" }}>
-          <div style={{ marginBottom: 8 }}>
-            <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Observed Behavior</strong>
-            <div style={{ whiteSpace: "pre-wrap" }}>{note.observed_behavior}</div>
+        <div className="lt-feedback-view-8">
+          <div className="lt-feedback-view-9">
+            <strong className="lt-feedback-view-10">Observed Behavior</strong>
+            <div className="lt-feedback-view-11">{note.observed_behavior}</div>
           </div>
-          
-          <div style={{ marginBottom: 8 }}>
-            <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Expected Behavior</strong>
-            <div style={{ whiteSpace: "pre-wrap" }}>{note.expected_behavior}</div>
+
+          <div className="lt-feedback-view-9">
+            <strong className="lt-feedback-view-10">Expected Behavior</strong>
+            <div className="lt-feedback-view-11">{note.expected_behavior}</div>
           </div>
-          
-          <div style={{ marginBottom: 8 }}>
-            <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Impact</strong>
-            <div style={{ whiteSpace: "pre-wrap" }}>{note.impact}</div>
+
+          <div className="lt-feedback-view-9">
+            <strong className="lt-feedback-view-10">Impact</strong>
+            <div className="lt-feedback-view-11">{note.impact}</div>
           </div>
-          
-          <div style={{ marginBottom: 8 }}>
-            <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Evidence</strong>
-            <div style={{ whiteSpace: "pre-wrap", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)" }}>{note.evidence}</div>
+
+          <div className="lt-feedback-view-9">
+            <strong className="lt-feedback-view-10">Evidence</strong>
+            <div className="lt-feedback-view-12">{note.evidence}</div>
           </div>
-          
+
           {note.workaround && (
-            <div style={{ marginBottom: 8 }}>
-              <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Workaround</strong>
-              <div style={{ whiteSpace: "pre-wrap" }}>{note.workaround}</div>
+            <div className="lt-feedback-view-9">
+              <strong className="lt-feedback-view-10">Workaround</strong>
+              <div className="lt-feedback-view-11">{note.workaround}</div>
             </div>
           )}
-          
+
           {note.suggested_improvement && (
-            <div style={{ marginBottom: 8 }}>
-              <strong style={{ color: "var(--text-secondary)", display: "block", marginBottom: 2 }}>Suggested Improvement</strong>
-              <div style={{ whiteSpace: "pre-wrap" }}>{note.suggested_improvement}</div>
+            <div className="lt-feedback-view-9">
+              <strong className="lt-feedback-view-10">Suggested Improvement</strong>
+              <div className="lt-feedback-view-11">{note.suggested_improvement}</div>
             </div>
           )}
-          
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, ...meta }}>
+
+          <div className="lt-feedback-view-13">
             <span>Actor: {note.actor}</span>
             <span>Date: {note.timestamp}</span>
             {note.related_note && <span>Related: {note.related_note}</span>}
@@ -286,39 +288,3 @@ function FeedbackNoteCard({
     </div>
   );
 }
-
-function getSeverityBadgeStyle(severity: string): React.CSSProperties {
-  let color = "var(--text-tertiary)";
-  if (severity === "blocking" || severity === "critical" || severity === "high") color = "#f0a2a2";
-  else if (severity === "medium") color = "#d6b277";
-  else if (severity === "low") color = "#91d5ad";
-  else if (severity === "info") color = "#9aadcf";
-  
-  return {
-    border: `1px solid ${color}`,
-    color: color,
-    borderRadius: 999,
-    padding: "2px 7px",
-    fontSize: "var(--text-xs)"
-  };
-}
-
-const tagBadgeStyle: React.CSSProperties = {
-  border: "1px solid var(--border-secondary)",
-  color: "var(--text-tertiary)",
-  borderRadius: 999,
-  padding: "2px 7px",
-  fontSize: "var(--text-xs)"
-};
-
-const muted: React.CSSProperties = { color: "var(--text-tertiary)", fontSize: "var(--text-sm)", lineHeight: 1.55 };
-const card: React.CSSProperties = { padding: 13, border: "1px solid #2a2631", borderRadius: 9, background: "#121016" };
-const summaryGrid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 9, margin: "18px 0" };
-const summaryValue: React.CSSProperties = { fontFamily: "var(--font-mono)", fontSize: 20, fontWeight: 700 };
-const findingCard: React.CSSProperties = { ...card, width: "100%", color: "var(--text-primary)", textAlign: "left" };
-const meta: React.CSSProperties = { ...muted, display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6 };
-const errorStyle: React.CSSProperties = { padding: 10, margin: "10px 0", borderRadius: 7, background: "rgba(224,88,74,.10)", color: "#e9857b", fontSize: "var(--text-sm)" };
-const empty: React.CSSProperties = { ...muted, padding: 24, textAlign: "center", border: "1px dashed var(--border-secondary)", borderRadius: 9 };
-const exportButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, border: "1px solid var(--border-primary)", borderRadius: 7, padding: "8px 11px", background: "var(--bg-secondary)", color: "var(--text-primary)", cursor: "pointer", fontFamily: "inherit", fontSize: "var(--text-sm)", fontWeight: 650 };
-const exportOptions: React.CSSProperties = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: 12, margin: "10px 0 0", border: "1px solid var(--border-secondary)", borderRadius: 9, background: "var(--bg-secondary)" };
-const exportOptionButton: React.CSSProperties = { border: "1px solid var(--border-primary)", borderRadius: 7, padding: "7px 9px", background: "var(--bg-tertiary)", color: "var(--text-primary)", cursor: "pointer", fontFamily: "inherit", fontSize: "var(--text-xs)" };

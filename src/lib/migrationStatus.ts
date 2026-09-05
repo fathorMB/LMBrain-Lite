@@ -1,18 +1,18 @@
 export function getMigrationStatusLabelAndColor(status: string | undefined): { label: string; color: string } {
   switch (status) {
     case "up-to-date":
-      return { label: "Up to date", color: "var(--green)" };
+      return { label: "Up to date", color: "var(--good)" };
     case "migration-available":
-      return { label: "Migration available", color: "var(--yellow)" };
+      return { label: "Migration available", color: "var(--warn)" };
     case "project-newer-than-app":
-      return { label: "Project newer than app", color: "var(--red)" };
+      return { label: "Project newer than app", color: "var(--crit)" };
     case "unknown-project-version":
-      return { label: "Unknown project version", color: "var(--text-muted)" };
+      return { label: "Unknown project version", color: "var(--faint)" };
     case "unknown-bundled-version":
-      return { label: "Unknown bundled version", color: "var(--text-muted)" };
+      return { label: "Unknown bundled version", color: "var(--faint)" };
     case "migration-guidance-missing":
-      return { label: "Guidance missing", color: "var(--yellow)" };
+      return { label: "Guidance missing", color: "var(--warn)" };
     default:
-      return { label: "—", color: "var(--text-muted)" };
+      return { label: "—", color: "var(--faint)" };
   }
 }

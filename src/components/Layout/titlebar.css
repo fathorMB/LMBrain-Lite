@@ -87,5 +87,5 @@
 }
 .lt-titlebar-controls .lt-titlebar-close:hover {
   background: var(--crit);
-  color: #0b0f14;
+  color: var(--bg);
 }

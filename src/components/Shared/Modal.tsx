@@ -1,3 +1,4 @@
+import "./Modal.css";
 import { type CSSProperties, type ReactNode } from "react";
 import { useDialog, type UseDialogOptions } from "../../hooks/useDialog";
 import { ModalCloseButton } from "../Layout/ModalCloseButton";
@@ -56,18 +57,7 @@ export function Modal({
           onClose();
         }
       }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 12000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        background: "rgba(4,3,6,.72)",
-        backdropFilter: "blur(5px)",
-        ...backdropStyle,
-      }}
+      className="lt-modal-1" style={{ ...backdropStyle }}
     >
       <div
         ref={dialogRef}
@@ -76,45 +66,19 @@ export function Modal({
         aria-label={ariaLabel}
         aria-labelledby={effectiveLabelledBy}
         tabIndex={-1}
-        className={className}
-        style={{
-          width: typeof maxWidth === "number" ? `${maxWidth}px` : maxWidth,
-          maxHeight: "90vh",
-          display: "flex",
-          flexDirection: "column",
-          borderRadius: 12,
-          border: "1px solid var(--border-primary, #332d3e)",
-          background: "var(--bg-secondary, #15111b)",
-          boxShadow: "0 20px 70px rgba(0,0,0,.5)",
-          color: "var(--text-primary)",
-          overflow: "hidden",
-          outline: "none",
-          ...style,
-        }}
+        className={[className, "lt-modal-2"].filter(Boolean).join(" ")}
+        style={{ width: typeof maxWidth === "number" ? `${maxWidth}px` : maxWidth, ...style }}
       >
         {(title || showCloseButton || headerActions) && (
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "16px 20px",
-              borderBottom: "1px solid var(--border-secondary, #25202e)",
-              flexShrink: 0,
-              gap: 12,
-            }}
+            className="lt-modal-3"
           >
-            <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="lt-modal-4">
               {title && (
                 typeof title === "string" ? (
                   <h2
                     id={titleId}
-                    style={{
-                      margin: 0,
-                      fontSize: "var(--text-lg)",
-                      fontWeight: 700,
-                      color: "var(--text-primary)",
-                    }}
+                    className="lt-modal-5"
                   >
                     {title}
                   </h2>
@@ -124,18 +88,14 @@ export function Modal({
               )}
               {subtitle && (
                 <div
-                  style={{
-                    fontSize: "var(--text-xs)",
-                    color: "var(--text-tertiary)",
-                    marginTop: 3,
-                  }}
+                  className="lt-modal-6"
                 >
                   {subtitle}
                 </div>
               )}
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <div className="lt-modal-7">
               {headerActions}
               {showCloseButton && onClose && (
                 <ModalCloseButton label={closeButtonLabel} onClick={onClose} />
@@ -145,11 +105,7 @@ export function Modal({
         )}
 
         <div
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            padding: (title || showCloseButton || headerActions) ? "16px 20px" : undefined,
-          }}
+          className={["lt-modal-9", ((title || showCloseButton || headerActions) ? "lt-modal-8" : "")].filter(Boolean).join(" ")}
         >
           {children}
         </div>

@@ -1,0 +1,119 @@
+/* Lite presentation for markdown; page geometry is preserved. */
+.lt-wikilink-resolved {
+  color: var(--cyan-light);
+  border-bottom: 1px dashed var(--cyan-soft);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}
+
+.lt-wikilink-missing {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  cursor: default;
+}
+
+.lt-markdown-3 {
+  color: var(--cyan-light);
+  text-decoration: underline;
+}
+
+.lt-markdown-4 {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--cyan-soft);
+  padding: 1px 5px;
+  border-radius: var(--r-s);
+  color: var(--cyan);
+}
+
+.lt-markdown-5 {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.85;
+  color: var(--soft);
+}
+
+.lt-markdown-6 {
+  overflow-x: auto;
+  margin-bottom: var(--space-4);
+}
+
+.lt-markdown-7 {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--text-md);
+  color: var(--soft);
+}
+
+.lt-markdown-8 {
+  border-bottom: 2px solid var(--line-2);
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lt-markdown-9 {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+}
+
+.lt-markdown-quote {
+  display: flex;
+  gap: var(--space-3);
+  background: var(--cyan-soft);
+  border: 1px solid var(--cyan-soft);
+  border-left: 3px solid var(--cyan);
+  border-radius: var(--r-s);
+  padding: 13px 15px;
+  margin-bottom: 22px;
+  color: var(--soft);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
+.lt-markdown-11 {
+  padding-left: 18px;
+  line-height: 1.8;
+  color: var(--soft);
+}
+
+.lt-markdown-12 {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  margin: 0 0 6px;
+}
+
+.lt-markdown-13 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  margin: 24px 0 11px;
+}
+
+.lt-markdown-14 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+.lt-markdown-15 {
+  font-size: var(--text-md);
+  line-height: 1.72;
+  color: var(--soft);
+  margin: 0 0 16px;
+}
+
+.lt-markdown-16 {
+  height: 1px;
+  background: var(--line);
+  margin: 20px 0;
+}

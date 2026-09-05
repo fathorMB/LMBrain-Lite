@@ -1,3 +1,5 @@
+import "./WikiPageContent.css";
+import { Icon } from "../Shared/Icon";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { resolveWikilink } from "../../lib/wikilinks";
 import type { WikiPage, WikiTree } from "../../types";
@@ -22,20 +24,13 @@ function InfoRow({
 }) {
   return (
     <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-      }}
+      className="lt-wiki-page-content-1"
     >
-      <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}>
+      <span className="lt-wiki-page-content-2">
         {label}
       </span>
       <span
-        style={{
-          fontSize: mono ? 12 : 12,
-          fontFamily: mono ? "var(--font-mono)" : "inherit",
-          color: "#cfc9d6",
-        }}
+        className={["lt-wiki-page-content-6", (mono ? "lt-wiki-page-content-3" : "lt-wiki-page-content-3"), (mono ? "lt-wiki-page-content-4" : "lt-wiki-page-content-5")].filter(Boolean).join(" ")}
       >
         {value}
       </span>
@@ -54,56 +49,29 @@ export function WikiPageContent({
   return (
     <>
       {/* Center content */}
-      <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
+      <div className="lt-wiki-page-content-7">
         {loading ? (
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              height: "100%",
-              color: "var(--text-tertiary)",
-            }}
+            className="lt-wiki-page-content-8"
           >
             Loading…
           </div>
         ) : currentPage ? (
           <div
-            style={{
-              maxWidth: "var(--page-reading)",
-              margin: "0 auto",
-              padding: "var(--page-top) var(--page-gutter-wide) var(--page-bottom)",
-            }}
+            className="lt-wiki-page-content-9"
           >
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 18,
-              }}
+              className="lt-wiki-page-content-10"
             >
               <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 7,
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--text-xs)",
-                  color: "var(--text-tertiary)",
-                }}
+                className="lt-wiki-page-content-11"
               >
                 {currentPage.path.split("/").slice(-2).join("/")}
               </div>
             </div>
 
             <h1
-              style={{
-                fontSize: 30,
-                fontWeight: 800,
-                letterSpacing: "-.03em",
-                margin: "0 0 6px",
-              }}
+              className="lt-wiki-page-content-12"
             >
               {currentPage.name}
             </h1>
@@ -116,13 +84,7 @@ export function WikiPageContent({
           </div>
         ) : (
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              height: "100%",
-              color: "var(--text-tertiary)",
-            }}
+            className="lt-wiki-page-content-8"
           >
             Select a file from the tree to view its content.
           </div>
@@ -132,35 +94,15 @@ export function WikiPageContent({
       {/* Right sidebar */}
       {currentPage && (
         <div
-          style={{
-            width: 268,
-            flex: "none",
-            minHeight: 0,
-            borderLeft: "1px solid var(--border-primary)",
-            overflowY: "auto",
-            padding: "18px 16px",
-            background: "#0e0c12",
-          }}
+          className="lt-wiki-page-content-13"
         >
           <div
-            style={{
-              fontSize: "var(--text-xs)",
-              letterSpacing: ".09em",
-              textTransform: "uppercase",
-              color: "var(--text-tertiary)",
-              fontWeight: 600,
-              marginBottom: 11,
-            }}
+            className="lt-wiki-page-content-14"
           >
             Page info
           </div>
           <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 9,
-              marginBottom: 20,
-            }}
+            className="lt-wiki-page-content-15"
           >
             {currentPage.updated && (
               <InfoRow label="Updated" value={currentPage.updated} />
@@ -178,24 +120,12 @@ export function WikiPageContent({
           {currentPage.wikilinks.length > 0 && (
             <>
               <div
-                style={{
-                  fontSize: "var(--text-xs)",
-                  letterSpacing: ".09em",
-                  textTransform: "uppercase",
-                  color: "var(--text-tertiary)",
-                  fontWeight: 600,
-                  marginBottom: 10,
-                }}
+                className="lt-wiki-page-content-16"
               >
                 Wikilinks
               </div>
               <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 5,
-                  marginBottom: 20,
-                }}
+                className="lt-wiki-page-content-17"
               >
                 {currentPage.wikilinks.map((link, i) => {
                   const resolved = tree ? resolveWikilink(link, tree.root) : null;
@@ -205,29 +135,11 @@ export function WikiPageContent({
                       type="button"
                       disabled={!resolved}
                       onClick={() => resolved && onNavigateToPage(link)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 7,
-                        fontSize: "var(--text-sm)",
-                        color: resolved ? "var(--accent-light)" : "var(--text-secondary)",
-                        cursor: resolved ? "pointer" : "default",
-                        border: "none",
-                        background: "transparent",
-                        padding: "2px 0",
-                        textAlign: "left",
-                        fontFamily: "inherit",
-                      }}
+                      className={["lt-wiki-page-content-22", (resolved ? "lt-wiki-page-content-18" : "lt-wiki-page-content-19"), (resolved ? "lt-wiki-page-content-20" : "lt-wiki-page-content-21")].filter(Boolean).join(" ")}
                     >
-                      <i
-                        className="material-symbols-outlined"
-                        style={{
-                          fontSize: 14,
-                          color: resolved ? "var(--accent-light)" : "var(--text-tertiary)",
-                        }}
-                      >
-                        {resolved ? "link" : "link_off"}
-                      </i>
+                      <Icon name={resolved ? "link" : "link_off"} size={14}
+                        className={[(resolved ? "lt-wiki-page-content-18" : "lt-wiki-page-content-23")].filter(Boolean).join(" ")}
+                       />
                       {link}
                     </button>
                   );
@@ -240,50 +152,23 @@ export function WikiPageContent({
           {backlinks.length > 0 && (
             <>
               <div
-                style={{
-                  fontSize: "var(--text-xs)",
-                  letterSpacing: ".09em",
-                  textTransform: "uppercase",
-                  color: "var(--text-tertiary)",
-                  fontWeight: 600,
-                  marginBottom: 10,
-                }}
+                className="lt-wiki-page-content-16"
               >
                 Backlinks
               </div>
               <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 5,
-                  marginBottom: 20,
-                }}
+                className="lt-wiki-page-content-17"
               >
                 {backlinks.map((bl, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => onNavigateToPage(bl)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 7,
-                      fontSize: "var(--text-sm)",
-                      color: "var(--text-secondary)",
-                      cursor: "pointer",
-                      border: "none",
-                      background: "transparent",
-                      padding: "2px 0",
-                      textAlign: "left",
-                      fontFamily: "inherit",
-                    }}
+                    className="lt-wiki-page-content-24"
                   >
-                    <i
-                      className="material-symbols-outlined"
-                      style={{ fontSize: 14, color: "var(--text-tertiary)" }}
-                    >
-                      link
-                    </i>
+                    <Icon name="link" size={14}
+                      className="lt-wiki-page-content-23"
+                     />
                     {bl}
                   </button>
                 ))}

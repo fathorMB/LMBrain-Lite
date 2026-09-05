@@ -1,0 +1,3 @@
+# Carve out an isolated feature
+
+Call `lite_digest` first. From the work in progress, carve out one small feature that another agent could build in isolation, with no access to this session: narrow surface, few dependencies on what is currently in flight, and a result I can drop back into the branch. Then write me, in this chat only, a self-contained prompt for that agent — what to build, which files it may touch, the contract it must respect, and how it can tell it is done. Do not write it into the kit, do not build it yourself, and do not change the roadmap. I will bring the resulting code back to you for review; you own that review against this brief and its acceptance criteria.

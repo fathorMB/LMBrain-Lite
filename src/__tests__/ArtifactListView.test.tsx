@@ -4,7 +4,7 @@ import { ArtifactListView } from "../components/Shared/ArtifactListView";
 import { FilterBar, FilterSelect, FilterSearchInput } from "../components/Shared/FilterBar";
 
 describe("ArtifactListView and FilterBar components", () => {
-  it("renders page header and list items within CardGrid", () => {
+  it("renders list items without repeating the top bar title", () => {
     const items = [
       { id: "1", title: "Item 1" },
       { id: "2", title: "Item 2" },
@@ -24,8 +24,8 @@ describe("ArtifactListView and FilterBar components", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: "Test Artifacts" })).toBeDefined();
-    expect(screen.getByText("A list of artifacts for testing")).toBeDefined();
+    expect(screen.queryByRole("heading", { level: 1, name: "Test Artifacts" })).toBeNull();
+    expect(screen.queryByText("A list of artifacts for testing")).toBeNull();
     expect(screen.getAllByTestId("artifact-card")).toHaveLength(2);
   });
 

@@ -302,14 +302,14 @@ export function SessionTerminal({ sessionId, active, host }: SessionTerminalProp
           padding: "4px 10px",
           borderBottom: "1px solid rgba(57, 49, 70, 0.55)",
           background: "rgba(9, 13, 18, 0.96)",
-          color: "var(--text-muted)",
+          color: "var(--faint)",
           fontSize: "var(--text-xs)",
           flexShrink: 0,
         }}
       >
         <span style={{ flex: 1, minWidth: 0 }}>{hint}</span>
         {feedback && (
-          <span role="status" aria-live="polite" style={{ color: "var(--text-secondary)" }}>
+          <span role="status" aria-live="polite" style={{ color: "var(--soft)" }}>
             {feedback}
           </span>
         )}
@@ -322,7 +322,7 @@ export function SessionTerminal({ sessionId, active, host }: SessionTerminalProp
           Search logs
         </button>
       </div>
-      
+
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         {/* Keep padding outside the measured xterm element so FitAddon cannot overcount a row. */}
         <div style={{ flex: 1, minHeight: 0, padding: "8px 10px", boxSizing: "border-box" }}>
@@ -344,7 +344,7 @@ const toolbarButtonStyle = {
   border: "1px solid rgba(128,168,196,.26)",
   borderRadius: 7,
   background: "rgba(22,31,42,.8)",
-  color: "var(--text-secondary)",
+  color: "var(--soft)",
   fontSize: "var(--text-xs)",
   fontWeight: 600,
   padding: "4px 8px",
@@ -355,6 +355,6 @@ const toolbarButtonStyle = {
 const toolbarButtonActiveStyle = {
   ...toolbarButtonStyle,
   border: "1px solid var(--cyan)",
-  color: "var(--text-primary)",
+  color: "var(--text)",
   background: "rgba(34,211,238,.12)",
 } as const;

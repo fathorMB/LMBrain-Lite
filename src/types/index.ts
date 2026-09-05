@@ -181,3 +181,36 @@ export interface GitHubDashboard {
   pull_requests: GitHubPullRequest[];
   workflow_runs: GitHubWorkflowRun[];
 }
+
+// ─── Updates ─────────────────────────────────────────────────────
+
+/** Why an update check could not produce an answer. Mirrors `UpdateBlocker`. */
+export type UpdateBlocker =
+  | "no-token"
+  | "token-rejected"
+  | "no-access"
+  | "offline"
+  | "no-release"
+  | "no-manifest"
+  | "unsupported-platform"
+  | "unexpected";
+
+export interface UpdateStatus {
+  current_version: string;
+  available_version: string | null;
+  notes: string | null;
+  pub_date: string | null;
+  blocked_by: UpdateBlocker | null;
+  checked_at: string | null;
+  check_on_launch: boolean;
+}
+
+export interface UpdateSettings {
+  check_on_launch: boolean;
+  last_checked: string | null;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+}

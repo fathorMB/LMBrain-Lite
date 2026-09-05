@@ -5,11 +5,13 @@ import { HarnessesView } from "../Harnesses/HarnessesView";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { deleteGitHubPat, getGitHubPatConfigured, saveGitHubPat } from "../../lib/commands";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
+import { UpdatesPanel } from "../Updates/UpdatesPanel";
 
-type SettingsTab = "general" | "harnesses" | "about";
+type SettingsTab = "general" | "harnesses" | "updates" | "about";
 const tabs: Array<{ id: SettingsTab; label: string }> = [
   { id: "general", label: "General" },
   { id: "harnesses", label: "Harnesses" },
+  { id: "updates", label: "Updates" },
   { id: "about", label: "About" },
 ];
 
@@ -46,7 +48,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
       <section role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="lt-page">
         {tab === "general" && <GeneralPanel />}
         {tab === "harnesses" && <HarnessesView />}
-        {tab === "about" && <AboutPanel />}
+        {tab === "updates" && <UpdatesPanel Switch={Switch} />}
+        {tab === "about" && <AboutPanel select={select} />}
       </section>
     </div>
   );
@@ -147,7 +150,7 @@ function GeneralPanel() {
           <div className="lt-setting-t">ELI5 output style for new Claude Code sessions</div>
           <div className="lt-setting-s">
             Stored only on this machine, off by default. Merges <code>outputStyle: ELI5</code> into{" "}
-            <code>.claude/settings.local.json</code>; turning it off removes only unchanged LMBrain-managed entries.
+            <code>.claude/settings.local.json</code>; turning it off removes only unchanged entries managed by LMBrain Lite.
           </div>
         </div>
         <Switch checked={enabled} disabled={loading} onChange={(next) => void change(next)} label="Enable ELI5 for Claude Code" />
@@ -212,7 +215,7 @@ function GeneralPanel() {
   );
 }
 
-function AboutPanel() {
+function AboutPanel({ select }: { select: (tab: SettingsTab) => void }) {
   const { state } = useWorkspace();
   const workspace = state.currentWorkspace;
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -235,6 +238,9 @@ function AboutPanel() {
         <Card>
           <Eyebrow>Application</Eyebrow>
           <div className="lt-mono">{appVersion ? `LMBrain Lite ${appVersion}` : "Unknown"}</div>
+          <button type="button" className="lt-btn lt-btn--ghost lt-about-updates" onClick={() => select("updates")}>
+            Check for updates
+          </button>
         </Card>
         <Card>
           <Eyebrow>Project kit</Eyebrow>

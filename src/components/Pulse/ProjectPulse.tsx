@@ -1,7 +1,9 @@
+import { AgentNote } from "./AgentNote";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
 import { LogList, TaskList } from "../Shared/ProjectBits";
 import { Icon } from "../Shared/Icon";
+import { KitMigrationCard } from "./KitMigrationCard";
 
 export function ProjectPulse() {
   const { state, approveMilestone, navigateTo } = useWorkspace();
@@ -19,6 +21,7 @@ export function ProjectPulse() {
 
   return (
     <div className="lt-stack">
+      <KitMigrationCard />
       <div className="lt-grid lt-g3">
         <Card accent active={Boolean(active)}>
           <Eyebrow>Active milestone</Eyebrow>
@@ -54,13 +57,7 @@ export function ProjectPulse() {
         <Card>
           <Eyebrow>Agent note</Eyebrow>
           {pulse.note ? (
-            <div className="lt-note">
-              {pulse.note.text}
-              <div className="lt-note-meta">
-                by {pulse.note.by ?? "agent"}
-                {pulse.note.updated ? ` · ${pulse.note.updated}` : ""}
-              </div>
-            </div>
+            <AgentNote note={pulse.note} />
           ) : (
             <Empty>No note. The agent writes one here when you need to know something.</Empty>
           )}

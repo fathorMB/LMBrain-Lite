@@ -1,0 +1,113 @@
+/* Lite presentation for ArtifactDetailModal; page geometry is preserved. */
+.lt-artifact-detail-modal-1 {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(9, 7, 12, 0.8);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: var(--space-5);
+}
+
+.lt-artifact-detail-modal-2 {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  width: 100%;
+  max-width: var(--page-reading);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5), 0 10px 10px -5px rgba(0,0,0,0.5);
+}
+
+.lt-artifact-detail-modal-3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lt-artifact-detail-modal-4 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.lt-artifact-detail-modal-5 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lt-artifact-detail-modal-6 {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.lt-artifact-detail-modal-7 {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1);
+  border-radius: var(--r-s);
+}
+
+.lt-artifact-detail-modal-8 {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 32px;
+  min-height: 0;
+}
+
+.lt-artifact-detail-modal-9 {
+  text-align: center;
+  padding: 40px;
+  color: var(--muted);
+}
+
+.lt-artifact-detail-modal-10 {
+  color: var(--crit);
+  padding: 20px;
+  text-align: center;
+}
+
+.lt-artifact-detail-modal-11 {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--surface-solid);
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
+}
+
+.lt-artifact-detail-modal-12 {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: var(--r-s);
+  padding: 6px 14px;
+  font-size: var(--text-sm);
+  color: var(--paper);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.lt-artifact-detail-modal-13 {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}

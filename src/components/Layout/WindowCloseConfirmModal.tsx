@@ -1,3 +1,5 @@
+import "./WindowCloseConfirmModal.css";
+import { Icon } from "../Shared/Icon";
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWorkspace } from "../../hooks/useWorkspace";
@@ -64,17 +66,7 @@ export function WindowCloseConfirmModal() {
       onClick={(event) => {
         if (event.target === event.currentTarget) dismiss();
       }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 13000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        background: "rgba(4,3,6,.76)",
-        backdropFilter: "blur(6px)",
-      }}
+      className="lt-window-close-confirm-modal-1"
     >
       <div
         ref={dialogRef}
@@ -82,37 +74,20 @@ export function WindowCloseConfirmModal() {
         aria-modal="true"
         aria-labelledby="window-close-title"
         aria-describedby="window-close-description"
-        style={{
-          width: "min(440px, 100%)",
-          padding: 22,
-          borderRadius: 13,
-          border: "1px solid #3a3045",
-          background: "#15111b",
-          boxShadow: "0 24px 80px rgba(0,0,0,.58)",
-          color: "var(--text-primary)",
-        }}
+        className="lt-window-close-confirm-modal-2"
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+        <div className="lt-window-close-confirm-modal-3">
           <div
             aria-hidden="true"
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 10,
-              display: "grid",
-              placeItems: "center",
-              background: "rgba(224,162,58,.10)",
-              border: "1px solid rgba(224,162,58,.24)",
-              color: "#e0a23a",
-            }}
+            className="lt-window-close-confirm-modal-4"
           >
-            <i className="material-symbols-outlined" style={{ fontSize: 21 }}>warning</i>
+            <Icon name="warning" size={21} />
           </div>
           <div>
-            <h2 id="window-close-title" style={{ margin: 0, fontSize: "var(--text-xl)", fontWeight: 750 }}>
-              Close LMBrain?
+            <h2 id="window-close-title" className="lt-window-close-confirm-modal-5">
+              Close LMBrain Lite?
             </h2>
-            <div style={{ marginTop: 3, fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+            <div className="lt-window-close-confirm-modal-6">
               {activeSessions.length > 0
                 ? "Active agent work will be stopped"
                 : "Open session tabs will be closed"}
@@ -122,7 +97,7 @@ export function WindowCloseConfirmModal() {
 
         <p
           id="window-close-description"
-          style={{ margin: "0 0 17px", fontSize: "var(--text-md)", lineHeight: 1.55, color: "var(--text-secondary)" }}
+          className="lt-window-close-confirm-modal-7"
         >
           {openSessions.length === 1
             ? `The session “${openSessions[0]?.label ?? "Session"}” is still open.`
@@ -133,7 +108,7 @@ export function WindowCloseConfirmModal() {
         </p>
 
         {status === "closing" && (
-          <div role="status" style={{ marginBottom: 16, color: "#bcaef6", fontSize: "var(--text-sm)" }}>
+          <div role="status" className="lt-window-close-confirm-modal-8">
             Stopping active sessions…
           </div>
         )}
@@ -141,36 +116,19 @@ export function WindowCloseConfirmModal() {
         {status === "failed" && (
           <div
             role="alert"
-            style={{
-              marginBottom: 16,
-              padding: "10px 12px",
-              borderRadius: 8,
-              background: "rgba(224,88,74,.08)",
-              border: "1px solid rgba(224,88,74,.24)",
-              color: "#f08075",
-              fontSize: "var(--text-xs)",
-            }}
+            className="lt-window-close-confirm-modal-9"
           >
             Some processes could not be stopped: {failures.join("; ")}
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
+        <div className="lt-window-close-confirm-modal-10">
           <button
             type="button"
             data-safe-action
             disabled={status === "closing"}
             onClick={dismiss}
-            style={{
-              border: "1px solid #332d3e",
-              borderRadius: 8,
-              background: "#1b1721",
-              color: "var(--text-secondary)",
-              padding: "8px 13px",
-              fontSize: "var(--text-sm)",
-              fontWeight: 650,
-              cursor: status === "closing" ? "wait" : "pointer",
-            }}
+            className={["lt-window-close-confirm-modal-13", (status === "closing" ? "lt-window-close-confirm-modal-11" : "lt-window-close-confirm-modal-12")].filter(Boolean).join(" ")}
           >
             Keep app open
           </button>
@@ -178,21 +136,9 @@ export function WindowCloseConfirmModal() {
             type="button"
             disabled={status === "closing"}
             onClick={() => void closeWindow(status === "failed")}
-            style={{
-              border: "none",
-              borderRadius: 8,
-              background: status === "failed"
-                ? "linear-gradient(135deg,#e0584a,#c44437)"
-                : "linear-gradient(135deg,#7c6cf6,#6553df)",
-              color: "#fff",
-              padding: "8px 13px",
-              fontSize: "var(--text-sm)",
-              fontWeight: 750,
-              cursor: status === "closing" ? "wait" : "pointer",
-              opacity: status === "closing" ? 0.65 : 1,
-            }}
+            className={["lt-window-close-confirm-modal-18", (status === "failed" ? "lt-window-close-confirm-modal-14" : "lt-window-close-confirm-modal-15"), (status === "closing" ? "lt-window-close-confirm-modal-11" : "lt-window-close-confirm-modal-12"), (status === "closing" ? "lt-window-close-confirm-modal-16" : "lt-window-close-confirm-modal-17")].filter(Boolean).join(" ")}
           >
-            {status === "failed" ? "Close anyway" : "Close LMBrain"}
+            {status === "failed" ? "Close anyway" : "Close LMBrain Lite"}
           </button>
         </div>
       </div>

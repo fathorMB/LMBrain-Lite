@@ -1,3 +1,5 @@
+import "./GitHubSection.css";
+import { Icon } from "../Shared/Icon";
 import { useState } from "react";
 import * as commands from "../../lib/commands";
 import type { GitHubDashboard, GitHubWorkflowRun } from "../../types";
@@ -54,44 +56,22 @@ export function GitHubSection({
   };
 
   return (
-    <div className="repository-column" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+    <div className={["repository-column", "lt-git-hub-section-1"].filter(Boolean).join(" ")} >
       {/* GitHub Token configuration panel */}
       <div
-        className="repository-card"
-        style={{
-          background: "var(--bg-tertiary)",
-          border: "1px solid var(--border-secondary)",
-          borderRadius: 12,
-          padding: 18,
-        }}
+        className={["repository-card", "lt-git-hub-section-2"].filter(Boolean).join(" ")}
+
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        <div className="lt-git-hub-section-3">
           <h2
-            style={{
-              fontSize: "var(--text-lg)",
-              fontWeight: 700,
-              margin: 0,
-              color: "var(--text-primary)",
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-            }}
+            className="lt-git-hub-section-4"
           >
-            <i className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-tertiary)" }}>
-              key
-            </i>
+            <Icon name="key" size={18} className="lt-git-hub-section-5"  />
             GitHub Authentication
           </h2>
 
           <span
-            style={{
-              fontSize: "var(--text-xs)",
-              fontWeight: 700,
-              color: hasToken ? "#10b981" : "#f59e0b",
-              background: hasToken ? "rgba(16,185,129,.12)" : "rgba(245,158,11,.12)",
-              borderRadius: 5,
-              padding: "3px 8px",
-            }}
+            className={["lt-git-hub-section-10", (hasToken ? "lt-git-hub-section-6" : "lt-git-hub-section-7"), (hasToken ? "lt-git-hub-section-8" : "lt-git-hub-section-9")].filter(Boolean).join(" ")}
           >
             {hasToken ? "SECURELY CONFIGURED" : "NO TOKEN"}
           </span>
@@ -99,22 +79,13 @@ export function GitHubSection({
 
         {!hasToken && !showTokenInput && (
           <div>
-            <p style={{ margin: "0 0 12px", fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+            <p className="lt-git-hub-section-11">
               No Personal Access Token (PAT) configured. Storing a PAT enables secure calls to the GitHub API for checking private repos, branch status, and PRs.
             </p>
             <button
               type="button"
               onClick={() => setShowTokenInput(true)}
-              style={{
-                border: "none",
-                borderRadius: 7,
-                background: "var(--cyan)",
-                color: "#06111a",
-                padding: "6px 12px",
-                fontSize: "var(--text-xs)",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
+              className="lt-git-hub-section-12"
             >
               Setup GitHub PAT Token
             </button>
@@ -122,58 +93,29 @@ export function GitHubSection({
         )}
 
         {showTokenInput && (
-          <form onSubmit={handleSaveToken} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+          <form onSubmit={handleSaveToken} className="lt-git-hub-section-13">
+            <div className="lt-git-hub-section-14">
               Enter GitHub PAT (stored safely in your OS keyring):
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className="lt-git-hub-section-15">
               <input
                 type="password"
                 value={newToken}
                 onChange={(e) => setNewToken(e.target.value)}
                 placeholder="ghp_..."
-                style={{
-                  flex: 1,
-                  background: "var(--bg-primary)",
-                  border: "1px solid var(--border-primary)",
-                  borderRadius: 6,
-                  padding: "6px 10px",
-                  fontSize: "var(--text-sm)",
-                  color: "var(--text-primary)",
-                  fontFamily: "var(--font-mono)",
-                  outline: "none",
-                }}
+                className="lt-git-hub-section-16"
               />
               <button
                 type="submit"
                 disabled={savingToken || !newToken.trim()}
-                style={{
-                  border: "none",
-                  borderRadius: 6,
-                  background: "var(--good)",
-                  color: "#06111a",
-                  padding: "6px 12px",
-                  fontSize: "var(--text-xs)",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  opacity: savingToken || !newToken.trim() ? 0.6 : 1,
-                }}
+                className={["lt-git-hub-section-19", (savingToken || !newToken.trim() ? "lt-git-hub-section-17" : "lt-git-hub-section-18")].filter(Boolean).join(" ")}
               >
                 Save
               </button>
               <button
                 type="button"
                 onClick={() => setShowTokenInput(false)}
-                style={{
-                  border: "1px solid var(--line-2)",
-                  borderRadius: 6,
-                  background: "rgba(128,168,196,.06)",
-                  color: "var(--text-secondary)",
-                  padding: "6px 12px",
-                  fontSize: "var(--text-xs)",
-                  fontWeight: 650,
-                  cursor: "pointer",
-                }}
+                className="lt-git-hub-section-20"
               >
                 Cancel
               </button>
@@ -182,23 +124,14 @@ export function GitHubSection({
         )}
 
         {hasToken && (
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+          <div className="lt-git-hub-section-21">
+            <span className="lt-git-hub-section-14">
               PAT token is securely stored in Windows Credential Manager.
             </span>
             <button
               type="button"
               onClick={handleClearToken}
-              style={{
-                border: "1px solid rgba(239,68,68,.3)",
-                borderRadius: 6,
-                background: "transparent",
-                color: "#ef4444",
-                padding: "5px 10px",
-                fontSize: "var(--text-xs)",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
+              className="lt-git-hub-section-22"
             >
               Delete Token
             </button>
@@ -208,40 +141,25 @@ export function GitHubSection({
 
       {/* GitHub Pull Requests List */}
       <div
-        className="repository-card"
-        style={{
-          background: "var(--bg-tertiary)",
-          border: "1px solid var(--border-secondary)",
-          borderRadius: 12,
-          padding: 18,
-        }}
+        className={["repository-card", "lt-git-hub-section-2"].filter(Boolean).join(" ")}
+
       >
         <h2
-          style={{
-            fontSize: "var(--text-lg)",
-            fontWeight: 700,
-            margin: "0 0 14px",
-            color: "var(--text-primary)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
+          className="lt-git-hub-section-23"
         >
-          <i className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-tertiary)" }}>
-            call_merge
-          </i>
+          <Icon name="call_merge" size={18} className="lt-git-hub-section-5"  />
           GitHub Open Pull Requests
         </h2>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto" }}>
+        <div className="lt-git-hub-section-24">
           {githubDashboard && githubDashboard.pull_requests.length === 0 && (
-            <div style={{ padding: "20px 0", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-md)" }}>
+            <div className="lt-git-hub-section-25">
               No open pull requests found.
             </div>
           )}
 
           {!githubDashboard && (
-            <div style={{ padding: "20px 0", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-md)" }}>
+            <div className="lt-git-hub-section-25">
               No remote delivery info (public rate limits or missing token).
             </div>
           )}
@@ -253,54 +171,24 @@ export function GitHubSection({
                 href={pr.html_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  display: "block",
-                  padding: 10,
-                  background: "var(--bg-primary)",
-                  border: "1px solid var(--border-primary)",
-                  borderRadius: 8,
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = "var(--cyan)";
-                  e.currentTarget.style.background = "rgba(128,168,196,.06)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = "var(--border-primary)";
-                  e.currentTarget.style.background = "var(--bg-primary)";
-                }}
+                className="lt-git-hub-section-26"
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+                <div className="lt-git-hub-section-27">
                   <span
-                    className="repository-link-copy repository-ellipsis"
-                    style={{
-                      fontSize: "var(--text-md)",
-                      fontWeight: 650,
-                      color: "var(--text-primary)",
-                      flex: 1,
-                      paddingRight: 8,
-                    }}
+                    className={["repository-link-copy repository-ellipsis", "lt-git-hub-section-28"].filter(Boolean).join(" ")}
+
                   >
                     #{pr.number} {pr.title}
                   </span>
                   {pr.draft && (
                     <span
-                      style={{
-                        fontSize: "var(--text-2xs)",
-                        fontWeight: 700,
-                        color: "#9ca3af",
-                        background: "rgba(156,163,175,.15)",
-                        padding: "1px 5px",
-                        borderRadius: 4,
-                        flexShrink: 0,
-                      }}
+                      className="lt-git-hub-section-29"
                     >
                       DRAFT
                     </span>
                   )}
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+                <div className="lt-git-hub-section-30">
                   <span>Opened by {pr.user}</span>
                   <span>{new Date(pr.created_at).toLocaleDateString()}</span>
                 </div>
@@ -311,40 +199,25 @@ export function GitHubSection({
 
       {/* GitHub Actions Workflows List */}
       <div
-        className="repository-card"
-        style={{
-          background: "var(--bg-tertiary)",
-          border: "1px solid var(--border-secondary)",
-          borderRadius: 12,
-          padding: 18,
-        }}
+        className={["repository-card", "lt-git-hub-section-2"].filter(Boolean).join(" ")}
+
       >
         <h2
-          style={{
-            fontSize: "var(--text-lg)",
-            fontWeight: 700,
-            margin: "0 0 14px",
-            color: "var(--text-primary)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
+          className="lt-git-hub-section-23"
         >
-          <i className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-tertiary)" }}>
-            cycle
-          </i>
+          <Icon name="cycle" size={18} className="lt-git-hub-section-5"  />
           GitHub Actions Runs
         </h2>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto" }}>
+        <div className="lt-git-hub-section-24">
           {githubDashboard && githubDashboard.workflow_runs.length === 0 && (
-            <div style={{ padding: "20px 0", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-md)" }}>
+            <div className="lt-git-hub-section-25">
               No workflow runs found.
             </div>
           )}
 
           {!githubDashboard && (
-            <div style={{ padding: "20px 0", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-md)" }}>
+            <div className="lt-git-hub-section-25">
               No workflow run statistics available.
             </div>
           )}
@@ -358,66 +231,31 @@ export function GitHubSection({
                   key={run.id}
                   aria-label={`View details for run ${describeWorkflowRun(run)}`}
                   onClick={() => onSelectRun(run)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: 10,
-                    background: "var(--bg-primary)",
-                    border: "1px solid var(--border-primary)",
-                    borderRadius: 8,
-                    textDecoration: "none",
-                    color: "inherit",
-                    font: "inherit",
-                    textAlign: "left",
-                    width: "100%",
-                    cursor: "pointer",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "var(--cyan)";
-                    e.currentTarget.style.background = "rgba(128,168,196,.06)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-primary)";
-                    e.currentTarget.style.background = "var(--bg-primary)";
-                  }}
+                  className="lt-git-hub-section-31"
                 >
-                  <i
-                    className={`material-symbols-outlined ${s.spin ? "spin-icon" : ""}`}
-                    aria-hidden="true"
-                    style={{ fontSize: 20, color: s.color }}
-                  >
-                    {s.icon}
-                  </i>
+                  <Icon name={s.icon} size={20}
+                    className={[s.className, s.spin ? "spin-icon" : ""].filter(Boolean).join(" ")}
+                   />
 
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="repository-ellipsis" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--text-primary)" }}>
+                  <div className="lt-git-hub-section-32">
+                    <div className={["repository-ellipsis", "lt-git-hub-section-33"].filter(Boolean).join(" ")} >
                       {run.name}
                     </div>
-                    <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: 2 }}>
+                    <div className="lt-git-hub-section-34">
                       branch:{" "}
-                      <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-secondary)" }}>
+                      <span className="lt-git-hub-section-35">
                         {run.head_branch}
                       </span>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0 }}>
+                  <div className="lt-git-hub-section-36">
                     <span
-                      style={{
-                        fontSize: "var(--text-2xs)",
-                        fontWeight: 700,
-                        textTransform: "uppercase",
-                        color: s.color,
-                        background: s.bg,
-                        padding: "2px 6px",
-                        borderRadius: 4,
-                        marginBottom: 4,
-                      }}
+                      className={["lt-git-hub-section-37", "lt-workflow-badge", s.className].join(" ")}
                     >
                       {s.label}
                     </span>
-                    <span style={{ fontSize: "var(--text-2xs)", color: "var(--text-tertiary)" }}>
+                    <span className="lt-git-hub-section-38">
                       {new Date(run.created_at).toLocaleDateString()}
                     </span>
                   </div>

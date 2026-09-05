@@ -7,11 +7,7 @@ import "./shell.css";
 function Brand() {
   return (
     <div className="lt-brand">
-      <svg viewBox="0 0 32 32" fill="none" stroke="#22D3EE" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-        <path d="M16 3 L28 9.5 V22.5 L16 29 L4 22.5 V9.5 Z" />
-        <path d="M16 3 V29 M4 9.5 L28 22.5 M28 9.5 L4 22.5" opacity=".45" />
-        <circle cx="16" cy="16" r="3.2" fill="#22D3EE" stroke="none" />
-      </svg>
+      <Icon name="logo" size={32} className="lt-brand-icon" />
       <div>
         <h1>
           LMBrain <span>Lite</span>
