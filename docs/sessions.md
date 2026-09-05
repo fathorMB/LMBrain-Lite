@@ -14,6 +14,35 @@ Ollama-routed PTY the backend checks that `ollama` is on `PATH`, that the API
 answers, and that the selected model is listed with tool support. The modal
 stays open and displays an actionable error when a check fails.
 
+Every native session may be pinned to a model with `--model`: the operator
+picks Default, Opus, Sonnet or Haiku in **New session**. The alias comes from
+the closed `ClaudeModel` set in `src-tauri/src/models/session.rs`; no free
+string reaches the process.
+
+## Sub-agent dispatch (#17)
+
+The lead asks for a sub-agent with `lite_subagent_request`; the request is a
+file under `.lmbrain-lite/subagents/` that the watcher reports like any other
+kit file, so it appears in the Sessions side column without a refresh. The
+card shows the task, the brief, the files, the tier and the model it resolves
+to (`implementation` → Sonnet, `mechanical` and `research` → Haiku; never
+Opus, and the operator may switch between Sonnet and Haiku), with **Dispatch**
+and **Decline**.
+
+Dispatch opens a native Claude session labelled `sub:<name>` on that model,
+with `LMBRAIN_SUBAGENT=<request id>` in its environment so the sidecar refuses
+a nested `lite_subagent_request`, and seeds the brief through `session_write`
+as one bracketed paste followed by Enter, a moment after the TUI is up. Decline
+takes a reason, written back into the request for the lead.
+
+A concurrency cap (Settings → General, default 2) counts running dispatched
+sessions. A confirmed dispatch above it stays pending and marked queued, the
+card says why, and the app opens it on its own when a dispatched session exits
+or is closed. Killing a session, leaving the workspace, or quitting reaps
+dispatched sessions like any other and closes their requests with the reason;
+opening a workspace closes requests left `dispatched` by a previous run and
+un-queues queued ones without opening anything.
+
 ## Backend
 
 Sessions are owned by `SessionManager` in `src-tauri/src/commands/sessions.rs`.

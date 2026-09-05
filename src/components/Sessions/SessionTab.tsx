@@ -32,7 +32,9 @@ export function SessionTab({ session, active, onSelect, onClose }: SessionTabPro
         }
       }}
     >
-      <span className={`lt-sess-host lt-sess-host--${session.host}`}>{HOST_SHORT[session.host] ?? session.host}</span>
+      <span className={`lt-sess-host lt-sess-host--${session.host}${session.subagent_request ? " lt-sess-host--sub" : ""}`} title={session.subagent_request ? `Sub-agent · ${session.subagent_request}` : undefined}>
+        {session.subagent_request ? "SA" : (HOST_SHORT[session.host] ?? session.host)}
+      </span>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="lt-sess-label">{session.label || session.host}</div>
         <div className="lt-sess-meta">{meta}</div>

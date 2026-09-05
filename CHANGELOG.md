@@ -4,10 +4,15 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 
 ## 0.2.0 — 2026-09-05
 
+### App
+- Operator-gated sub-agent dispatch. The lead asks with the new `lite_subagent_request` tool (task, brief, files, exit criterion, and a tier: implementation, mechanical, or research); the request is a Markdown file under `.lmbrain-lite/subagents/` that appears in Sessions as a card with **Dispatch** and **Decline**. Dispatch opens a session labelled `sub:<name>` on the model the tier resolves to (Sonnet, or Haiku for the cheap tiers, never Opus) with the brief already pasted in; Decline writes the reason back for the lead, who reads outcomes with `lite_subagent_list`. A concurrency cap (default 2, Settings → General) queues a confirmed dispatch until a slot frees. A dispatched session cannot dispatch in turn (#17).
+- `--model` for every native Claude session: **New session** offers Default, Opus, Sonnet or Haiku from a closed set (#17).
+
 ### Removed
 - The Codex and Pi agent hosts. Lite launches Claude Code only, natively or through Ollama. With them go the `.codex/config.toml` and `.pi/mcp.json` registration, the Codex trust entry, the Pi MCP-extension preflight that ran `pi list --approve` before every Pi session, and the per-session Codex executable override. A `HARNESSES.json` that still declares `codex` or `pi` fails validation with an error that names the host, the `hosts.<key>` section to delete and the version that dropped it, instead of a generic unknown-field failure (#19).
 
 ### Kit (0.2.0)
+- `AGENT.md` rewrites the sub-agent section around the request flow; `templates/subagent-brief.md` is new and `templates/carve-out-prompt.md` routes through a request; `OPERATOR.md` gains the dispatch step (#17).
 - `OPERATOR.md` and `mcp/README.md` describe the hosts that exist (#19).
 
 ## 0.1.2 — 2026-09-05

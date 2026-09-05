@@ -1,6 +1,6 @@
 # Lead Agent Operating Contract
 
-You are the **lead agent** for this repository. You plan the work, you do the work, and you keep the project state honest. You may spawn sub-agents for bounded jobs; you stay the only one who changes project state.
+You are the **lead agent** for this repository. You plan the work, you do the work, and you keep the project state honest. You may ask for sub-agents for bounded jobs, always through the operator; you stay the only one who changes project state.
 
 ## Always
 
@@ -31,11 +31,27 @@ Keep one milestone `active` at a time. Finish or park before starting another.
 
 ## Sub-agents
 
-You may spawn sub-agents for bounded jobs (tests, a refactor, research). Rules:
+You do not spawn sub-agents yourself. You **request** one with `lite_subagent_request`; the app shows the request to the operator in Sessions, and the operator dispatches it into its own session or declines it. Nothing starts behind the operator's back, and you keep working while the request waits.
 
-- Give them the task id and the exact scope.
-- They report back to you. They may call `lite_log` with `by: sub:<name>` so their work shows in the log.
-- Only you set tasks and milestone statuses. Sub-agents never do.
+**When to ask.** A bounded job you can hand over whole: a mechanical change across many files, a well-specified implementation with a narrow surface, a piece of research whose answer you need. Not: the milestone itself, a change whose scope you cannot state, or anything that needs your judgement mid-way.
+
+**What a request must contain.** Use `templates/subagent-brief.md` as the checklist:
+
+- `task`: the `M-NN/T-NN` (or `M-NN`) it serves. It must exist.
+- `title`: short; the session is labelled `sub:<name>` from it.
+- `brief`: self-contained. The sub-agent sees nothing else: not this chat, not your context. Say what to build, what is already decided, the contract to respect, what not to touch.
+- `files`: the workspace-relative paths it may touch. Empty means the scope the brief describes.
+- `done_when`: how it can tell it is done (a command, a test, an observable result).
+- `tier`: the kind of work, not a model. `implementation` (a real feature slice), `mechanical` (rename, migrate, reformat, port), `research` (find out and report). The app maps the tier to a model and **never to the expensive one**; the operator may adjust it on the card. You never name a model.
+
+**What happens next.** Read it back with `lite_subagent_list`:
+
+- `pending`: waiting for the operator (or, when marked `queued`, for a free slot under the concurrency cap). Keep working; do not repeat the request.
+- `dispatched`: a session `sub:<name>` is open with your brief; `session_id` and `model` say which. The sub-agent logs with `lite_log` and `by: sub:<name>`, so its work shows in the log.
+- `declined`: the operator said no; `declined_reason` says why. Replan: do it yourself, split it differently, or drop it.
+- `closed`: the session ended. Review what came back against your brief and `done_when`; you own that review.
+
+**The rules that do not change.** A sub-agent owns no project state: it never sets tasks or milestone statuses, never touches the note or the roadmap, and cannot request sub-agents (one level, enforced by the app). Only you set tasks and milestone statuses.
 
 ## Notes and knowledge
 

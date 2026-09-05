@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-pub use registry::{call, tools, ToolSpec, TOOLS};
+pub use registry::{call, refuse_nested_dispatch, tools, ToolSpec, SUBAGENT_SESSION_ENV, TOOLS};
 
 /// Resolve the workspace root: explicit `--root <path>`/`--root=<path>` wins, then
 /// `LMBRAIN_ROOT`, then the launch directory.
@@ -123,6 +123,8 @@ mod tests {
             "lite_log",
             "lite_log_read",
             "lite_note_set",
+            "lite_subagent_request",
+            "lite_subagent_list",
             "dream_capture",
             "lmbrain_feedback_record",
             "harness_config_get",

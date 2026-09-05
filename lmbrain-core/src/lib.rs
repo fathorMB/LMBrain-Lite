@@ -15,6 +15,7 @@ pub mod lite;
 pub mod markdown;
 mod mutation_lock;
 pub mod path;
+pub mod subagents;
 
 use std::path::PathBuf;
 
@@ -64,3 +65,8 @@ pub use lite::{
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
 pub use path::{read_artifact, ArtifactReadError};
+pub use subagents::{
+    subagent_close, subagent_decline, subagent_list, subagent_mark_dispatched, subagent_queue,
+    subagent_read, subagent_request, subagent_seed_text, subagent_unqueue, SubagentDispatch, SubagentRequest,
+    SubagentRequestInput, SubagentState, SubagentTier, SUBAGENTS_DIR,
+};

@@ -2,6 +2,7 @@ pub mod agents_md;
 pub mod antigravity_registration;
 pub mod claude_eli5;
 pub mod snapshot;
+pub mod subagents;
 pub mod design;
 pub mod filesystem;
 pub mod git;

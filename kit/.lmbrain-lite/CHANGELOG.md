@@ -4,6 +4,9 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 
 ## 0.2.0 — 2026-09-05
 
+- `AGENT.md`: the sub-agent section is rewritten around the request flow. The lead asks with `lite_subagent_request`, the operator dispatches or declines in Sessions, the lead reads the outcome back with `lite_subagent_list`. Sub-agents still own no project state and cannot request sub-agents (#17).
+- `templates/subagent-brief.md`: what a request must contain; `templates/carve-out-prompt.md` now routes the carved-out slice through a request instead of a chat prompt (#17).
+- `mcp/README.md`: the two sub-agent tools (#17).
 - `OPERATOR.md`, `mcp/README.md`: Claude Code is the only host the app launches. The Codex and Pi hosts and their registration files are gone (#19).
 
 ## 0.1.2 — 2026-09-05

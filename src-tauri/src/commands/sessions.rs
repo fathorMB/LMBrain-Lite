@@ -19,6 +19,10 @@ use crate::models::session::{
     SessionStartRequest, SessionStatus,
 };
 
+/// Environment variable carried by every session dispatched for a sub-agent
+/// request. The sidecar inherits it from the host and refuses nested dispatch.
+pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
+
 const DEFAULT_COLS: u16 = 120;
 const DEFAULT_ROWS: u16 = 32;
 const SESSION_OUTPUT_EVENT: &str = "session-output";
@@ -67,9 +71,35 @@ impl SessionManager {
         app: AppHandle,
         request: SessionStartRequest,
     ) -> Result<String, AppError> {
+        self.start_with(cwd, app, request, None)
+    }
+
+    /// Start a session that serves a sub-agent request: labelled for it,
+    /// carrying `LMBRAIN_SUBAGENT` so the sidecar refuses nested dispatch, and
+    /// recorded on the session so the app can reap the request with it.
+    pub fn start_subagent(
+        &self,
+        cwd: &Path,
+        app: AppHandle,
+        request: SessionStartRequest,
+        subagent_request: &str,
+    ) -> Result<String, AppError> {
+        self.start_with(cwd, app, request, Some(subagent_request))
+    }
+
+    fn start_with(
+        &self,
+        cwd: &Path,
+        app: AppHandle,
+        request: SessionStartRequest,
+        subagent_request: Option<&str>,
+    ) -> Result<String, AppError> {
         let id = Uuid::new_v4().to_string();
         let label = default_label(&request);
-        let cmd = build_command(&request, cwd)?;
+        let mut cmd = build_command(&request, cwd)?;
+        if let Some(subagent_request) = subagent_request {
+            cmd.env(SUBAGENT_SESSION_ENV, subagent_request);
+        }
 
         let pty_system = native_pty_system();
         let pair = pty_system
@@ -106,9 +136,10 @@ impl SessionManager {
                         label,
                         host: request.host.clone(),
                         route: request.route.clone(),
-                        model: request.model.clone(),
+                        model: display_model(&request),
                         status: SessionStatus::Running,
                         exit_code: None,
+                        subagent_request: subagent_request.map(str::to_string),
                     },
                     master: pair.master,
                     writer,
@@ -234,6 +265,24 @@ impl SessionManager {
             .collect()
     }
 
+    pub fn info(&self, id: &str) -> Option<SessionInfo> {
+        let inner = self.lock_inner();
+        inner.sessions.get(id).map(|session| session.info.clone())
+    }
+
+    /// Sessions currently serving a sub-agent request, still running.
+    pub fn running_subagent_count(&self) -> usize {
+        let inner = self.lock_inner();
+        inner
+            .sessions
+            .values()
+            .filter(|session| {
+                session.info.subagent_request.is_some()
+                    && session.info.status == SessionStatus::Running
+            })
+            .count()
+    }
+
     pub fn get_transcript(&self, id: &str) -> Result<String, AppError> {
         let inner = self.lock_inner();
         let session = inner
@@ -324,7 +373,12 @@ fn launch_spec(request: &SessionStartRequest, _cwd: &Path) -> Result<LaunchSpec,
     let spec = match (&request.host, &request.route) {
         (AgentHost::Claude, ModelRoute::Native) => LaunchSpec {
             program: "claude".into(),
-            args: Vec::new(),
+            // The alias comes from the closed `ClaudeModel` set, never from a
+            // free string.
+            args: request
+                .claude_model
+                .map(|model| vec!["--model".to_string(), model.alias().to_string()])
+                .unwrap_or_default(),
         },
         (AgentHost::Claude, ModelRoute::Ollama) => LaunchSpec {
             program: "ollama".into(),
@@ -407,6 +461,13 @@ fn prepend_to_path(dir: &Path) -> Option<OsString> {
         paths.extend(std::env::split_paths(&existing));
     }
     std::env::join_paths(paths).ok()
+}
+
+fn display_model(request: &SessionStartRequest) -> Option<String> {
+    match request.route {
+        ModelRoute::Ollama => request.model.clone(),
+        ModelRoute::Native => request.claude_model.map(|model| model.alias().to_string()),
+    }
 }
 
 fn default_label(request: &SessionStartRequest) -> String {
@@ -643,16 +704,17 @@ mod tests {
     #[cfg(windows)]
     use super::kill_error_means_process_absent;
     use super::{
-        default_label, is_cloud_model, launch_spec, parse_ollama_list_output, validate_route,
-        LaunchSpec,
+        default_label, display_model, is_cloud_model, launch_spec, parse_ollama_list_output,
+        validate_route, LaunchSpec,
     };
-    use crate::models::session::{AgentHost, ModelRoute, SessionStartRequest};
+    use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionStartRequest};
 
     fn request(route: ModelRoute, model: Option<&str>) -> SessionStartRequest {
         SessionStartRequest {
             host: AgentHost::Claude,
             route,
             model: model.map(str::to_string),
+            claude_model: None,
             label: None,
         }
     }
@@ -721,6 +783,29 @@ qwen3:32b           987654          19 GB     4 days ago
                 ],
             }
         );
+    }
+
+    /// `--model` is threaded for every native session (#17), from the closed
+    /// alias set; the Ollama route keeps its own model argument.
+    #[test]
+    fn native_launch_pins_the_claude_model_from_the_closed_set() {
+        let mut pinned = request(ModelRoute::Native, None);
+        pinned.claude_model = Some(ClaudeModel::Haiku);
+        assert_eq!(
+            launch_spec(&pinned, Path::new("/workspace")).unwrap(),
+            LaunchSpec {
+                program: "claude".into(),
+                args: vec!["--model".into(), "haiku".into()],
+            }
+        );
+        assert_eq!(display_model(&pinned).as_deref(), Some("haiku"));
+        assert_eq!(display_model(&request(ModelRoute::Native, None)), None);
+        assert_eq!(
+            display_model(&request(ModelRoute::Ollama, Some("qwen3:32b"))).as_deref(),
+            Some("qwen3:32b")
+        );
+        assert_eq!(ClaudeModel::parse("Sonnet"), Some(ClaudeModel::Sonnet));
+        assert_eq!(ClaudeModel::parse("gpt-5"), None);
     }
 
     #[test]

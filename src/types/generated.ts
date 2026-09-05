@@ -75,6 +75,38 @@ export type ProjectDigest = { project: string, kit_version: string, milestones: 
  */
 progress: number, };
 
+export type SubagentTier = "implementation" | "mechanical" | "research";
+
+export type SubagentState = "pending" | "dispatched" | "declined" | "closed";
+
+export type SubagentRequest = { id: string, 
+/**
+ * `M-NN` or `M-NN/T-NN`.
+ */
+task: string, title: string, 
+/**
+ * The `sub:<name>` the session is labelled with and the sub-agent logs as.
+ */
+name: string, tier: SubagentTier, state: SubagentState, created: string, updated: string, by: string, 
+/**
+ * Workspace-relative paths the sub-agent may touch.
+ */
+files: Array<string>, brief: string, done_when: string, 
+/**
+ * The operator confirmed the dispatch while every slot was taken; the app
+ * opens the session on its own once one frees.
+ */
+queued: boolean, 
+/**
+ * LMBrain session id that served the request, once dispatched.
+ */
+session_id: string | null, host: string | null, 
+/**
+ * The model the tier resolved to (or the operator chose), once dispatched
+ * or queued. Informational for the lead; never a string it supplied.
+ */
+model: string | null, declined_reason: string | null, closed_reason: string | null, path: string, malformed: boolean, };
+
 export type Skill = { id: string, title: string, 
 /**
  * Free text from frontmatter; defaults to `active`.
@@ -101,19 +133,42 @@ export type ParsedDocument = { path: string, frontmatter: Record<string, unknown
 
 export type AgentHost = "claude";
 
+export type ClaudeModel = "opus" | "sonnet" | "haiku";
+
 export type ModelRoute = "native" | "ollama";
 
 export type SessionStatus = "running" | "exited";
 
-export type SessionStartRequest = { host: AgentHost, route: ModelRoute, model: string | null, label: string | null, };
+export type SessionStartRequest = { host: AgentHost, route: ModelRoute, 
+/**
+ * The Ollama model on the Ollama route.
+ */
+model: string | null, 
+/**
+ * The Claude model on the native route; `None` leaves the host's default.
+ */
+claude_model: ClaudeModel | null, label: string | null, };
 
-export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, model: string | null, status: SessionStatus, exit_code: number | null, };
+export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, 
+/**
+ * The model the session runs on, for display: the Ollama model or the
+ * Claude alias. `None` when the host's default is in use.
+ */
+model: string | null, status: SessionStatus, exit_code: number | null, 
+/**
+ * The sub-agent request (`SA-NN`) this session was dispatched for, if any.
+ */
+subagent_request: string | null, };
 
 export type SessionOutputPayload = { id: string, data: string, };
 
 export type SessionExitPayload = { id: string, code: number | null, };
 
 export type OllamaModel = { name: string, cloud: boolean, capabilities: Array<string>, };
+
+export type SubagentSettings = { max_concurrent: number, };
+
+export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };
 
 export type StatusCount = { status: string, count: number, };
 
