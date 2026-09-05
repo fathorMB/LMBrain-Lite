@@ -16,7 +16,11 @@ Maintenance release. Fixes sourced from 0.1.1 kit feedback (KIT-NOTE-001..003), 
 - The page title is owned by the top bar alone; body headers carry actions only, so no page shows its title twice (#4).
 - Pulse clamps the agent note to the card and opens the full note in a modal, so a long hand-off note no longer stretches the page (#5).
 - The agent note renders as Markdown, with navigable wikilinks (#6).
+- In-app updates against the private release repository, using the operator's own GitHub PAT so the app carries no shared secret. An **Updates** panel in Settings, and a control in the title bar that appears only when there is an update (#9, #10, #11).
 - Sessions: two more ready-made prompts in **Start with** — invite a bounded dreaming session, and carve out an isolated feature to hand to a second agent (#7).
+
+### Release
+- Installers are signed and the release carries `latest.json`, so the app can verify what it installs (#9).
 
 ### Kit (0.1.2)
 - `templates/dreaming-session-prompt.md` and `templates/carve-out-prompt.md`; the resume prompt moves into `templates/resume-milestone-prompt.md` so every starter's text lives in the kit.
