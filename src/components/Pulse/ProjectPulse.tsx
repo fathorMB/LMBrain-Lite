@@ -1,3 +1,4 @@
+import { AgentNote } from "./AgentNote";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
 import { LogList, TaskList } from "../Shared/ProjectBits";
@@ -54,13 +55,7 @@ export function ProjectPulse() {
         <Card>
           <Eyebrow>Agent note</Eyebrow>
           {pulse.note ? (
-            <div className="lt-note">
-              {pulse.note.text}
-              <div className="lt-note-meta">
-                by {pulse.note.by ?? "agent"}
-                {pulse.note.updated ? ` · ${pulse.note.updated}` : ""}
-              </div>
-            </div>
+            <AgentNote note={pulse.note} />
           ) : (
             <Empty>No note. The agent writes one here when you need to know something.</Empty>
           )}
