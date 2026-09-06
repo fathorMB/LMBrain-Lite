@@ -465,6 +465,10 @@ fn launch_spec(
                 required_ollama_model(request)?.to_string(),
             ],
         },
+        // Unreachable: `validate_route` above refuses every Diorama route.
+        // The refusal is repeated rather than assumed, so this stays an error
+        // and never a panic if the gate is ever loosened first.
+        (AgentHost::Diorama, _) => return Err(diorama_not_launchable()),
     };
     Ok(spec)
 }
@@ -503,19 +507,25 @@ pub(crate) fn command_on_path(command: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// The one gate on host and route. Diorama is declared as a host (#20) before
+/// it can be launched: the manifest, the probe and the `.mcp.json` it shares
+/// with Claude Code land first, the launch route after. Until then a Diorama
+/// start is refused here — never further down, where a half-built command
+/// would already have a tab.
 fn validate_route(request: &SessionStartRequest) -> Result<(), AppError> {
-    let valid = matches!(
-        (&request.host, &request.route),
-        (AgentHost::Claude, ModelRoute::Native) | (AgentHost::Claude, ModelRoute::Ollama)
-    );
-    if valid {
-        Ok(())
-    } else {
-        Err(AppError::Session(format!(
-            "Unsupported session route: {:?} via {:?}",
-            request.host, request.route
-        )))
+    match (&request.host, &request.route) {
+        (AgentHost::Claude, ModelRoute::Native) | (AgentHost::Claude, ModelRoute::Ollama) => Ok(()),
+        (AgentHost::Diorama, ModelRoute::Ollama) => Err(AppError::Session(
+            "Diorama does not run on the Ollama route: the engine it talks to is Diorama's own configuration".into(),
+        )),
+        (AgentHost::Diorama, ModelRoute::Native) => Err(diorama_not_launchable()),
     }
+}
+
+fn diorama_not_launchable() -> AppError {
+    AppError::Session(
+        "Diorama is registered as a host but cannot start a session yet: this build configures it, it does not launch it".into(),
+    )
 }
 
 fn configure_lmbrain_mcp_environment(command: &mut CommandBuilder, cwd: &Path) {
@@ -562,6 +572,7 @@ fn default_label(request: &SessionStartRequest) -> String {
                 .filter(|value| !value.is_empty())
                 .map(|model| format!("Claude via {model}"))
                 .unwrap_or_else(|| "Claude via Ollama".to_string()),
+            (AgentHost::Diorama, _) => "Diorama".to_string(),
         })
 }
 
