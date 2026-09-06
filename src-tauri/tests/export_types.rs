@@ -15,6 +15,7 @@ use lmbrain_core::{
 };
 
 use lmbrain_lib::commands::browser::{BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry};
+use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
 use lmbrain_lib::commands::subagents::{SubagentDispatchOutcome, SubagentSettings};
 use lmbrain_lib::commands::takeover::{FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult};
 use lmbrain_lib::models::{
@@ -131,6 +132,8 @@ fn generate_typescript() -> String {
         WorkspaceRegistry::decl(),
         WorkspaceSnapshot::decl(),
         HarnessProbeState::decl(),
+        BinarySource::decl(),
+        HarnessSettings::decl(),
         HarnessStatus::decl(),
         HarnessUpdateRequest::decl(),
         HarnessUpdateResult::decl(),

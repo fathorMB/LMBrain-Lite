@@ -396,6 +396,15 @@ export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams
 
 export type HarnessProbeState = "installed" | "missing" | "error";
 
+export type BinarySource = "path" | "configured";
+
+export type HarnessSettings = { 
+/**
+ * An absolute path to the Diorama executable. `None` means "resolve it
+ * on `PATH`", which is the fallback whenever it resolves there.
+ */
+diorama_bin: string | null, };
+
 export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, 
 /**
  * Whether the app can run the harness's own updater. Claude Code has
@@ -403,7 +412,12 @@ export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProb
  * reports it but never updates it, and says so instead of offering a
  * button that cannot work (#20).
  */
-self_updatable: boolean, };
+self_updatable: boolean, 
+/**
+ * How the executable was resolved: the path the operator configured for
+ * this machine, or `PATH`. `None` when nothing resolved (#20).
+ */
+binary_source: BinarySource | null, };
 
 export type HarnessUpdateRequest = { host: AgentHost, };
 

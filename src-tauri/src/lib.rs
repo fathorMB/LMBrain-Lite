@@ -12,7 +12,7 @@ use commands::git;
 use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
-use commands::harnesses::HarnessManager;
+use commands::harnesses::{HarnessManager, HarnessSettings};
 use commands::sessions::SessionManager;
 use commands::snapshot;
 use commands::subagents::{SubagentDispatchOutcome, SubagentService, SubagentSettings};
@@ -759,10 +759,26 @@ fn list_ollama_models() -> Result<Vec<OllamaModel>, String> {
 }
 
 #[tauri::command]
-async fn probe_harnesses() -> Result<Vec<HarnessStatus>, String> {
-    tauri::async_runtime::spawn_blocking(commands::harnesses::probe_all)
-    .await
-    .map_err(|error| format!("Harness probe worker failed: {error}"))
+async fn probe_harnesses(state: State<'_, AppState>) -> Result<Vec<HarnessStatus>, String> {
+    let settings = state.harnesses.settings();
+    tauri::async_runtime::spawn_blocking(move || commands::harnesses::probe_all(&settings))
+        .await
+        .map_err(|error| format!("Harness probe worker failed: {error}"))
+}
+
+#[tauri::command]
+fn get_harness_settings(state: State<'_, AppState>) -> HarnessSettings {
+    state.harnesses.settings()
+}
+
+/// Sets the machine's Diorama path, or clears it with an empty value so the
+/// harness is resolved on `PATH` again (#20).
+#[tauri::command]
+fn set_diorama_bin(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<HarnessSettings, String> {
+    state.harnesses.set_diorama_bin(path)
 }
 
 #[tauri::command]
@@ -775,9 +791,10 @@ async fn update_harness(
         return Err(error);
     }
     let lease = state.harnesses.try_begin(&request.host)?;
+    let settings = state.harnesses.settings();
     tauri::async_runtime::spawn_blocking(move || {
         let _lease = lease;
-        commands::harnesses::update_harness(&request.host)
+        commands::harnesses::update_harness(&request.host, &settings)
     })
     .await
     .map_err(|error| format!("Harness update worker failed: {error}"))?
@@ -867,7 +884,8 @@ pub fn run() {
                 workspace_service,
                 watcher: FileWatcherService::new(),
                 sessions: SessionManager::new(),
-                harnesses: HarnessManager::new(),
+                harnesses: HarnessManager::initialize(&app_data_dir)
+                    .expect("Failed to initialize harness preferences"),
                 harness_approvals,
                 claude_eli5,
                 updates,
@@ -972,6 +990,8 @@ pub fn run() {
             subagent_dispatch,
             subagent_decline,
             subagent_close,
+            get_harness_settings,
+            set_diorama_bin,
             get_subagent_settings,
             set_subagent_max_concurrent,
             list_ollama_models,
