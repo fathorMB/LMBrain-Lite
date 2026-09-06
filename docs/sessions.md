@@ -5,19 +5,43 @@ The Sessions view launches and monitors interactive agent terminals inside LMBra
 Supported host/connection combinations:
 
 - native Claude Code: `claude`;
-- Claude through Ollama: `ollama launch claude --model <model>`.
+- Claude through Ollama: `ollama launch claude --model <model>`;
+- native Diorama: `diorama tui --workspace <cwd>` (#20).
 
-The session contract separates the agent host (`claude` is the only one since
-0.2.0, #19) from the connection route (`native` or `ollama`). Unsupported
-combinations are rejected before a PTY is opened. Before allocating an
-Ollama-routed PTY the backend checks that `ollama` is on `PATH`, that the API
-answers, and that the selected model is listed with tool support. The modal
-stays open and displays an actionable error when a check fails.
+The session contract separates the agent host from the connection route
+(`native` or `ollama`). Claude Code was the only host from 0.2.0 (#19);
+Diorama joins it in 0.2.1 and is native-only, because the engine and the model
+it talks to are Diorama's own configuration and there is nothing for a second
+route to choose. Unsupported combinations are rejected before a PTY is opened,
+by `validate_route`, which is the one gate on host and route.
 
-Every native session may be pinned to a model with `--model`: the operator
-picks Default, Opus, Sonnet or Haiku in **New session**. The alias comes from
-the closed `ClaudeModel` set in `src-tauri/src/models/session.rs`; no free
-string reaches the process.
+Preflights run before a tab exists and keep the modal open with an actionable
+error:
+
+- **Ollama**: `ollama` on `PATH`, the API answering, and the selected model
+  listed with tool support.
+- **Diorama**: `diorama doctor --workspace <cwd>`, bounded at 120 seconds. A
+  non-zero exit is repeated back with doctor's failing and not-checked lines
+  and its closing verdict, the passing lines dropped and the whole thing
+  truncated at 2 KB. A *zero* exit is not on its own an answer: doctor reports
+  an `.mcp.json` it could not use as a warning and still exits zero, and a
+  Diorama session that cannot reach the sidecar has none of the `lite_*` tools,
+  so `unusable_mcp` finds that line and the start is refused with it. Reading
+  another project's report text is deliberately narrow — only a `[WARN]`/
+  `[FAIL]` line whose check is `mcp`, never a `detail` line — so a format
+  change there stops us noticing rather than inventing a refusal.
+
+The Diorama executable is resolved from the machine setting `diorama_bin`
+first and `PATH` second (`Settings → Harnesses`), and the resolved path is what
+runs: resolving again inside the PTY would be `PATH` faith by another name. A
+missing binary is reported with the path that was tried.
+
+Every native Claude session may be pinned to a model with `--model`: the
+operator picks Default, Opus, Sonnet or Haiku in **New session**. The alias
+comes from the closed `ClaudeModel` set in
+`src-tauri/src/models/session.rs`; no free string reaches the process. A
+Diorama session has no such choice and the dialog does not show one: the model
+is whatever that machine's Diorama configuration points at.
 
 ## Sub-agent dispatch (#17)
 
@@ -29,11 +53,34 @@ to (`implementation` → Sonnet, `mechanical` and `research` → Haiku; never
 Opus, and the operator may switch between Sonnet and Haiku), with **Dispatch**
 and **Decline**.
 
-Dispatch opens a native Claude session labelled `sub:<name>` on that model,
-with `LMBRAIN_SUBAGENT=<request id>` in its environment so the sidecar refuses
-a nested `lite_subagent_request`, and seeds the brief through `session_write`
-as one bracketed paste followed by Enter, a moment after the TUI is up. Decline
+Dispatch opens a native session labelled `sub:<name>` on that target, with
+`LMBRAIN_SUBAGENT=<request id>` in its environment so the sidecar refuses a
+nested `lite_subagent_request`, and seeds the brief through `session_write` as
+one bracketed paste followed by Enter, a moment after the TUI is up. Decline
 takes a reason, written back into the request for the lead.
+
+### The target, and the carrier for the one-level rule (#20)
+
+`DispatchTarget` is what a confirmed dispatch will actually run:
+`Claude { model }` or `Diorama`. The card states the host and the effective
+model before the operator confirms; on Diorama the tier stays informational
+and the recorded model is the literal `engine`, because the app does not know
+which one the engine serves and will not invent an id. The queue records the
+host beside the model, so a dispatch that waited for a slot reopens on the
+target that was confirmed.
+
+The one-level rule reaches the sidecar as `LMBRAIN_SUBAGENT` in its process
+environment. Claude Code inherits it from the session environment and passes it
+down; Diorama gives an MCP server only what the entry declares, merged over the
+SDK's safe default set, so under that host the variable would never arrive. It
+travels in the file instead: a Diorama sub-agent runs in a worktree, and that
+worktree's `.mcp.json` declares `"env": { "LMBRAIN_SUBAGENT": "<SA-NN>" }` on
+the sidecar entry. The main tree's file never carries it — it is the lead's
+too, and a lead holding the flag could not dispatch at all — so
+`register_subagent_mcp_server_in` refuses the main tree, and a Diorama dispatch
+without a worktree is refused before a slot is taken or a request is queued. A
+later session in that worktree clears the flag rather than inheriting a stale
+one, and nothing else is ever written into that `env`.
 
 A concurrency cap (Settings → General, default 2) counts running dispatched
 sessions. A confirmed dispatch above it stays pending and marked queued, the
@@ -96,7 +143,9 @@ route taken:
    remembers.
 
 `--session-id` and `--resume` never travel together; the Ollama route launches
-through `ollama launch` and assigns nothing, so it has no route 2.
+through `ollama launch` and assigns nothing, so it has no route 2. Diorama
+takes the same pair under its own names, `--session-id` and `--resume-id`, so
+it has one.
 
 ## Backend
 
@@ -182,7 +231,7 @@ panel.
 
 ### Manual harness verification checklist
 
-Run before release on Windows for each supported harness (Claude Code):
+Run before release on Windows for each supported harness (Claude Code, Diorama):
 
 - [ ] Mouse wheel up/down scrolls (or visibly explains why not).
 - [ ] Shift+drag selects while the TUI tracks the mouse.
