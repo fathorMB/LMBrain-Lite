@@ -173,7 +173,13 @@ function HarnessCard({
         {result && <UpdateResultDetails result={result} />}
       </div>
 
-      {status.state === "installed" ? (
+      {status.state === "installed" && !status.self_updatable ? (
+        <div role="note" className="lt-harness-manual-update">
+          <Icon name="shield" size={14} />
+          LMBrain Lite does not update {status.label}. Update it where you installed it:{" "}
+          <span className="lt-harnesses-view-34">{status.install_command}</span>
+        </div>
+      ) : status.state === "installed" ? (
         <button type="button" disabled={blocked || updating || anotherUpdateRunning} onClick={onUpdate} className={["lt-btn lt-btn--primary lt-harnesses-view-22", (blocked || anotherUpdateRunning ? "lt-harnesses-view-20" : "lt-harnesses-view-21")].filter(Boolean).join(" ")} >
           <Icon name={updating ? "progress_activity" : "system_update_alt"} size={15} className={`${updating ? " lmbrain-loading-spinner" : ""}`} />
           {updating ? "Updating..." : blocked ? "Close sessions first" : "Check & update"}

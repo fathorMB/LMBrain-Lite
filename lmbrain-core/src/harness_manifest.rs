@@ -25,10 +25,18 @@ pub struct HarnessManifest {
     pub hosts: BTreeMap<HarnessHost, HostConfiguration>,
 }
 
+/// The hosts LMBrain Lite configures. Order matters: `.mcp.json` is shared by
+/// both hosts and is planned and written once, under the first host that owns
+/// it, so `ClaudeCode` stays first (see `harness_environment::plan_native_file`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum HarnessHost {
     ClaudeCode,
+    /// Diorama (#20), a headless harness for a local OpenAI-compatible engine.
+    /// It reads the workspace `.mcp.json` in the same shape Claude Code does,
+    /// so it takes the same sidecar entry and no capability of its own: the
+    /// browser capability stays claude-code-only, as phase 1 declares.
+    Diorama,
 }
 
 /// Hosts a previous LMBrain Lite release accepted in `HARNESSES.json` and a
@@ -373,6 +381,7 @@ fn issue(
 fn host_name(host: HarnessHost) -> &'static str {
     match host {
         HarnessHost::ClaudeCode => "claude-code",
+        HarnessHost::Diorama => "diorama",
     }
 }
 
@@ -662,6 +671,45 @@ mod tests {
             Err(HarnessManifestError::Validation(issues))
                 if issues.iter().any(|issue| issue.path == "hosts.codex")
         ));
+    }
+
+    #[test]
+    fn diorama_is_a_host_without_capabilities_of_its_own() {
+        // The host parses, with the plain configuration every host shares.
+        let plain = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"diorama":{"enabled":true,"required_tools":["git"]}}}"#,
+        )
+        .unwrap();
+        assert!(plain.hosts[&HarnessHost::Diorama].enabled);
+
+        // The browser capability stays claude-code's through phase 1, and an
+        // LSP policy is not Diorama's to declare. Both are refused at parse,
+        // named with the reason, rather than accepted and ignored.
+        for (configuration, path, reason) in [
+            (
+                r#"{"browser_mcp":{"provider":"playwright","mode":"isolated"}}"#,
+                "hosts.diorama.browser_mcp",
+                "phase 1 supports only claude-code",
+            ),
+            (
+                r#"{"lsp":{"required":true}}"#,
+                "hosts.diorama.lsp",
+                "not supported by this host",
+            ),
+        ] {
+            let rejected = parse_harness_manifest(&format!(
+                r#"{{"schema_version":1,"hosts":{{"diorama":{configuration}}}}}"#
+            ));
+            let Err(HarnessManifestError::Validation(issues)) = rejected else {
+                panic!("{configuration} must be refused with a validation issue");
+            };
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue.path == path && issue.message.contains(reason)),
+                "{issues:?}"
+            );
+        }
     }
 
     #[test]

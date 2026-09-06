@@ -23,8 +23,24 @@ const statuses: HarnessStatus[] = [
     probed_at: "2026-07-11T10:00:00+02:00",
     install_url: "https://example.com/claude",
     install_command: "npm install -g @anthropic-ai/claude-code",
+    self_updatable: true,
   },
 ];
+
+// Diorama is probed and reported like any other host, but the app never runs
+// its updater: the wheel belongs to pip (#20).
+const dioramaStatus: HarnessStatus = {
+  host: "diorama",
+  label: "Diorama",
+  state: "installed",
+  executable: "E:\Git\Diorama\.venv\Scripts\diorama.exe",
+  version: "0.2.0",
+  detail: null,
+  probed_at: "2026-07-11T10:00:00+02:00",
+  install_url: "https://github.com/fathorMB/Diorama",
+  install_command: "pip install --upgrade diorama",
+  self_updatable: false,
+};
 
 const missingStatus: HarnessStatus = {
   host: "claude",
@@ -36,6 +52,7 @@ const missingStatus: HarnessStatus = {
   probed_at: "2026-07-11T10:00:00+02:00",
   install_url: "https://example.com/claude",
   install_command: "npm install -g @anthropic-ai/claude-code",
+  self_updatable: true,
 };
 
 describe("HarnessesView", () => {
@@ -51,7 +68,7 @@ describe("HarnessesView", () => {
 
     await screen.findByText("2.1.206");
     expect(screen.getByTitle("C:\\Tools\\claude.exe")).toBeDefined();
-    // Claude Code is the only host: one card, and no executable override field.
+    // One card per probed host, and no executable override field.
     expect(screen.getAllByRole("button", { name: "Check & update" })).toHaveLength(1);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(probeHarnesses).toHaveBeenCalledWith();
@@ -90,6 +107,16 @@ describe("HarnessesView", () => {
     await screen.findByText("2.1.207");
     expect(updateHarness).toHaveBeenCalledWith({ host: "claude" });
     expect(screen.getByText("Update verified")).toBeDefined();
+  });
+
+  it("says a harness the app never updates is updated elsewhere, and offers no button", async () => {
+    vi.mocked(probeHarnesses).mockResolvedValue([...statuses, dioramaStatus]);
+    render(<HarnessesView />);
+
+    await screen.findByText("0.2.0");
+    expect(screen.getAllByRole("button", { name: "Check & update" })).toHaveLength(1);
+    expect(screen.getByText(/LMBrain Lite does not update Diorama/)).toBeDefined();
+    expect(screen.getByText("pip install --upgrade diorama")).toBeDefined();
   });
 
   it("blocks updates while a matching harness session is running", async () => {

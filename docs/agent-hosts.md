@@ -1,6 +1,6 @@
 # Agent Hosts
 
-LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
+LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Diorama is configured and probed but not yet launched (#20); Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
 
 All agent starts remain user-controlled. LMBrain registers tools and instruction pointers; it does not autonomously launch agents.
 
@@ -40,6 +40,21 @@ If automatic discovery would otherwise fall back to bare `lmbrain-lite-mcp`, LMB
 preserves an existing absolute `.mcp.json` command while that file still exists.
 
 The write is best-effort and idempotent.
+
+## Diorama
+
+Diorama is a headless harness for a local OpenAI-compatible engine. It reads the workspace `.mcp.json` in the same shape Claude Code does — `mcpServers.<key>.command` plus `args`, stdio only, from the workspace root and nowhere else — so it takes the same `lmbrain-lite` entry, and LMBrain Lite writes nothing extra for it.
+
+**What this release does.** `diorama` is a host key in `.lmbrain-lite/HARNESSES.json`, it appears on the Harnesses tab with its probed version, and enabling it in the manifest registers the sidecar in `.mcp.json`.
+
+**What it does not do yet.** The app does not start a Diorama session: **New session** offers Claude Code only, and a Diorama start is refused before a tab opens. The launch route, the `diorama doctor` preflight and Diorama as a dispatch target follow in the same issue.
+
+Two rules hold from the start:
+
+- **One `.mcp.json`, one owner.** Both hosts read the same file and take the same sidecar entry, so it is planned and written exactly once — by `claude-code` when it is enabled, because it alone manages the `lmbrain-browser` entry beside the sidecar; by `diorama` when it is the only host enabled. A browser entry Diorama did not write is left exactly where it was found.
+- **The app never updates Diorama.** It is a wheel `pip` owns. The Harnesses row states that and shows the command, instead of offering a button that cannot work. Claude Code keeps its `claude update`.
+
+The engine is Diorama's own configuration (`engine_base_url`, `model`, `api_key`, through its flag/environment/file precedence chain), not LMBrain's. That is why Diorama does not participate in the Ollama route, and why nothing in LMBrain Lite talks to the engine or to the console that manages it.
 
 ## Antigravity
 
@@ -97,11 +112,13 @@ The Settings → Harnesses tab manages only the agent CLI itself, not project pa
 
 - Claude Code: `claude update`
 
+Diorama is probed and reported like any other host, but has no entry here: LMBrain Lite does not own the wheel and never runs `pip` on the operator's behalf (#20).
+
 LMBrain passes fixed argv directly to the resolved executable, runs outside the workspace, never elevates privileges, and never guesses npm/Homebrew/native ownership. Only one update may run at a time, and sessions using the selected host must be closed first. A zero updater exit is not sufficient: LMBrain probes the executable again and reports the verified before/after version and path. Missing harnesses receive official installation guidance but are not installed automatically.
 
 ## Governed project harness environment
 
-The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
+The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`, `diorama`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
 
 A manifest that still declares a host a previous release supported (`codex` or `pi`, dropped in 0.2.0; `open-code`, dropped earlier) does not fail as a generic unknown field. Validation reports one issue per removed host that names it, the `hosts.<key>` section to delete, and the version that dropped it. The app reports; the operator edits. Nothing is rewritten on their behalf.
 
@@ -139,6 +156,8 @@ npx playwright install chromium
 ```
 
 The plan preview reports discovery-only readiness (package presence and version under the project-local `node_modules`, and a best-effort Chromium runtime probe honoring `PLAYWRIGHT_BROWSERS_PATH`). A missing prerequisite marks the capability `failed` and the host not ready; absence is never reported as active. The same digest approval, atomic apply, preservation, rollback, and drift rules that govern the rest of the manifest apply to the browser entry, and dropping the capability from an approved manifest removes only the LMBrain-owned `lmbrain-browser` entry.
+
+Diorama declares neither this capability nor an LSP policy: a manifest that puts `browser_mcp` under `diorama` is rejected with the phase-1 reason, and `lsp` with the host that does not support it — named, not silently ignored.
 
 Privacy boundary: both modes run an isolated browser context. Neither attaches to the operator's personal browser or profile, and neither injects secrets. The `isolated` mode never exposes a remote-debugging endpoint; the `app-hosted` mode exposes one bound to loopback only, known to the app and the session environment and to no file. Chrome DevTools MCP and attachment to the operator's own browser remain out of scope. Hosts other than Claude Code reject the capability.
 

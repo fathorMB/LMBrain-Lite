@@ -58,7 +58,7 @@ impl Drop for HarnessUpdateLease {
 }
 
 pub fn probe_all() -> Vec<HarnessStatus> {
-    [AgentHost::Claude]
+    [AgentHost::Claude, AgentHost::Diorama]
         .into_iter()
         .map(|host| probe_harness(&host))
         .collect()
@@ -78,6 +78,7 @@ pub fn probe_harness(host: &AgentHost) -> HarnessStatus {
             probed_at,
             install_url: install_url.into(),
             install_command: install_command.into(),
+            self_updatable: update_args(host).is_some(),
         };
     };
 
@@ -99,6 +100,7 @@ pub fn probe_harness(host: &AgentHost) -> HarnessStatus {
                     probed_at,
                     install_url: install_url.into(),
                     install_command: install_command.into(),
+                    self_updatable: update_args(host).is_some(),
                 },
                 None => error_status(
                     host,
@@ -141,6 +143,12 @@ pub fn probe_harness(host: &AgentHost) -> HarnessStatus {
 }
 
 pub fn update_harness(host: &AgentHost) -> Result<HarnessUpdateResult, String> {
+    let Some(args) = update_args(host) else {
+        return Err(format!(
+            "{} is not updated by LMBrain Lite; update it where it was installed",
+            harness_label(host)
+        ));
+    };
     let before = probe_harness(host);
     if before.state != HarnessProbeState::Installed {
         return Err(format!(
@@ -154,7 +162,6 @@ pub fn update_harness(host: &AgentHost) -> Result<HarnessUpdateResult, String> {
             .as_ref()
             .ok_or_else(|| "Installed harness has no executable path".to_string())?,
     );
-    let args = update_args(host);
     let output = run_process(&executable, args, UPDATE_TIMEOUT)?;
     let after = probe_harness(host);
     let (success, already_current) =
@@ -323,18 +330,28 @@ fn terminate_process_tree(child: &mut std::process::Child) {
 fn resolve_harness(host: &AgentHost) -> Option<PathBuf> {
     match host {
         AgentHost::Claude => command_on_path("claude"),
+        // Diorama is installed into a virtual environment and is frequently
+        // not on PATH. PATH is the fallback; the configured path a machine
+        // can set for it lands with the launch route (#20).
+        AgentHost::Diorama => command_on_path("diorama"),
     }
 }
 
-fn update_args(host: &AgentHost) -> &'static [&'static str] {
+/// The harness's own updater, when the app is allowed to run it. `None` means
+/// the app never updates this harness: Diorama ships as a wheel `pip` owns, so
+/// LMBrain Lite probes and reports it and leaves updating to whoever installed
+/// it (#20).
+fn update_args(host: &AgentHost) -> Option<&'static [&'static str]> {
     match host {
-        AgentHost::Claude => &["update"],
+        AgentHost::Claude => Some(&["update"]),
+        AgentHost::Diorama => None,
     }
 }
 
 fn harness_label(host: &AgentHost) -> &'static str {
     match host {
         AgentHost::Claude => "Claude Code",
+        AgentHost::Diorama => "Diorama",
     }
 }
 
@@ -343,6 +360,10 @@ fn install_guidance(host: &AgentHost) -> (&'static str, &'static str) {
         AgentHost::Claude => (
             "https://docs.anthropic.com/en/docs/claude-code/getting-started",
             "npm install -g @anthropic-ai/claude-code",
+        ),
+        AgentHost::Diorama => (
+            "https://github.com/fathorMB/Diorama",
+            "pip install --upgrade diorama",
         ),
     }
 }
@@ -365,6 +386,7 @@ fn error_status(
         probed_at,
         install_url: install_url.into(),
         install_command: install_command.into(),
+        self_updatable: update_args(host).is_some(),
     }
 }
 
@@ -421,7 +443,23 @@ mod tests {
 
     #[test]
     fn updater_arguments_are_fixed_and_host_specific() {
-        assert_eq!(update_args(&AgentHost::Claude), &["update"]);
+        assert_eq!(update_args(&AgentHost::Claude), Some(&["update"][..]));
+    }
+
+    #[test]
+    fn diorama_is_probed_but_never_updated_by_the_app() {
+        assert_eq!(update_args(&AgentHost::Diorama), None);
+        let error = super::update_harness(&AgentHost::Diorama).unwrap_err();
+        assert!(
+            error.contains("not updated by LMBrain Lite"),
+            "unexpected refusal: {error}"
+        );
+        assert!(
+            super::probe_all()
+                .iter()
+                .any(|status| status.host == AgentHost::Diorama),
+            "Diorama must still be probed and reported"
+        );
     }
 
     #[test]
@@ -568,6 +606,7 @@ mod tests {
             probed_at: "now".into(),
             install_url: "https://example.com".into(),
             install_command: "install".into(),
+            self_updatable: true,
         }
     }
 }

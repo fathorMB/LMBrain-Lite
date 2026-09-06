@@ -473,6 +473,7 @@ fn plan_harness_configuration_with_browser_path(
     let manifest = load_harness_manifest(root).map_err(|error| error.to_string())?;
     let digest = canonical_manifest_digest(&manifest).map_err(|error| error.to_string())?;
     let mut hosts = Vec::new();
+    let declared = manifest.hosts.clone();
     for (host, effective) in manifest.hosts {
         let tools = effective
             .required_tools
@@ -486,7 +487,7 @@ fn plan_harness_configuration_with_browser_path(
                 }
             })
             .collect::<Vec<_>>();
-        let native_files = if effective.enabled {
+        let native_files = if effective.enabled && owns_native_file(host, &declared) {
             vec![plan_native_file(root, host, &effective, command)]
         } else {
             Vec::new()
@@ -568,6 +569,30 @@ fn plan_native_file(
                 ),
             )
         }
+        // Diorama reads the same workspace `.mcp.json` and takes the same
+        // sidecar entry (#20). It owns no browser entry: whatever is there
+        // belongs to claude-code and is left exactly as found.
+        HarnessHost::Diorama => {
+            let path = ".mcp.json";
+            let existing = read_optional(root.join(path));
+            if json_path_conflict(existing.as_deref(), &["mcpServers"]) {
+                return conflict(
+                    path,
+                    vec!["mcpServers.lmbrain-lite"],
+                    "mcpServers must be a JSON object",
+                );
+            }
+            (
+                path,
+                vec!["mcpServers.lmbrain-lite"],
+                build_claude_mcp_config(
+                    existing.as_deref(),
+                    command,
+                    &root_text,
+                    BrowserEntry::Untouched,
+                ),
+            )
+        }
     };
     let existing = read_optional(root.join(relative));
     match proposed {
@@ -635,15 +660,32 @@ fn semantically_equal(path: &str, left: &str, right: &str) -> bool {
     }
 }
 
+/// What a host may declare. `lsp` and `browser-mcp` are claude-code's alone:
+/// Diorama has no LSP policy and the browser capability stays claude-code-only
+/// through phase 1 (#20), so a manifest declaring either under `diorama` is
+/// rejected by `validate_harness_manifest` rather than silently ignored.
 fn supported_capabilities(host: HarnessHost) -> Vec<String> {
     let mut values = vec!["enabled", "required-tools", "environment"];
     if matches!(host, HarnessHost::ClaudeCode) {
         values.push("lsp");
-    }
-    if matches!(host, HarnessHost::ClaudeCode) {
         values.push("browser-mcp");
     }
     values.into_iter().map(str::to_string).collect()
+}
+
+/// `.mcp.json` is one file that both hosts read, in the same shape, and both
+/// take the same `mcpServers.lmbrain-lite` entry from it. It is therefore
+/// planned and written exactly once, by the host that owns it: claude-code
+/// when it is enabled, because it alone manages the browser entry beside the
+/// sidecar; Diorama when it is the only host enabled. The non-owning host
+/// writes nothing and reads what the owner wrote (#20).
+fn owns_native_file(host: HarnessHost, hosts: &BTreeMap<HarnessHost, HostConfiguration>) -> bool {
+    match host {
+        HarnessHost::ClaudeCode => true,
+        HarnessHost::Diorama => !hosts
+            .get(&HarnessHost::ClaudeCode)
+            .is_some_and(|claude| claude.enabled),
+    }
 }
 
 /// Discovery-only checks for the pre-provisioned Playwright MCP prerequisite:
@@ -925,8 +967,9 @@ fn apply_with_failure(
         }
     }
     let mut pending = Vec::new();
+    let declared = manifest.hosts.clone();
     for (host, config) in manifest.hosts {
-        if !config.enabled {
+        if !config.enabled || !owns_native_file(host, &declared) {
             continue;
         }
         let (relative, content) = render(&root, host, &config, command)?;
@@ -1048,6 +1091,15 @@ fn render(
                 command,
                 &root_text,
                 BrowserEntry::Managed(config.browser_mcp.as_ref()),
+            ),
+        ),
+        HarnessHost::Diorama => (
+            ".mcp.json",
+            build_claude_mcp_config(
+                read_optional(root.join(".mcp.json")).as_deref(),
+                command,
+                &root_text,
+                BrowserEntry::Untouched,
             ),
         ),
     };
@@ -1181,6 +1233,94 @@ mod tests {
         assert!(audit.contains("harness_manifest_approve"));
         assert!(audit.contains("harness_config_apply"));
         assert!(audit.contains("project-lead"));
+    }
+
+    #[test]
+    fn diorama_shares_the_one_mcp_json_and_never_writes_the_browser_entry() {
+        // Both hosts enabled: `.mcp.json` is planned once, under claude-code,
+        // which is the host that owns the browser entry beside the sidecar.
+        let dir = workspace();
+        let store_path = store(&dir);
+        set_harness_manifest(
+            dir.path(),
+            &manifest(json!({"schema_version":1,"hosts":{
+                "claude-code":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"isolated"}},
+                "diorama":{"enabled":true}
+            }})),
+        )
+        .unwrap();
+        let plan = plan_harness_configuration(dir.path(), "lmbrain-lite-mcp").unwrap();
+        let owner = |host| {
+            plan.hosts
+                .iter()
+                .find(|entry| entry.host == host)
+                .expect("host is planned")
+        };
+        assert_eq!(owner(HarnessHost::ClaudeCode).native_files.len(), 1);
+        assert!(
+            owner(HarnessHost::Diorama).native_files.is_empty(),
+            "the shared file is written once, by its owner"
+        );
+        assert!(!owner(HarnessHost::Diorama)
+            .supported_capabilities
+            .iter()
+            .any(|capability| capability == "browser-mcp" || capability == "lsp"));
+
+        let digest = plan.manifest_digest.clone();
+        approve_harness_manifest(dir.path(), &store_path, &digest, "project-lead").unwrap();
+        apply_approved_harness_configuration(
+            dir.path(),
+            &store_path,
+            "lmbrain-lite-mcp",
+            &digest,
+            "project-lead",
+        )
+        .unwrap();
+        let value: Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join(".mcp.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            value["mcpServers"]["lmbrain-lite"]["command"],
+            "lmbrain-lite-mcp",
+            "both hosts read the one sidecar entry"
+        );
+        assert!(
+            value["mcpServers"]["lmbrain-browser"].is_object(),
+            "claude-code's browser entry survives a Diorama apply"
+        );
+
+        // Diorama alone owns the file, and still leaves a browser entry it
+        // did not write exactly where it found it.
+        let alone = workspace();
+        let alone_store = store(&alone);
+        fs::write(
+            alone.path().join(".mcp.json"),
+            r#"{"mcpServers":{"lmbrain-browser":{"command":"node"},"unrelated":{"command":"x"}}}"#,
+        )
+        .unwrap();
+        set_harness_manifest(
+            alone.path(),
+            &manifest(json!({"schema_version":1,"hosts":{"diorama":{"enabled":true}}})),
+        )
+        .unwrap();
+        let digest = plan_harness_configuration(alone.path(), "lmbrain-lite-mcp")
+            .unwrap()
+            .manifest_digest;
+        approve_harness_manifest(alone.path(), &alone_store, &digest, "project-lead").unwrap();
+        apply_approved_harness_configuration(
+            alone.path(),
+            &alone_store,
+            "lmbrain-lite-mcp",
+            &digest,
+            "project-lead",
+        )
+        .unwrap();
+        let value: Value =
+            serde_json::from_str(&fs::read_to_string(alone.path().join(".mcp.json")).unwrap())
+                .unwrap();
+        assert_eq!(value["mcpServers"]["lmbrain-lite"]["command"], "lmbrain-lite-mcp");
+        assert_eq!(value["mcpServers"]["lmbrain-browser"]["command"], "node");
+        assert_eq!(value["mcpServers"]["unrelated"]["command"], "x");
     }
 
     #[test]
