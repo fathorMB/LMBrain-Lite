@@ -210,6 +210,7 @@ These files are machine-specific and should not be committed:
 
 - `.mcp.json`
 - `.claude/`
+- `.diorama/` — Diorama keeps its resumable sessions under `<workspace>/.diorama/sessions`, so a workspace that has run one has this directory. It is local state, like `.claude/`.
 - `AGENTS.md`
 - root `.lmbrain-lite/` dogfooding state
 
