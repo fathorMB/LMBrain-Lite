@@ -45,7 +45,9 @@ The write is best-effort and idempotent.
 
 Diorama is a headless harness for a local OpenAI-compatible engine. It reads the workspace `.mcp.json` in the same shape Claude Code does — `mcpServers.<key>.command` plus `args`, stdio only, from the workspace root and nowhere else — so it takes the same `lmbrain-lite` entry, and LMBrain Lite writes nothing extra for it.
 
-**What this release does.** `diorama` is a host key in `.lmbrain-lite/HARNESSES.json`, it appears on the Harnesses tab with its probed version, and enabling it in the manifest registers the sidecar in `.mcp.json`.
+**What this release does.** `diorama` is a host key in `.lmbrain-lite/HARNESSES.json`, it appears on the Harnesses tab with its probed version and the path it resolved, and enabling it in the manifest registers the sidecar in `.mcp.json`.
+
+**Where the binary is.** Diorama is installed into a virtual environment and is frequently not on `PATH`, so the Harnesses card carries one machine-local setting, **Diorama path on this machine**. It is set once for the machine, not passed per session — the shape the removed `codex_bin` got wrong (#19). Resolution is: the configured path when it is set, `PATH` otherwise. A saved path must be absolute and must exist at the moment it is saved, so a typo is caught where it is made; a path that stops resolving later is reported by the probe as **missing, with the path it tried**, never as broken. Leaving the field empty clears it and `diorama` is looked for on `PATH` again. The card labels which route won — `Executable (configured)` or `Executable (on PATH)` — because a stale copy on `PATH` shadowing the venv is exactly the confusion this setting exists to end. The setting lives beside the other preferences in the app data directory and is never written into the kit.
 
 **What it does not do yet.** The app does not start a Diorama session: **New session** offers Claude Code only, and a Diorama start is refused before a tab opens. The launch route, the `diorama doctor` preflight and Diorama as a dispatch target follow in the same issue.
 
