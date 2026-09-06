@@ -49,7 +49,16 @@ Diorama is a headless harness for a local OpenAI-compatible engine. It reads the
 
 **Where the binary is.** Diorama is installed into a virtual environment and is frequently not on `PATH`, so the Harnesses card carries one machine-local setting, **Diorama path on this machine**. It is set once for the machine, not passed per session — the shape the removed `codex_bin` got wrong (#19). Resolution is: the configured path when it is set, `PATH` otherwise. A saved path must be absolute and must exist at the moment it is saved, so a typo is caught where it is made; a path that stops resolving later is reported by the probe as **missing, with the path it tried**, never as broken. Leaving the field empty clears it and `diorama` is looked for on `PATH` again. The card labels which route won — `Executable (configured)` or `Executable (on PATH)` — because a stale copy on `PATH` shadowing the venv is exactly the confusion this setting exists to end. The setting lives beside the other preferences in the app data directory and is never written into the kit.
 
-**What it does not do yet.** The app does not start a Diorama session: **New session** offers Claude Code only, and a Diorama start is refused before a tab opens. The launch route, the `diorama doctor` preflight and Diorama as a dispatch target follow in the same issue.
+**Starting a session.** **New session** offers Diorama beside Claude Code. It is native-only — the engine and the model are Diorama's own configuration, so there is no route or model to choose here — and it runs `diorama tui --workspace <cwd>` under a session id the app assigns (`--session-id`), or reopens one it assigned before (`--resume-id`). The workspace is passed explicitly, so a session started in a worktree (#18) is that tree while the sidecar's `--root` still points at the main tree.
+
+**The preflight.** Before a tab exists, the app runs `diorama doctor --workspace <cwd>` and refuses the start with what doctor said. An unreachable engine, an unset model or a Python that is too old is the operator's to fix, and they must read it in the dialog rather than inside a session that already opened. Two refusals, both from doctor's own words:
+
+- **A non-zero exit.** The refusal carries doctor's failing and not-checked lines and its closing verdict; the lines that passed are dropped as noise, and a pathological run is truncated rather than allowed to fill the dialog.
+- **A zero exit whose `.mcp.json` doctor could not use.** Doctor reports that as a warning and still exits zero, but a Diorama session that cannot reach the sidecar has none of the `lite_*` tools: it would open, look healthy, and be unable to do the work. The start is refused with that line.
+
+Doctor is given 120 seconds; its engine check can wait on a model that is still loading, but a preflight that never returns is a tab that never opens.
+
+**What it does not do yet.** Diorama as a dispatch target (#17) follows in the same issue.
 
 Two rules hold from the start:
 

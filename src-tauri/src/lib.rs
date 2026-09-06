@@ -594,7 +594,12 @@ fn session_start(
     let cwd = commands::worktrees::session_cwd(&root, request.worktree.as_deref())?;
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
     let _ = commands::mcp_registration::register_mcp_server_in(&cwd, &mcp_command, &root);
-    commands::sessions::preflight_session(&request).map_err(|err| err.to_string())?;
+    // Diorama's own `doctor` runs here, before a tab exists: an unreachable
+    // engine or an unset model must be read by the operator, not by an agent
+    // inside a session that already opened (#20).
+    let harness_settings = state.harnesses.settings();
+    commands::sessions::preflight_session(&request, &cwd, &harness_settings)
+        .map_err(|err| err.to_string())?;
     // An approved app-hosted browser rides into the session as its loopback
     // endpoint in the environment, never in a file (#16).
     let env = match request.route {
@@ -605,7 +610,17 @@ fn session_start(
     };
     state
         .sessions
-        .start(&cwd, app, request, &env)
+        .start(
+            &cwd,
+            app,
+            request,
+            commands::sessions::SessionLaunch {
+                subagent_request: None,
+                resume: None,
+                env: &env,
+                settings: &harness_settings,
+            },
+        )
         .map_err(|err| err.to_string())
 }
 
