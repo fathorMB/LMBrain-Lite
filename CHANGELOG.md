@@ -2,6 +2,11 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 0.2.1 — unreleased
+
+### Fixed
+- The Sessions sidebar scrolls as one column. The session list, the starters and the sub-agent requests no longer each scroll inside it, and the requests block no longer takes 46vh of the column: with a dispatch request open the session list keeps its rows and the whole sidebar scrolls instead. A long model name or starter hint wraps rather than widening the sidebar, and the session card's layout moved out of an inline style into the stylesheet (#25).
+
 ## 0.2.0 — 2026-09-05
 
 ### App
