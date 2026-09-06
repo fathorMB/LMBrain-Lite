@@ -293,22 +293,35 @@ pub fn active_session_error(host: &AgentHost, running: &[String]) -> Option<Stri
 }
 
 #[derive(Debug)]
-struct ProcessOutput {
-    exit_code: Option<i32>,
-    timed_out: bool,
-    stdout: String,
-    stderr: String,
+pub(crate) struct ProcessOutput {
+    pub(crate) exit_code: Option<i32>,
+    pub(crate) timed_out: bool,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
+/// Harness self-updates run outside the workspace, deliberately: nothing an
+/// updater does belongs to a project.
 fn run_process(program: &Path, args: &[&str], timeout: Duration) -> Result<ProcessOutput, String> {
+    run_process_in(program, args, timeout, user_home().as_deref())
+}
+
+/// The same bounded, captured run, in a directory the caller chooses. A
+/// preflight is about a workspace, so it runs in that workspace (#20).
+pub(crate) fn run_process_in(
+    program: &Path,
+    args: &[&str],
+    timeout: Duration,
+    cwd: Option<&Path>,
+) -> Result<ProcessOutput, String> {
     let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(home) = user_home() {
-        command.current_dir(home);
+    if let Some(directory) = cwd {
+        command.current_dir(directory);
     }
     configure_process_group(&mut command);
     let mut child = command
