@@ -15,7 +15,9 @@ use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::{HarnessManager, HarnessSettings};
 use commands::sessions::SessionManager;
 use commands::snapshot;
-use commands::subagents::{SubagentDispatchOutcome, SubagentService, SubagentSettings};
+use commands::subagents::{
+    DispatchTarget, SubagentDispatchOutcome, SubagentService, SubagentSettings,
+};
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
@@ -25,7 +27,7 @@ use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
 use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
-use models::session::{ClaudeModel, OllamaModel, SessionInfo, SessionStartRequest};
+use models::session::{OllamaModel, SessionInfo, SessionStartRequest};
 use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
 use tauri::{http, AppHandle, Listener, Manager, Runtime, State};
 
@@ -715,11 +717,11 @@ fn subagent_dispatch(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
-    model: ClaudeModel,
+    target: DispatchTarget,
     worktree: Option<bool>,
 ) -> Result<SubagentDispatchOutcome, String> {
     let root = workspace_root(&state)?;
-    commands::subagents::dispatch(&app, &state, &root, &id, model, worktree.unwrap_or(false))
+    commands::subagents::dispatch(&app, &state, &root, &id, target, worktree.unwrap_or(false))
 }
 
 #[tauri::command(async)]

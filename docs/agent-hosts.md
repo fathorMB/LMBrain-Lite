@@ -58,7 +58,15 @@ Diorama is a headless harness for a local OpenAI-compatible engine. It reads the
 
 Doctor is given 120 seconds; its engine check can wait on a model that is still loading, but a preflight that never returns is a tab that never opens.
 
-**What it does not do yet.** Diorama as a dispatch target (#17) follows in the same issue.
+**Dispatch, and the rule that had to find a new carrier.** The dispatch card (#17) targets Diorama beside Claude Code and states, before it is confirmed, which host and which model the dispatch will actually use: a tier resolves to a Claude model on Claude Code, and stays informational on Diorama, where the engine is that machine's configuration.
+
+The one-level dispatch rule — a sub-agent cannot ask for sub-agents — reaches the sidecar as `LMBRAIN_SUBAGENT` in its process environment. Claude Code inherits it from the session and passes it down; Diorama gives an MCP server only what the entry declares, merged over the SDK's safe default environment, so the variable would never arrive. It travels in the file instead:
+
+> **A Diorama sub-agent runs in a worktree, and that worktree's `.mcp.json` declares `"env": { "LMBRAIN_SUBAGENT": "<SA-NN>" }` on the sidecar entry.**
+
+The main tree's `.mcp.json` never carries it — that file is the lead's too, and a lead holding the flag could not dispatch at all — so a Diorama dispatch without a worktree is refused with that reason rather than opened unenforced. A rework whose original ran in the main tree is refused the same way, on the card, before it is confirmed. A later session in that worktree clears the flag rather than inheriting it, and nothing else is ever written into that `env`: it is a rule carrier, not a general environment.
+
+Both halves are measured, not assumed: Diorama spawns the server with the declared variable present, and the sidecar refuses `lite_subagent_request` when it sees it.
 
 Two rules hold from the start:
 

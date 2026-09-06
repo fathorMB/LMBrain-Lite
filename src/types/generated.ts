@@ -315,6 +315,8 @@ export type SessionExitPayload = { id: string, code: number | null, };
 
 export type OllamaModel = { name: string, cloud: boolean, capabilities: Array<string>, };
 
+export type DispatchTarget = { "host": "claude", model: ClaudeModel, } | { "host": "diorama" };
+
 export type SubagentSettings = { max_concurrent: number, };
 
 export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };

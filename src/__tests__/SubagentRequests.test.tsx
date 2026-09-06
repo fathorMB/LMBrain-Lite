@@ -95,7 +95,7 @@ describe("SubagentRequests", () => {
 
     fireEvent.change(model, { target: { value: "haiku" } });
     fireEvent.click(screen.getByRole("button", { name: "Dispatch SA-01" }));
-    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", "haiku", false));
+    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", { host: "claude", model: "haiku" }, false));
     expect(setActiveSession).toHaveBeenCalledWith("sess-1");
     expect(context.refreshSubagents).toHaveBeenCalled();
     expect(context.refreshSessions).toHaveBeenCalled();
@@ -112,13 +112,48 @@ describe("SubagentRequests", () => {
     expect(screen.getByText("agent/m-02-t-03-refresh-token-rotation")).toBeDefined();
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByRole("button", { name: "Dispatch SA-01" }));
-    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", "sonnet", true));
+    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", { host: "claude", model: "sonnet" }, true));
 
     renderWithWorkspace(<SubagentRequests />, {
       state: { subagentRequests: [{ ...pending, id: "SA-03", rework_of: "SA-01", worktree: "agent-m-02-t-03-refresh-token-rotation" }] },
     });
     expect(screen.queryByRole("checkbox", { name: "Dedicated worktree for SA-03" })).toBeNull();
     expect(screen.getByText(/Runs in worktree/)).toBeDefined();
+  });
+
+  // #20: Diorama is a dispatch target, and the card says which host and which
+  // model the dispatch will actually use before it is confirmed.
+  it("dispatches to Diorama, in a worktree the rule requires, with no model to choose", async () => {
+    vi.mocked(subagentDispatch).mockResolvedValue({ request: { ...pending, state: "dispatched" }, session_id: "sess-1", queued: false, detail: "opened" });
+    renderWithWorkspace(<SubagentRequests />, { state: { subagentRequests: [pending] } });
+
+    expect(screen.getByText(/Dispatches on Claude Code · sonnet/)).toBeDefined();
+    fireEvent.change(screen.getByRole("combobox", { name: "Host for SA-01" }), { target: { value: "diorama" } });
+
+    // The engine is Diorama's, so there is no model to pick; the tier is said
+    // to be informational rather than left looking like a choice.
+    expect(screen.queryByRole("combobox", { name: "Model for SA-01" })).toBeNull();
+    expect(screen.getByText(/tier stays informational on Diorama/)).toBeDefined();
+    expect(screen.getByText(/Dispatches on Diorama · its configured engine/)).toBeDefined();
+
+    // The worktree is not a choice here: it is where the one-level dispatch
+    // rule lives for this host.
+    const checkbox = screen.getByRole("checkbox", { name: "Dedicated worktree for SA-01" }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dispatch SA-01" }));
+    await waitFor(() => expect(subagentDispatch).toHaveBeenCalledWith("SA-01", { host: "diorama" }, true));
+  });
+
+  it("refuses a Diorama rework whose original ran in the main tree, and says why", () => {
+    renderWithWorkspace(<SubagentRequests />, {
+      state: { subagentRequests: [{ ...pending, id: "SA-04", rework_of: "SA-01", worktree: null }] },
+    });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Host for SA-04" }), { target: { value: "diorama" } });
+    expect(screen.getByText(/ran in the main tree, so this rework cannot go to Diorama/)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Dispatch SA-04" })).toHaveProperty("disabled", true);
   });
 
   it("declines with a reason that is written back for the lead", async () => {
