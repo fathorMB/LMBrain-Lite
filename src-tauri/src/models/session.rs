@@ -1,12 +1,16 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// The agent hosts LMBrain Lite can launch. Claude Code is the only native
-/// host since 0.2.0 (#19); the other 0.1.x hosts were removed with their preflights.
+/// The agent hosts LMBrain Lite can launch. The 0.1.x hosts were removed with
+/// their preflights in 0.2.0 (#19), leaving Claude Code alone; Diorama takes
+/// the second seat in 0.2.1 (#20). A host is not a model: Claude Code runs
+/// natively or through Ollama, while Diorama runs against whatever local
+/// engine its own configuration points at, which is why it is native-only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentHost {
     Claude,
+    Diorama,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]

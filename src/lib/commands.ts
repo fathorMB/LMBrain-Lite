@@ -6,6 +6,8 @@ import type {
   InsightsData,
   SubagentDispatchOutcome,
   SubagentRequest,
+  DispatchTarget,
+  HarnessSettings,
   SubagentSettings,
   TakeoverResult,
   DesignMockup,
@@ -310,8 +312,8 @@ export async function subagentList(): Promise<SubagentRequest[]> {
   return invoke("subagent_list");
 }
 
-export async function subagentDispatch(id: string, model: ClaudeModel, worktree = false): Promise<SubagentDispatchOutcome> {
-  return invoke("subagent_dispatch", { id, model, worktree });
+export async function subagentDispatch(id: string, target: DispatchTarget, worktree = false): Promise<SubagentDispatchOutcome> {
+  return invoke("subagent_dispatch", { id, target, worktree });
 }
 
 export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {
@@ -331,6 +333,15 @@ export async function setSubagentMaxConcurrent(value: number): Promise<SubagentS
 }
 
 // ─── Harnesses ───────────────────────────────────────────────────
+
+export async function getHarnessSettings(): Promise<HarnessSettings> {
+  return invoke("get_harness_settings");
+}
+
+/** An empty value clears the configured path, so Diorama is resolved on PATH again. */
+export async function setDioramaBin(path: string | null): Promise<HarnessSettings> {
+  return invoke("set_diorama_bin", { path });
+}
 
 export async function probeHarnesses(): Promise<HarnessStatus[]> {
   return invoke("probe_harnesses");

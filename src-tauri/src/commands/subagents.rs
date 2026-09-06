@@ -26,7 +26,9 @@ use lmbrain_core::{
     SubagentDispatch, SubagentRequest, SubagentState, SubagentTier,
 };
 
-use crate::commands::mcp_registration::{register_mcp_server_in, resolve_mcp_command_for_root};
+use crate::commands::mcp_registration::{
+    register_mcp_server_in, register_subagent_mcp_server_in, resolve_mcp_command_for_root,
+};
 use crate::commands::sessions::preflight_session;
 use crate::commands::worktrees::{agent_branch, create_worktree, session_cwd};
 use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionInfo, SessionStartRequest, SessionStatus};
@@ -162,15 +164,87 @@ pub struct SubagentDispatchOutcome {
 /// The operator confirmed a dispatch for `id` on `model`, optionally into a
 /// dedicated worktree on a branch derived from the task (#18). A rework never
 /// gets a fresh worktree: it goes back into the original's.
+/// What a confirmed dispatch will actually run. A tier resolves to a Claude
+/// model when the request goes to Claude Code; on Diorama the tier stays
+/// informational, because the engine is that machine's Diorama configuration
+/// and LMBrain neither chooses it nor names it (#20). The operator sees this
+/// before confirming — never a host or a model they have to infer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "host", rename_all = "lowercase")]
+pub enum DispatchTarget {
+    Claude { model: ClaudeModel },
+    Diorama,
+}
+
+/// What is recorded as the model of a Diorama dispatch. Not a model id: the
+/// app does not know which one the engine serves, and inventing one would be
+/// a claim it cannot support.
+const DIORAMA_ENGINE: &str = "engine";
+
+impl DispatchTarget {
+    fn host(self) -> AgentHost {
+        match self {
+            Self::Claude { .. } => AgentHost::Claude,
+            Self::Diorama => AgentHost::Diorama,
+        }
+    }
+
+    fn host_key(self) -> &'static str {
+        match self {
+            Self::Claude { .. } => "claude",
+            Self::Diorama => "diorama",
+        }
+    }
+
+    fn claude_model(self) -> Option<ClaudeModel> {
+        match self {
+            Self::Claude { model } => Some(model),
+            Self::Diorama => None,
+        }
+    }
+
+    /// What the operator and the lead read as the model of this dispatch.
+    fn model_label(self) -> &'static str {
+        match self {
+            Self::Claude { model } => model.alias(),
+            Self::Diorama => DIORAMA_ENGINE,
+        }
+    }
+
+    fn parse(host: Option<&str>, model: Option<&str>) -> Option<Self> {
+        match host {
+            Some("diorama") => Some(Self::Diorama),
+            _ => model
+                .and_then(ClaudeModel::parse)
+                .filter(|model| subagent_model_allowed(*model).is_ok())
+                .map(|model| Self::Claude { model }),
+        }
+    }
+}
+
+/// Diorama gives its MCP servers only the environment its `.mcp.json` entry
+/// declares, so the one-level dispatch rule cannot ride in the session
+/// environment the way it does for Claude Code. It travels in the worktree's
+/// own `.mcp.json` instead — which means a Diorama sub-agent must have a
+/// worktree. The main tree's file is the lead's too and never carries the
+/// flag, so without a worktree there is nowhere to put it, and an
+/// unenforceable dispatch is refused rather than opened (#20).
+fn diorama_needs_a_worktree() -> String {
+    "A Diorama sub-agent needs a worktree of its own: the rule that stops it dispatching further sub-agents travels in that worktree's .mcp.json, and the main tree's file belongs to the lead. Dispatch it with a dedicated worktree."
+        .to_string()
+}
+
 pub fn dispatch(
     app: &AppHandle,
     state: &AppState,
     root: &Path,
     id: &str,
-    model: ClaudeModel,
+    target: DispatchTarget,
     dedicated_worktree: bool,
 ) -> Result<SubagentDispatchOutcome, String> {
-    subagent_model_allowed(model)?;
+    if let Some(model) = target.claude_model() {
+        subagent_model_allowed(model)?;
+    }
     let request = subagent_read(root, id).map_err(|error| error.to_string())?;
     if request.state != SubagentState::Pending {
         return Err(format!(
@@ -192,10 +266,23 @@ pub fn dispatch(
         }
     }
     let dedicated_worktree = dedicated_worktree && request.rework_of.is_none();
+    // Refused here, before a slot is taken or a request is queued: a queued
+    // dispatch that could never open is worse than one that never started.
+    if target == DispatchTarget::Diorama && !will_have_a_worktree(root, &request, dedicated_worktree)
+    {
+        return Err(diorama_needs_a_worktree());
+    }
     let max = state.subagents.settings().max_concurrent;
     let running = state.sessions.running_subagent_count();
     if slots_free(max, running) == 0 {
-        let queued = subagent_queue(root, id, model.alias(), dedicated_worktree).map_err(|error| error.to_string())?;
+        let queued = subagent_queue(
+            root,
+            id,
+            target.host_key(),
+            target.model_label(),
+            dedicated_worktree,
+        )
+        .map_err(|error| error.to_string())?;
         return Ok(SubagentDispatchOutcome {
             request: queued,
             session_id: None,
@@ -205,16 +292,20 @@ pub fn dispatch(
             ),
         });
     }
-    let (session_id, dispatched) = open_session(app, state, root, &request, model, dedicated_worktree)?;
+    let (session_id, dispatched) = open_session(app, state, root, &request, target, dedicated_worktree)?;
     let where_ = dispatched
         .worktree
         .as_deref()
         .map(|worktree| format!(" in worktree {worktree}"))
         .unwrap_or_default();
+    let on = match target {
+        DispatchTarget::Claude { model } => model.alias().to_string(),
+        DispatchTarget::Diorama => "Diorama's configured engine".to_string(),
+    };
     let detail = match dispatched.route {
-        Some(ReworkRoute::Resumed) => format!("host session resumed for the rework on {}{where_}; context reused", model.alias()),
-        Some(ReworkRoute::Fresh) => format!("fresh session opened for the rework on {}{where_}; CONTEXT NOT REUSED", model.alias()),
-        _ => format!("session opened on {}{where_}", model.alias()),
+        Some(ReworkRoute::Resumed) => format!("host session resumed for the rework on {on}{where_}; context reused"),
+        Some(ReworkRoute::Fresh) => format!("fresh session opened for the rework on {on}{where_}; CONTEXT NOT REUSED"),
+        _ => format!("session opened on {on}{where_}"),
     };
     Ok(SubagentDispatchOutcome {
         request: dispatched,
@@ -263,12 +354,26 @@ fn rework_into_live_session(
     Ok(dispatched)
 }
 
+/// Whether a dispatch of this request will run in a worktree: one it already
+/// names, one a rework inherits from the original, or one it is about to get.
+/// The same three sources `open_session` resolves, asked before anything is
+/// opened or queued.
+fn will_have_a_worktree(root: &Path, request: &SubagentRequest, dedicated_worktree: bool) -> bool {
+    if let Some(original) = request.rework_of.as_deref() {
+        return subagent_read(root, original)
+            .ok()
+            .and_then(|original| original.worktree)
+            .is_some();
+    }
+    request.worktree.is_some() || dedicated_worktree
+}
+
 fn open_session(
     app: &AppHandle,
     state: &AppState,
     root: &Path,
     request: &SubagentRequest,
-    model: ClaudeModel,
+    target: DispatchTarget,
     dedicated_worktree: bool,
 ) -> Result<(String, SubagentRequest), String> {
     // A rework whose session is gone: resume the host's own session when the
@@ -302,16 +407,31 @@ fn open_session(
     // The sidecar's --root stays pinned to the main tree: project state is
     // single-sourced, and Pulse keeps following it.
     let mcp_command = resolve_mcp_command_for_root(root);
-    let _ = register_mcp_server_in(&cwd, &mcp_command, root);
+    if cwd == root {
+        // No worktree: the flag cannot go in this file, which the lead reads
+        // too. Claude Code still gets it through the session environment, and
+        // Diorama never gets here — `dispatch` refused it already.
+        if target == DispatchTarget::Diorama {
+            return Err(diorama_needs_a_worktree());
+        }
+        let _ = register_mcp_server_in(&cwd, &mcp_command, root);
+    } else {
+        // The worktree's own file, so the rule reaches a host that passes its
+        // MCP servers nothing but what the entry declares (#20). Claude Code
+        // gets it twice over, which costs nothing and keeps one rule.
+        register_subagent_mcp_server_in(&cwd, &mcp_command, root, &request.id)
+            .map_err(|error| error.to_string())?;
+    }
     let start = SessionStartRequest {
-        host: AgentHost::Claude,
+        host: target.host(),
         route: ModelRoute::Native,
         model: None,
-        claude_model: Some(model),
+        claude_model: target.claude_model(),
         label: Some(format!("sub:{}", request.name)),
         worktree: worktree.clone(),
     };
-    preflight_session(&start).map_err(|error| error.to_string())?;
+    let harness_settings = state.harnesses.settings();
+    preflight_session(&start, &cwd, &harness_settings).map_err(|error| error.to_string())?;
     let env = crate::commands::browser::session_env(app, &state.browser, &state.harness_approvals, root)?;
     let route = original
         .as_ref()
@@ -325,7 +445,17 @@ fn open_session(
     };
     let session_id = state
         .sessions
-        .start_subagent(&cwd, app.clone(), start, &request.id, resume.as_deref(), &env)
+        .start(
+            &cwd,
+            app.clone(),
+            start,
+            crate::commands::sessions::SessionLaunch {
+                subagent_request: Some(&request.id),
+                resume: resume.as_deref(),
+                env: &env,
+                settings: &harness_settings,
+            },
+        )
         .map_err(|error| error.to_string())?;
     let host_session_id = state
         .sessions
@@ -336,8 +466,8 @@ fn open_session(
         &request.id,
         &SubagentDispatch {
             session_id: session_id.clone(),
-            host: "claude".into(),
-            model: model.alias().into(),
+            host: target.host_key().into(),
+            model: target.model_label().into(),
             host_session_id,
             route,
             worktree,
@@ -429,13 +559,14 @@ pub fn reconcile(app: &AppHandle, state: &AppState, root: &Path, drain_queue: bo
         if slots_free(max, running) == 0 {
             break;
         }
-        let model = request
-            .model
-            .as_deref()
-            .and_then(ClaudeModel::parse)
-            .filter(|model| subagent_model_allowed(*model).is_ok())
-            .unwrap_or_else(|| model_for_tier(request.tier));
-        if open_session(app, state, root, &request, model, request.worktree_requested).is_ok() {
+        // The queued request opens on the target the operator confirmed, host
+        // included; a request queued before this existed falls back to its
+        // tier's Claude model (#20).
+        let target = DispatchTarget::parse(request.host.as_deref(), request.model.as_deref())
+            .unwrap_or(DispatchTarget::Claude {
+                model: model_for_tier(request.tier),
+            });
+        if open_session(app, state, root, &request, target, request.worktree_requested).is_ok() {
             running += 1;
         }
     }
@@ -443,7 +574,10 @@ pub fn reconcile(app: &AppHandle, state: &AppState, root: &Path, drain_queue: bo
 
 #[cfg(test)]
 mod tests {
-    use super::{model_for_tier, rework_route, slots_free, subagent_model_allowed, SubagentService, DEFAULT_MAX_CONCURRENT};
+    use super::{
+        model_for_tier, rework_route, slots_free, subagent_model_allowed, will_have_a_worktree,
+        DispatchTarget, SubagentService, DEFAULT_MAX_CONCURRENT,
+    };
     use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionInfo, SessionStatus};
     use lmbrain_core::{ReworkRoute, SubagentRequest, SubagentState, SubagentTier};
 
@@ -477,6 +611,63 @@ mod tests {
             path: String::new(),
             malformed: false,
         }
+    }
+
+    /// #20: a dispatch says which host and which model it will use, and the
+    /// tier stops resolving to a model on a host whose engine is not ours to
+    /// choose. A queued request reopens on the target that was confirmed.
+    #[test]
+    fn a_dispatch_target_names_its_host_and_what_that_host_will_actually_run() {
+        let claude = DispatchTarget::Claude {
+            model: ClaudeModel::Haiku,
+        };
+        assert_eq!(claude.host(), AgentHost::Claude);
+        assert_eq!(claude.host_key(), "claude");
+        assert_eq!(claude.model_label(), "haiku");
+        assert_eq!(claude.claude_model(), Some(ClaudeModel::Haiku));
+
+        let diorama = DispatchTarget::Diorama;
+        assert_eq!(diorama.host(), AgentHost::Diorama);
+        assert_eq!(diorama.host_key(), "diorama");
+        assert_eq!(diorama.claude_model(), None);
+        // Not a model id: the app does not know which one the engine serves.
+        assert_eq!(diorama.model_label(), "engine");
+
+        assert_eq!(
+            DispatchTarget::parse(Some("diorama"), Some("engine")),
+            Some(DispatchTarget::Diorama)
+        );
+        assert_eq!(
+            DispatchTarget::parse(Some("claude"), Some("haiku")),
+            Some(claude)
+        );
+        // Opus is never a sub-agent's, however a request was queued.
+        assert_eq!(DispatchTarget::parse(Some("claude"), Some("opus")), None);
+        // A request queued before hosts existed carries no host.
+        assert_eq!(DispatchTarget::parse(None, Some("sonnet")), Some(DispatchTarget::Claude { model: ClaudeModel::Sonnet }));
+    }
+
+    /// The three places a worktree can come from, asked before anything is
+    /// opened or queued so a Diorama dispatch that could not enforce the
+    /// one-level rule is refused up front (#20).
+    #[test]
+    fn a_worktree_is_foreseen_from_the_request_or_the_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut request = original(None, None);
+        request.state = SubagentState::Pending;
+
+        assert!(!will_have_a_worktree(dir.path(), &request, false));
+        assert!(will_have_a_worktree(dir.path(), &request, true));
+
+        request.worktree = Some("agent-m-01".into());
+        assert!(will_have_a_worktree(dir.path(), &request, false));
+
+        // A rework takes the original's worktree, and an original that cannot
+        // be read has none to give.
+        let mut rework = original(None, None);
+        rework.rework_of = Some("SA-99".into());
+        rework.worktree = Some("agent-m-01".into());
+        assert!(!will_have_a_worktree(dir.path(), &rework, true));
     }
 
     fn session(id: &str, status: SessionStatus) -> SessionInfo {

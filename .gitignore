@@ -39,6 +39,7 @@ Thumbs.db
 /AGENTS.md
 /.mcp.json
 /.claude/
+/.diorama/
 
 # Local dogfooding kit state for this checkout (never versioned)
 /.lmbrain-lite/

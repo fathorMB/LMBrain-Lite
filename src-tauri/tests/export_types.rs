@@ -15,7 +15,8 @@ use lmbrain_core::{
 };
 
 use lmbrain_lib::commands::browser::{BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry};
-use lmbrain_lib::commands::subagents::{SubagentDispatchOutcome, SubagentSettings};
+use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
+use lmbrain_lib::commands::subagents::{DispatchTarget, SubagentDispatchOutcome, SubagentSettings};
 use lmbrain_lib::commands::takeover::{FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult};
 use lmbrain_lib::models::{
     design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
@@ -108,6 +109,7 @@ fn generate_typescript() -> String {
         SessionOutputPayload::decl(),
         SessionExitPayload::decl(),
         OllamaModel::decl(),
+        DispatchTarget::decl(),
         SubagentSettings::decl(),
         SubagentDispatchOutcome::decl(),
         BrowserState::decl(),
@@ -131,6 +133,8 @@ fn generate_typescript() -> String {
         WorkspaceRegistry::decl(),
         WorkspaceSnapshot::decl(),
         HarnessProbeState::decl(),
+        BinarySource::decl(),
+        HarnessSettings::decl(),
         HarnessStatus::decl(),
         HarnessUpdateRequest::decl(),
         HarnessUpdateResult::decl(),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { getSubagentSettings, subagentClose, subagentDecline, subagentDispatch } from "../../lib/commands";
 import { agentBranch, modelForTier, REWORK_ROUTE_LABEL, reworkRoute, SUBAGENT_MODELS } from "../../lib/subagents";
-import type { ClaudeModel, ReworkRoute, SessionInfo, SubagentRequest, SubagentSettings } from "../../types";
+import type { AgentHost, ClaudeModel, DispatchTarget, ReworkRoute, SessionInfo, SubagentRequest, SubagentSettings } from "../../types";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -77,11 +77,13 @@ export function SubagentRequests() {
           busy={busy === request.id}
           error={errors[request.id]}
           route={request.rework_of ? reworkRouteFor(request.rework_of, requests, state.sessions) : null}
-          onDispatch={(model, worktree) =>
+          onDispatch={(target, worktree) =>
             run(request.id, async () => {
-              const outcome = await subagentDispatch(request.id, model, worktree);
+              const outcome = await subagentDispatch(request.id, target, worktree);
               if (outcome.session_id) setActiveSession(outcome.session_id);
-              return outcome.queued ? outcome.detail : `Dispatched ${request.id} as sub:${request.name} on ${model}.`;
+              return outcome.queued
+                ? outcome.detail
+                : `Dispatched ${request.id} as sub:${request.name} on ${targetLabel(target)}.`;
             })
           }
           onDecline={(reason) =>
@@ -168,6 +170,11 @@ export function SubagentRequests() {
   );
 }
 
+/** What a dispatch will actually run, in the words the operator reads (#20). */
+function targetLabel(target: DispatchTarget) {
+  return target.host === "diorama" ? "Diorama · its configured engine" : `Claude Code · ${target.model}`;
+}
+
 function reworkRouteFor(originalId: string, requests: SubagentRequest[], sessions: SessionInfo[]) {
   const original = requests.find((candidate) => candidate.id === originalId);
   return original ? reworkRoute(original, sessions) : null;
@@ -191,15 +198,25 @@ function PendingRequest({
   error?: string;
   /** For a rework: where the dispatch will go, decided before confirming. */
   route: ReworkRoute | null;
-  onDispatch: (model: ClaudeModel, worktree: boolean) => Promise<void>;
+  onDispatch: (target: DispatchTarget, worktree: boolean) => Promise<void>;
   onDecline: (reason: string) => Promise<void>;
   onWithdraw: () => Promise<void>;
 }) {
+  const [host, setHost] = useState<AgentHost>("claude");
   const [model, setModel] = useState<ClaudeModel>(modelForTier(request.tier));
   const [worktree, setWorktree] = useState(false);
   const inheritedWorktree = request.worktree;
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
+
+  const target: DispatchTarget = host === "diorama" ? { host: "diorama" } : { host: "claude", model };
+  // Diorama's one-level dispatch rule travels in the worktree's `.mcp.json`,
+  // so a Diorama sub-agent must have a worktree: forced on for a fresh
+  // request, and impossible for a rework whose original ran in the main tree
+  // — which is refused here rather than at the end of a dispatch (#20).
+  const needsWorktree = host === "diorama";
+  const effectiveWorktree = needsWorktree || worktree;
+  const worktreeMissing = needsWorktree && !inheritedWorktree && !!request.rework_of;
 
   return (
     <div className="lt-subagent" data-request={request.id}>
@@ -241,33 +258,64 @@ function PendingRequest({
       ) : (
         <>
           <label className="lt-subagent-model">
-            <span className="lt-dim">Model</span>
+            <span className="lt-dim">Host</span>
             <select
               className="app-select lt-input"
-              aria-label={`Model for ${request.id}`}
-              value={model}
-              onChange={(event) => setModel(event.target.value as ClaudeModel)}
+              aria-label={`Host for ${request.id}`}
+              value={host}
+              onChange={(event) => setHost(event.target.value as AgentHost)}
             >
-              {SUBAGENT_MODELS.map((candidate) => (
-                <option key={candidate} value={candidate}>
-                  {candidate}
-                  {candidate === modelForTier(request.tier) ? ` · ${request.tier} default` : ""}
-                </option>
-              ))}
+              <option value="claude">Claude Code</option>
+              <option value="diorama">Diorama</option>
             </select>
           </label>
+          {host === "claude" ? (
+            <label className="lt-subagent-model">
+              <span className="lt-dim">Model</span>
+              <select
+                className="app-select lt-input"
+                aria-label={`Model for ${request.id}`}
+                value={model}
+                onChange={(event) => setModel(event.target.value as ClaudeModel)}
+              >
+                {SUBAGENT_MODELS.map((candidate) => (
+                  <option key={candidate} value={candidate}>
+                    {candidate}
+                    {candidate === modelForTier(request.tier) ? ` · ${request.tier} default` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="lt-subagent-meta">
+              The <span className="lt-mono">{request.tier}</span> tier stays informational on Diorama: the engine is whatever your Diorama configuration points at, and this app does not choose it.
+            </div>
+          )}
           {inheritedWorktree ? (
             <div className="lt-subagent-meta">Runs in worktree <span className="lt-mono">{inheritedWorktree}</span>, where the original work is.</div>
           ) : (
             !request.rework_of && (
               <label className="lt-subagent-worktree">
-                <input type="checkbox" checked={worktree} onChange={(event) => setWorktree(event.target.checked)} aria-label={`Dedicated worktree for ${request.id}`} />
+                <input
+                  type="checkbox"
+                  checked={effectiveWorktree}
+                  disabled={needsWorktree}
+                  onChange={(event) => setWorktree(event.target.checked)}
+                  aria-label={`Dedicated worktree for ${request.id}`}
+                />
                 <span>
                   In a dedicated worktree on branch <span className="lt-mono">{agentBranch(request.task, request.name)}</span>
+                  {needsWorktree ? " — required on Diorama, where the one-level dispatch rule travels in that worktree's .mcp.json" : ""}
                 </span>
               </label>
             )
           )}
+          {worktreeMissing && (
+            <div className="lt-critbox" role="alert">
+              {request.rework_of} ran in the main tree, so this rework cannot go to Diorama: the rule that stops a sub-agent dispatching further sub-agents has nowhere to live. Send it to Claude Code.
+            </div>
+          )}
+          <div className="lt-subagent-meta">Dispatches on {targetLabel(target)}.</div>
           {full && (
             <div className="lt-subagent-queued">
               Every sub-agent slot is in use{max !== null ? ` (cap ${max})` : ""}. Dispatch queues it until one frees.
@@ -304,7 +352,7 @@ function PendingRequest({
             </button>
           ) : (
             <>
-              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} aria-label={`Dispatch ${request.id}`} onClick={() => void onDispatch(model, worktree)}>
+              <button type="button" className="lt-btn lt-btn--primary" disabled={busy || worktreeMissing} aria-label={`Dispatch ${request.id}`} onClick={() => void onDispatch(target, effectiveWorktree)}>
                 {busy ? "Working…" : full && route !== "live" ? "Dispatch (queue)" : "Dispatch"}
               </button>
               <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} aria-label={`Decline ${request.id}`} onClick={() => setDeclining(true)}>

@@ -12,10 +12,12 @@ use commands::git;
 use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
-use commands::harnesses::HarnessManager;
+use commands::harnesses::{HarnessManager, HarnessSettings};
 use commands::sessions::SessionManager;
 use commands::snapshot;
-use commands::subagents::{SubagentDispatchOutcome, SubagentService, SubagentSettings};
+use commands::subagents::{
+    DispatchTarget, SubagentDispatchOutcome, SubagentService, SubagentSettings,
+};
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
@@ -25,7 +27,7 @@ use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
 use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
-use models::session::{ClaudeModel, OllamaModel, SessionInfo, SessionStartRequest};
+use models::session::{OllamaModel, SessionInfo, SessionStartRequest};
 use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
 use tauri::{http, AppHandle, Listener, Manager, Runtime, State};
 
@@ -594,7 +596,12 @@ fn session_start(
     let cwd = commands::worktrees::session_cwd(&root, request.worktree.as_deref())?;
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
     let _ = commands::mcp_registration::register_mcp_server_in(&cwd, &mcp_command, &root);
-    commands::sessions::preflight_session(&request).map_err(|err| err.to_string())?;
+    // Diorama's own `doctor` runs here, before a tab exists: an unreachable
+    // engine or an unset model must be read by the operator, not by an agent
+    // inside a session that already opened (#20).
+    let harness_settings = state.harnesses.settings();
+    commands::sessions::preflight_session(&request, &cwd, &harness_settings)
+        .map_err(|err| err.to_string())?;
     // An approved app-hosted browser rides into the session as its loopback
     // endpoint in the environment, never in a file (#16).
     let env = match request.route {
@@ -605,7 +612,17 @@ fn session_start(
     };
     state
         .sessions
-        .start(&cwd, app, request, &env)
+        .start(
+            &cwd,
+            app,
+            request,
+            commands::sessions::SessionLaunch {
+                subagent_request: None,
+                resume: None,
+                env: &env,
+                settings: &harness_settings,
+            },
+        )
         .map_err(|err| err.to_string())
 }
 
@@ -700,11 +717,11 @@ fn subagent_dispatch(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
-    model: ClaudeModel,
+    target: DispatchTarget,
     worktree: Option<bool>,
 ) -> Result<SubagentDispatchOutcome, String> {
     let root = workspace_root(&state)?;
-    commands::subagents::dispatch(&app, &state, &root, &id, model, worktree.unwrap_or(false))
+    commands::subagents::dispatch(&app, &state, &root, &id, target, worktree.unwrap_or(false))
 }
 
 #[tauri::command(async)]
@@ -759,10 +776,26 @@ fn list_ollama_models() -> Result<Vec<OllamaModel>, String> {
 }
 
 #[tauri::command]
-async fn probe_harnesses() -> Result<Vec<HarnessStatus>, String> {
-    tauri::async_runtime::spawn_blocking(commands::harnesses::probe_all)
-    .await
-    .map_err(|error| format!("Harness probe worker failed: {error}"))
+async fn probe_harnesses(state: State<'_, AppState>) -> Result<Vec<HarnessStatus>, String> {
+    let settings = state.harnesses.settings();
+    tauri::async_runtime::spawn_blocking(move || commands::harnesses::probe_all(&settings))
+        .await
+        .map_err(|error| format!("Harness probe worker failed: {error}"))
+}
+
+#[tauri::command]
+fn get_harness_settings(state: State<'_, AppState>) -> HarnessSettings {
+    state.harnesses.settings()
+}
+
+/// Sets the machine's Diorama path, or clears it with an empty value so the
+/// harness is resolved on `PATH` again (#20).
+#[tauri::command]
+fn set_diorama_bin(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<HarnessSettings, String> {
+    state.harnesses.set_diorama_bin(path)
 }
 
 #[tauri::command]
@@ -775,9 +808,10 @@ async fn update_harness(
         return Err(error);
     }
     let lease = state.harnesses.try_begin(&request.host)?;
+    let settings = state.harnesses.settings();
     tauri::async_runtime::spawn_blocking(move || {
         let _lease = lease;
-        commands::harnesses::update_harness(&request.host)
+        commands::harnesses::update_harness(&request.host, &settings)
     })
     .await
     .map_err(|error| format!("Harness update worker failed: {error}"))?
@@ -867,7 +901,8 @@ pub fn run() {
                 workspace_service,
                 watcher: FileWatcherService::new(),
                 sessions: SessionManager::new(),
-                harnesses: HarnessManager::new(),
+                harnesses: HarnessManager::initialize(&app_data_dir)
+                    .expect("Failed to initialize harness preferences"),
                 harness_approvals,
                 claude_eli5,
                 updates,
@@ -972,6 +1007,8 @@ pub fn run() {
             subagent_dispatch,
             subagent_decline,
             subagent_close,
+            get_harness_settings,
+            set_diorama_bin,
             get_subagent_settings,
             set_subagent_max_concurrent,
             list_ollama_models,

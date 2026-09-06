@@ -26,7 +26,7 @@ function ModeButton({ label, selected, onClick }: { label: string; selected: boo
 }
 
 export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalProps) {
-  const host: AgentHost = "claude";
+  const [host, setHost] = useState<AgentHost>("claude");
   const [route, setRoute] = useState<ModelRoute>("native");
   const [model, setModel] = useState("");
   const [claudeModel, setClaudeModel] = useState<ClaudeModel | "default">("default");
@@ -112,22 +112,52 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
     >
       <div role="dialog" aria-modal="true" aria-labelledby="start-session-title" className="lt-modal-box" style={{ width: "min(480px, 100%)" }}>
         <h2 id="start-session-title">Start a session</h2>
-        <p>An interactive Claude Code terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
+        <p>An interactive agent terminal in this repository. The agent finds the <code>lite_*</code> tools by itself.</p>
 
-        <Eyebrow>Connection</Eyebrow>
+        <Eyebrow>Host</Eyebrow>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-          <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />
           <ModeButton
-            label="Ollama"
-            selected={route === "ollama"}
+            label="Claude Code"
+            selected={host === "claude"}
+            onClick={() => setHost("claude")}
+          />
+          <ModeButton
+            label="Diorama"
+            selected={host === "diorama"}
             onClick={() => {
-              setRoute("ollama");
-              ensureModelsLoaded();
+              setHost("diorama");
+              // The engine is Diorama's own configuration, so there is no
+              // second route to choose from here (#20).
+              setRoute("native");
             }}
           />
         </div>
 
-        {route === "native" && (
+        {host === "claude" && (
+          <>
+            <Eyebrow>Connection</Eyebrow>
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+              <ModeButton label="Native" selected={route === "native"} onClick={() => setRoute("native")} />
+              <ModeButton
+                label="Ollama"
+                selected={route === "ollama"}
+                onClick={() => {
+                  setRoute("ollama");
+                  ensureModelsLoaded();
+                }}
+              />
+            </div>
+          </>
+        )}
+
+        {host === "diorama" && (
+          <div className="lt-dim" style={{ fontSize: 11.5, marginBottom: 12 }}>
+            Runs <code>diorama tui</code> against the engine your Diorama configuration points at — the model is its choice, not this app&apos;s.{" "}
+            <code>diorama doctor</code> runs first: if it refuses this workspace, no tab opens and you get what it said.
+          </div>
+        )}
+
+        {host === "claude" && route === "native" && (
           <>
             <Eyebrow>Model</Eyebrow>
             <select
@@ -149,7 +179,7 @@ export function NewSessionModal({ isOpen, onClose, onSubmit }: NewSessionModalPr
           </>
         )}
 
-        {route === "ollama" && (
+        {host === "claude" && route === "ollama" && (
           <>
             <Eyebrow>Model</Eyebrow>
             <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
