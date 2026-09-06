@@ -713,11 +713,13 @@ fn transition(
 pub fn subagent_queue(
     root: &Path,
     id: &str,
+    host: &str,
     model: &str,
     worktree_requested: bool,
 ) -> Result<SubagentRequest, LiteError> {
     let request = transition(root, id, &[SubagentState::Pending], |request| {
         request.queued = true;
+        request.host = Some(single_line(host));
         request.model = Some(single_line(model));
         request.worktree_requested = worktree_requested;
     })?;
@@ -1058,14 +1060,17 @@ mod tests {
     fn only_the_app_transitions_and_transitions_are_ordered() {
         let dir = workspace();
         subagent_request(dir.path(), input()).unwrap();
-        let queued = subagent_queue(dir.path(), "SA-01", "haiku", true).unwrap();
+        let queued = subagent_queue(dir.path(), "SA-01", "claude", "haiku", true).unwrap();
         assert!(queued.queued);
         assert!(queued.worktree_requested);
         assert_eq!(queued.state, SubagentState::Pending);
+        // The host is remembered with the model: a queued request opens on
+        // the target the operator confirmed, not on a default (#20).
+        assert_eq!(queued.host.as_deref(), Some("claude"));
         assert_eq!(queued.model.as_deref(), Some("haiku"));
         let unqueued = subagent_unqueue(dir.path(), "SA-01").unwrap();
         assert!(!unqueued.queued && !unqueued.worktree_requested);
-        subagent_queue(dir.path(), "SA-01", "haiku", false).unwrap();
+        subagent_queue(dir.path(), "SA-01", "claude", "haiku", false).unwrap();
 
         let dispatched = subagent_mark_dispatched(dir.path(), "SA-01", &dispatch("sess-1", None)).unwrap();
         assert_eq!(dispatched.state, SubagentState::Dispatched);

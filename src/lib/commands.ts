@@ -6,6 +6,7 @@ import type {
   InsightsData,
   SubagentDispatchOutcome,
   SubagentRequest,
+  DispatchTarget,
   HarnessSettings,
   SubagentSettings,
   TakeoverResult,
@@ -311,8 +312,8 @@ export async function subagentList(): Promise<SubagentRequest[]> {
   return invoke("subagent_list");
 }
 
-export async function subagentDispatch(id: string, model: ClaudeModel, worktree = false): Promise<SubagentDispatchOutcome> {
-  return invoke("subagent_dispatch", { id, model, worktree });
+export async function subagentDispatch(id: string, target: DispatchTarget, worktree = false): Promise<SubagentDispatchOutcome> {
+  return invoke("subagent_dispatch", { id, target, worktree });
 }
 
 export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {

@@ -42,6 +42,12 @@ pub const BROWSER_CDP_ENV: &str = "LMBRAIN_BROWSER_CDP";
 /// How a `.mcp.json` build treats the LMBrain-owned browser entry: workspace
 /// auto-registration must not touch it (it is governed by the approved harness
 /// manifest), while the planner/materializer manage it explicitly.
+/// The environment variable that tells the sidecar it is serving a sub-agent,
+/// so it refuses a nested dispatch. Claude Code passes it down from the
+/// session environment; Diorama gives its MCP servers only what the entry
+/// declares, so for that host this name has to appear in the file (#20).
+pub const SUBAGENT_ENV: &str = "LMBRAIN_SUBAGENT";
+
 pub enum BrowserEntry<'a> {
     Untouched,
     Managed(Option<&'a BrowserMcpCapability>),
@@ -82,11 +88,18 @@ fn browser_server_definition(capability: &BrowserMcpCapability) -> Value {
 
 /// Build `.mcp.json` content registering the `lmbrain` server, merging into any
 /// existing configuration and preserving unrelated keys and other servers.
+/// `subagent` declares `LMBRAIN_SUBAGENT` on the sidecar entry, which is how
+/// the one-level dispatch rule reaches a host that does not pass its own
+/// environment to the servers it spawns (#20). `None` removes it, so a
+/// worktree reused by a later session never inherits a stale flag. Nothing
+/// else is ever written into that `env`: it is a rule carrier, not a general
+/// environment.
 pub fn build_claude_mcp_config(
     existing: Option<&str>,
     command: &str,
     root: &str,
     browser: BrowserEntry<'_>,
+    subagent: Option<&str>,
 ) -> Result<String, String> {
     let mut value: Value = match existing {
         Some(text) if !text.trim().is_empty() => {
@@ -103,10 +116,11 @@ pub fn build_claude_mcp_config(
         *servers = json!({});
     }
     let servers = servers.as_object_mut().expect("mcpServers is an object");
-    servers.insert(
-        "lmbrain-lite".to_string(),
-        json!({ "command": command, "args": ["--root", root] }),
-    );
+    let mut sidecar = json!({ "command": command, "args": ["--root", root] });
+    if let Some(request) = subagent {
+        sidecar["env"] = json!({ SUBAGENT_ENV: request });
+    }
+    servers.insert("lmbrain-lite".to_string(), sidecar);
     match browser {
         BrowserEntry::Untouched => {}
         BrowserEntry::Managed(Some(capability)) => {
@@ -566,6 +580,7 @@ fn plan_native_file(
                     command,
                     &root_text,
                     BrowserEntry::Managed(effective.browser_mcp.as_ref()),
+                    None,
                 ),
             )
         }
@@ -590,6 +605,7 @@ fn plan_native_file(
                     command,
                     &root_text,
                     BrowserEntry::Untouched,
+                    None,
                 ),
             )
         }
@@ -1091,6 +1107,7 @@ fn render(
                 command,
                 &root_text,
                 BrowserEntry::Managed(config.browser_mcp.as_ref()),
+                None,
             ),
         ),
         HarnessHost::Diorama => (
@@ -1100,6 +1117,7 @@ fn render(
                 command,
                 &root_text,
                 BrowserEntry::Untouched,
+                None,
             ),
         ),
     };
