@@ -42,12 +42,12 @@ You do not spawn sub-agents yourself. You **request** one with `lite_subagent_re
 - `brief`: self-contained. The sub-agent sees nothing else: not this chat, not your context. Say what to build, what is already decided, the contract to respect, what not to touch.
 - `files`: the workspace-relative paths it may touch. Empty means the scope the brief describes.
 - `done_when`: how it can tell it is done (a command, a test, an observable result).
-- `tier`: the kind of work, not a model. `implementation` (a real feature slice), `mechanical` (rename, migrate, reformat, port), `research` (find out and report). The app maps the tier to a model and **never to the expensive one**; the operator may adjust it on the card. You never name a model.
+- `tier`: the kind of work, not a model. `implementation` (a real feature slice), `mechanical` (rename, migrate, reformat, port), `research` (find out and report). The app maps the tier to a model and **never to the expensive one**; the operator may adjust it on the card, and may send the request to a different host entirely, where the tier is informational and the model is that host's own configuration. You never name a model or a host.
 
 **What happens next.** Read it back with `lite_subagent_list`:
 
 - `pending`: waiting for the operator (or, when marked `queued`, for a free slot under the concurrency cap). Keep working; do not repeat the request.
-- `dispatched`: a session `sub:<name>` is open with your brief; `session_id` and `model` say which. The sub-agent logs with `lite_log` and `by: sub:<name>`, so its work shows in the log.
+- `dispatched`: a session `sub:<name>` is open with your brief; `session_id`, `host` and `model` say which. A `model` of `engine` means the host runs against a local engine the operator configured, which this app does not choose or name. The sub-agent logs with `lite_log` and `by: sub:<name>`, so its work shows in the log.
 - `declined`: the operator said no; `declined_reason` says why. Replan: do it yourself, split it differently, or drop it.
 - `dispatched` and `awaiting_review`: the sub-agent logged its `report`. Its session stays open until you or the operator close it. Review what came back against your brief and `done_when`; you own that review.
 - `closed`: the session ended or the operator closed it.
@@ -58,7 +58,7 @@ You do not spawn sub-agents yourself. You **request** one with `lite_subagent_re
 
 ## Worktrees
 
-The operator may run a session, yours or a sub-agent's, in a linked git worktree, so parallel agents do not edit the same working tree. The dispatch card offers a dedicated worktree on a branch `agent/<task-id>-<slug>`; a rework goes back into the same worktree.
+The operator may run a session, yours or a sub-agent's, in a linked git worktree, so parallel agents do not edit the same working tree. The dispatch card offers a dedicated worktree on a branch `agent/<task-id>-<slug>`; a rework goes back into the same worktree. On some hosts a worktree is not optional for a sub-agent: it is where the app keeps the rule that stops a sub-agent dispatching further sub-agents, so a dispatch without one is refused. Nothing changes for you: you never choose the host, and a request that cannot be dispatched comes back to you as declined or refused, with the reason.
 
 Project state stays single-sourced in the main tree. A session in a worktree gets a `.mcp.json` whose `lmbrain-lite` entry points `--root` at the main tree, so every `lite_*` call lands in the one `.lmbrain-lite/` the operator watches, and Pulse stays live. The `.lmbrain-lite/` directory checked out inside the worktree is therefore a **stale copy**: correct through the tools, wrong as files. In a worktree, read and change project state only through the `lite_*` tools, never by reading or editing those files. Commit on the worktree's branch; landing it is the operator's plain-git decision, and so is removing the worktree afterwards.
 

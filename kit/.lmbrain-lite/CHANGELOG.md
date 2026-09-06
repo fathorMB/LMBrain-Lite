@@ -2,6 +2,13 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.2.1 — 2026-09-06
+
+- `OPERATOR.md`: an **Agent hosts** section. The app launches Claude Code and Diorama, installs neither, and updates only the one that owns a self-updater; Diorama's path is a machine setting because it usually lives in a virtual environment, and `diorama doctor` refuses a start before a tab opens (#20).
+- `OPERATOR.md`: the dispatch card names the host and the model a dispatch will actually use before it is confirmed, and a Diorama sub-agent always runs in a dedicated worktree, because the rule that stops it asking for its own sub-agents lives in that worktree's `.mcp.json` (#20, #17).
+- `AGENT.md`: the tier may be informational — the operator can send a request to a host whose model is its own configuration — and `lite_subagent_list` reports the `host` beside the `model`, where `engine` means a local engine the app does not name. A worktree is not optional for a sub-agent on such a host, and the lead still never names a model or a host (#20).
+- `mcp/README.md`: both hosts read the one workspace `.mcp.json`, so it is written once; a worktree gets its own with `--root` still on the main tree, and for a sub-agent that entry declares `LMBRAIN_SUBAGENT` (#20).
+
 ## 0.2.0 — 2026-09-05
 
 - `UPGRADING.md`: describes the assisted Pulse migration, confirmation and backup, and the agent/manual fallback for locally edited or unverified files.
