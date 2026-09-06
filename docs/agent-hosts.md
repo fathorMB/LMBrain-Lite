@@ -1,6 +1,6 @@
 # Agent Hosts
 
-LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
+LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Diorama is configured and probed but not yet launched (#20); Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
 
 All agent starts remain user-controlled. LMBrain registers tools and instruction pointers; it does not autonomously launch agents.
 
@@ -40,6 +40,40 @@ If automatic discovery would otherwise fall back to bare `lmbrain-lite-mcp`, LMB
 preserves an existing absolute `.mcp.json` command while that file still exists.
 
 The write is best-effort and idempotent.
+
+## Diorama
+
+Diorama is a headless harness for a local OpenAI-compatible engine. It reads the workspace `.mcp.json` in the same shape Claude Code does — `mcpServers.<key>.command` plus `args`, stdio only, from the workspace root and nowhere else — so it takes the same `lmbrain-lite` entry, and LMBrain Lite writes nothing extra for it.
+
+**What this release does.** `diorama` is a host key in `.lmbrain-lite/HARNESSES.json`, it appears on the Harnesses tab with its probed version and the path it resolved, and enabling it in the manifest registers the sidecar in `.mcp.json`.
+
+**Where the binary is.** Diorama is installed into a virtual environment and is frequently not on `PATH`, so the Harnesses card carries one machine-local setting, **Diorama path on this machine**. It is set once for the machine, not passed per session — the shape the removed `codex_bin` got wrong (#19). Resolution is: the configured path when it is set, `PATH` otherwise. A saved path must be absolute and must exist at the moment it is saved, so a typo is caught where it is made; a path that stops resolving later is reported by the probe as **missing, with the path it tried**, never as broken. Leaving the field empty clears it and `diorama` is looked for on `PATH` again. The card labels which route won — `Executable (configured)` or `Executable (on PATH)` — because a stale copy on `PATH` shadowing the venv is exactly the confusion this setting exists to end. The setting lives beside the other preferences in the app data directory and is never written into the kit.
+
+**Starting a session.** **New session** offers Diorama beside Claude Code. It is native-only — the engine and the model are Diorama's own configuration, so there is no route or model to choose here — and it runs `diorama tui --workspace <cwd>` under a session id the app assigns (`--session-id`), or reopens one it assigned before (`--resume-id`). The workspace is passed explicitly, so a session started in a worktree (#18) is that tree while the sidecar's `--root` still points at the main tree.
+
+**The preflight.** Before a tab exists, the app runs `diorama doctor --workspace <cwd>` and refuses the start with what doctor said. An unreachable engine, an unset model or a Python that is too old is the operator's to fix, and they must read it in the dialog rather than inside a session that already opened. Two refusals, both from doctor's own words:
+
+- **A non-zero exit.** The refusal carries doctor's failing and not-checked lines and its closing verdict; the lines that passed are dropped as noise, and a pathological run is truncated rather than allowed to fill the dialog.
+- **A zero exit whose `.mcp.json` doctor could not use.** Doctor reports that as a warning and still exits zero, but a Diorama session that cannot reach the sidecar has none of the `lite_*` tools: it would open, look healthy, and be unable to do the work. The start is refused with that line.
+
+Doctor is given 120 seconds; its engine check can wait on a model that is still loading, but a preflight that never returns is a tab that never opens.
+
+**Dispatch, and the rule that had to find a new carrier.** The dispatch card (#17) targets Diorama beside Claude Code and states, before it is confirmed, which host and which model the dispatch will actually use: a tier resolves to a Claude model on Claude Code, and stays informational on Diorama, where the engine is that machine's configuration.
+
+The one-level dispatch rule — a sub-agent cannot ask for sub-agents — reaches the sidecar as `LMBRAIN_SUBAGENT` in its process environment. Claude Code inherits it from the session and passes it down; Diorama gives an MCP server only what the entry declares, merged over the SDK's safe default environment, so the variable would never arrive. It travels in the file instead:
+
+> **A Diorama sub-agent runs in a worktree, and that worktree's `.mcp.json` declares `"env": { "LMBRAIN_SUBAGENT": "<SA-NN>" }` on the sidecar entry.**
+
+The main tree's `.mcp.json` never carries it — that file is the lead's too, and a lead holding the flag could not dispatch at all — so a Diorama dispatch without a worktree is refused with that reason rather than opened unenforced. A rework whose original ran in the main tree is refused the same way, on the card, before it is confirmed. A later session in that worktree clears the flag rather than inheriting it, and nothing else is ever written into that `env`: it is a rule carrier, not a general environment.
+
+Both halves are measured, not assumed: Diorama spawns the server with the declared variable present, and the sidecar refuses `lite_subagent_request` when it sees it.
+
+Two rules hold from the start:
+
+- **One `.mcp.json`, one owner.** Both hosts read the same file and take the same sidecar entry, so it is planned and written exactly once — by `claude-code` when it is enabled, because it alone manages the `lmbrain-browser` entry beside the sidecar; by `diorama` when it is the only host enabled. A browser entry Diorama did not write is left exactly where it was found.
+- **The app never updates Diorama.** It is a wheel `pip` owns. The Harnesses row states that and shows the command, instead of offering a button that cannot work. Claude Code keeps its `claude update`.
+
+The engine is Diorama's own configuration (`engine_base_url`, `model`, `api_key`, through its flag/environment/file precedence chain), not LMBrain's. That is why Diorama does not participate in the Ollama route, and why nothing in LMBrain Lite talks to the engine or to the console that manages it.
 
 ## Antigravity
 
@@ -97,11 +131,13 @@ The Settings → Harnesses tab manages only the agent CLI itself, not project pa
 
 - Claude Code: `claude update`
 
+Diorama is probed and reported like any other host, but has no entry here: LMBrain Lite does not own the wheel and never runs `pip` on the operator's behalf (#20).
+
 LMBrain passes fixed argv directly to the resolved executable, runs outside the workspace, never elevates privileges, and never guesses npm/Homebrew/native ownership. Only one update may run at a time, and sessions using the selected host must be closed first. A zero updater exit is not sufficient: LMBrain probes the executable again and reports the verified before/after version and path. Missing harnesses receive official installation guidance but are not installed automatically.
 
 ## Governed project harness environment
 
-The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
+The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`, `diorama`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
 
 A manifest that still declares a host a previous release supported (`codex` or `pi`, dropped in 0.2.0; `open-code`, dropped earlier) does not fail as a generic unknown field. Validation reports one issue per removed host that names it, the `hosts.<key>` section to delete, and the version that dropped it. The app reports; the operator edits. Nothing is rewritten on their behalf.
 
@@ -140,6 +176,8 @@ npx playwright install chromium
 
 The plan preview reports discovery-only readiness (package presence and version under the project-local `node_modules`, and a best-effort Chromium runtime probe honoring `PLAYWRIGHT_BROWSERS_PATH`). A missing prerequisite marks the capability `failed` and the host not ready; absence is never reported as active. The same digest approval, atomic apply, preservation, rollback, and drift rules that govern the rest of the manifest apply to the browser entry, and dropping the capability from an approved manifest removes only the LMBrain-owned `lmbrain-browser` entry.
 
+Diorama declares neither this capability nor an LSP policy: a manifest that puts `browser_mcp` under `diorama` is rejected with the phase-1 reason, and `lsp` with the host that does not support it — named, not silently ignored.
+
 Privacy boundary: both modes run an isolated browser context. Neither attaches to the operator's personal browser or profile, and neither injects secrets. The `isolated` mode never exposes a remote-debugging endpoint; the `app-hosted` mode exposes one bound to loopback only, known to the app and the session environment and to no file. Chrome DevTools MCP and attachment to the operator's own browser remain out of scope. Hosts other than Claude Code reject the capability.
 
 ## AGENTS.md
@@ -172,6 +210,7 @@ These files are machine-specific and should not be committed:
 
 - `.mcp.json`
 - `.claude/`
+- `.diorama/` — Diorama keeps its resumable sessions under `<workspace>/.diorama/sessions`, so a workspace that has run one has this directory. It is local state, like `.claude/`.
 - `AGENTS.md`
 - root `.lmbrain-lite/` dogfooding state
 

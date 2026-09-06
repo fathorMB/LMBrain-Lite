@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::session::AgentHost;
+use crate::commands::harnesses::BinarySource;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "kebab-case")]
@@ -22,6 +23,14 @@ pub struct HarnessStatus {
     pub probed_at: String,
     pub install_url: String,
     pub install_command: String,
+    /// Whether the app can run the harness's own updater. Claude Code has
+    /// `claude update`; Diorama is a wheel `pip` owns, so the app probes and
+    /// reports it but never updates it, and says so instead of offering a
+    /// button that cannot work (#20).
+    pub self_updatable: bool,
+    /// How the executable was resolved: the path the operator configured for
+    /// this machine, or `PATH`. `None` when nothing resolved (#20).
+    pub binary_source: Option<BinarySource>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

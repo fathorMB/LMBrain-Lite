@@ -198,12 +198,50 @@ describe("SessionsView", () => {
     expect(overlay?.classList.contains("lt-modal")).toBe(true);
   });
 
-  it("offers only the native and Ollama routes for Claude Code", () => {
+  it("offers the two hosts, and the two routes that belong to Claude Code", () => {
     render(<SessionsView active />);
 
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     const modes = screen.getAllByRole("button", { pressed: true }).concat(screen.getAllByRole("button", { pressed: false }));
-    expect(modes.map((button) => button.textContent)).toEqual(["Native", "Ollama"]);
+    expect(modes.map((button) => button.textContent).sort()).toEqual(["Claude Code", "Diorama", "Native", "Ollama"]);
+  });
+
+  // #20: Diorama is native-only — the engine it talks to is its own
+  // configuration — so choosing it takes the route choice and the Claude
+  // model choice off the dialog rather than leaving them to mean nothing.
+  it("starts a Diorama session without a route or a model to choose", async () => {
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Diorama" }));
+    expect(screen.queryByRole("button", { name: "Ollama" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Claude model" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(mockWorkspace.createSession).toHaveBeenCalledWith({
+        host: "diorama",
+        route: "native",
+        model: undefined,
+        claude_model: undefined,
+        label: "",
+        worktree: undefined,
+      })
+    );
+  });
+
+  it("keeps the modal open and shows what doctor said when it refuses the workspace", async () => {
+    mockWorkspace.createSession.mockRejectedValueOnce(
+      "Diorama's own doctor refuses this workspace:\n[FAIL] engine reachable: nothing answered at http://127.0.0.1:1919/"
+    );
+    render(<SessionsView active />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Diorama" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+
+    expect(await screen.findByText(/engine reachable/)).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Start a session" })).toBeDefined();
   });
 
   it("submits a native Claude session without a model", async () => {

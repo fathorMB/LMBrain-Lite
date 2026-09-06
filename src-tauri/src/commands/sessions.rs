@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
+use std::time::Duration;
 
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
+use crate::commands::harnesses::{resolve_harness, run_process_in, HarnessSettings, Resolution};
 use crate::commands::mcp_registration::resolve_mcp_command_for_root;
 use crate::commands::process::hide_console;
 use crate::errors::AppError;
@@ -22,6 +24,22 @@ use crate::models::session::{
 /// Environment variable carried by every session dispatched for a sub-agent
 /// request. The sidecar inherits it from the host and refuses nested dispatch.
 pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
+
+/// Everything about a start that is not the request itself: the sub-agent
+/// request it serves, if any; the host session it reopens rather than
+/// starting fresh; the environment it carries; and where this machine keeps
+/// its harness binaries.
+///
+/// A sub-agent session is labelled for its request, carries
+/// `LMBRAIN_SUBAGENT` so the sidecar refuses nested dispatch, and records the
+/// request so the app can reap it with the session.
+#[derive(Clone, Copy)]
+pub struct SessionLaunch<'a> {
+    pub subagent_request: Option<&'a str>,
+    pub resume: Option<&'a str>,
+    pub env: &'a [(String, String)],
+    pub settings: &'a HarnessSettings,
+}
 
 /// How a native session gets its host-side identity (#22). Claude Code takes
 /// `--session-id <uuid>` to start under an id the app chose, or
@@ -81,43 +99,21 @@ impl SessionManager {
         cwd: &Path,
         app: AppHandle,
         request: SessionStartRequest,
-        env: &[(String, String)],
+        launch: SessionLaunch<'_>,
     ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, None, None, env)
-    }
-
-    /// Start a session that serves a sub-agent request: labelled for it,
-    /// carrying `LMBRAIN_SUBAGENT` so the sidecar refuses nested dispatch, and
-    /// recorded on the session so the app can reap the request with it.
-    /// `resume` names a host session to reopen instead of starting fresh.
-    pub fn start_subagent(
-        &self,
-        cwd: &Path,
-        app: AppHandle,
-        request: SessionStartRequest,
-        subagent_request: &str,
-        resume: Option<&str>,
-        env: &[(String, String)],
-    ) -> Result<String, AppError> {
-        self.start_with(cwd, app, request, Some(subagent_request), resume, env)
-    }
-
-    fn start_with(
-        &self,
-        cwd: &Path,
-        app: AppHandle,
-        request: SessionStartRequest,
-        subagent_request: Option<&str>,
-        resume: Option<&str>,
-        env: &[(String, String)],
-    ) -> Result<String, AppError> {
+        let SessionLaunch {
+            subagent_request,
+            resume,
+            env,
+            settings,
+        } = launch;
         let id = Uuid::new_v4().to_string();
         let label = default_label(&request);
         // The LMBrain id doubles as the host's session id: assigned at launch,
         // not discovered afterwards, so a rework can find the session again.
         let host_session = host_session_for(&request, &id, resume);
         let host_session_id = host_session.resume.clone().or(host_session.assign.clone());
-        let mut cmd = build_command(&request, cwd, &host_session)?;
+        let mut cmd = build_command(&request, cwd, &host_session, settings)?;
         if let Some(subagent_request) = subagent_request {
             cmd.env(SUBAGENT_SESSION_ENV, subagent_request);
         }
@@ -368,8 +364,22 @@ struct LaunchSpec {
     args: Vec<String>,
 }
 
-pub fn preflight_session(request: &SessionStartRequest) -> Result<(), AppError> {
+/// How long `diorama doctor` is given to answer. Its engine check can wait on
+/// a model that is still loading, so the bound is generous — but it is a
+/// bound: a preflight that never returns is a tab that never opens and an
+/// operator with nothing to read.
+const DOCTOR_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub fn preflight_session(
+    request: &SessionStartRequest,
+    cwd: &Path,
+    settings: &HarnessSettings,
+) -> Result<(), AppError> {
     validate_route(request)?;
+
+    if matches!(request.host, AgentHost::Diorama) {
+        diorama_doctor(cwd, settings)?;
+    }
 
     if matches!(request.route, ModelRoute::Ollama) {
         require_command_on_path("ollama")?;
@@ -390,18 +400,118 @@ pub fn preflight_session(request: &SessionStartRequest) -> Result<(), AppError> 
     Ok(())
 }
 
+/// Diorama's own preflight, run before a tab exists. An unreachable engine,
+/// an unset model or an `.mcp.json` its budget refuses are the operator's to
+/// fix, and they must read it here rather than inside a session that is
+/// already open (#20).
+///
+/// The refusal carries what doctor said, not a summary of our own: its
+/// failing and not-checked lines, and the verdict it ends with. Nothing is
+/// interpreted — the lines that passed are dropped because they are noise in
+/// a refusal, and everything else is passed through, bounded.
+fn diorama_doctor(cwd: &Path, settings: &HarnessSettings) -> Result<(), AppError> {
+    let executable = match resolve_harness(&AgentHost::Diorama, settings) {
+        Resolution::Found { executable, .. } => executable,
+        Resolution::Missing { detail } => {
+            return Err(AppError::Session(format!(
+                "{detail}. Set the Diorama path in Settings → Harnesses."
+            )))
+        }
+    };
+    let workspace = cwd.to_string_lossy().into_owned();
+    let output = run_process_in(
+        &executable,
+        &["doctor", "--workspace", &workspace],
+        DOCTOR_TIMEOUT,
+        Some(cwd),
+    )
+    .map_err(|error| AppError::Session(format!("`diorama doctor` could not be run: {error}")))?;
+    if output.timed_out {
+        return Err(AppError::Session(format!(
+            "`diorama doctor` did not answer within {} seconds. The engine it probes may be busy or unreachable.",
+            DOCTOR_TIMEOUT.as_secs()
+        )));
+    }
+    if output.exit_code == Some(0) {
+        // A zero exit is not the whole answer. Doctor reports an `.mcp.json`
+        // it could not use as a warning and still exits zero, and a Diorama
+        // session that cannot reach the sidecar has no `lite_*` tools at all
+        // — it would open, look healthy, and be unable to do the work. That
+        // is worth refusing before the tab exists, with doctor's own line.
+        if let Some(line) = unusable_mcp(&output.stdout, &output.stderr) {
+            return Err(AppError::Session(format!(
+                "Diorama cannot reach the LMBrain sidecar in this workspace, so the session would have none of the `lite_*` tools:\n{line}"
+            )));
+        }
+        return Ok(());
+    }
+    Err(AppError::Session(format!(
+        "Diorama's own doctor refuses this workspace:\n{}",
+        doctor_complaints(&output.stdout, &output.stderr)
+    )))
+}
+
+/// The doctor line saying the workspace's MCP configuration is unusable, if
+/// there is one. This reads another project's report text, so it is
+/// deliberately narrow: only a warning or failure whose check is `mcp`
+/// counts, and a workspace with no `.mcp.json` at all passes and is not one.
+/// If Diorama ever changes the shape of these lines this stops noticing them
+/// rather than inventing a refusal.
+fn unusable_mcp<'a>(stdout: &'a str, stderr: &'a str) -> Option<&'a str> {
+    stdout
+        .lines()
+        .chain(stderr.lines())
+        .map(str::trim_end)
+        .find(|line| {
+            (line.starts_with("[WARN] mcp") || line.starts_with("[FAIL] mcp"))
+                && !line.starts_with("[WARN] mcp: detail")
+                && !line.starts_with("[FAIL] mcp: detail")
+        })
+}
+
+/// The lines of a doctor run worth putting in a refusal: everything that is
+/// not a `[PASS]`, bounded so a pathological run cannot fill the dialog. An
+/// empty result means doctor failed without saying why, and the caller is
+/// told exactly that rather than shown nothing.
+fn doctor_complaints(stdout: &str, stderr: &str) -> String {
+    const MAX_COMPLAINT_BYTES: usize = 2000;
+    let complaints: Vec<&str> = stdout
+        .lines()
+        .chain(stderr.lines())
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty() && !line.starts_with("[PASS]"))
+        .collect();
+    if complaints.is_empty() {
+        return "doctor exited non-zero without reporting a failing check.".into();
+    }
+    let joined = complaints.join("\n");
+    if joined.len() <= MAX_COMPLAINT_BYTES {
+        return joined;
+    }
+    let mut cut = MAX_COMPLAINT_BYTES;
+    while cut > 0 && !joined.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}…", &joined[..cut])
+}
+
 fn host_session_for(request: &SessionStartRequest, id: &str, resume: Option<&str>) -> HostSession {
     match (&request.host, &request.route) {
-        (AgentHost::Claude, ModelRoute::Native) => match resume {
-            Some(resume) => HostSession {
-                assign: None,
-                resume: Some(resume.to_string()),
-            },
-            None => HostSession {
-                assign: Some(id.to_string()),
-                resume: None,
-            },
-        },
+        // Both native hosts take an id the app assigns and can reopen one it
+        // assigned before: `--session-id` / `--resume` for Claude Code,
+        // `--session-id` / `--resume-id` for Diorama (#20, #22).
+        (AgentHost::Claude, ModelRoute::Native) | (AgentHost::Diorama, ModelRoute::Native) => {
+            match resume {
+                Some(resume) => HostSession {
+                    assign: None,
+                    resume: Some(resume.to_string()),
+                },
+                None => HostSession {
+                    assign: Some(id.to_string()),
+                    resume: None,
+                },
+            }
+        }
         _ => HostSession::default(),
     }
 }
@@ -410,26 +520,39 @@ fn build_command(
     request: &SessionStartRequest,
     cwd: &Path,
     host_session: &HostSession,
+    settings: &HarnessSettings,
 ) -> Result<CommandBuilder, AppError> {
-    let spec = launch_spec(request, cwd, host_session)?;
+    let spec = launch_spec(request, cwd, host_session, settings)?;
     let mut builder = CommandBuilder::new(spec.program);
     for arg in spec.args {
         builder.arg(arg);
     }
-    if matches!(
-        (&request.host, &request.route),
-        (AgentHost::Claude, ModelRoute::Native)
-    ) {
+    // Both native hosts spawn the sidecar themselves from `.mcp.json`, so
+    // both need it resolvable from the session's own environment.
+    if matches!(request.route, ModelRoute::Native) {
         configure_lmbrain_mcp_environment(&mut builder, cwd);
     }
     builder.cwd(cwd);
     Ok(builder)
 }
 
+/// The Diorama executable this machine resolved, as the program to run. The
+/// configured path is used verbatim — resolving it again inside the PTY
+/// would be `PATH` faith by another name (#20).
+fn diorama_program(settings: &HarnessSettings) -> Result<String, AppError> {
+    match resolve_harness(&AgentHost::Diorama, settings) {
+        Resolution::Found { executable, .. } => Ok(executable.to_string_lossy().into_owned()),
+        Resolution::Missing { detail } => Err(AppError::Session(format!(
+            "{detail}. Set the Diorama path in Settings → Harnesses."
+        ))),
+    }
+}
+
 fn launch_spec(
     request: &SessionStartRequest,
-    _cwd: &Path,
+    cwd: &Path,
     host_session: &HostSession,
+    settings: &HarnessSettings,
 ) -> Result<LaunchSpec, AppError> {
     validate_route(request)?;
     let spec = match (&request.host, &request.route) {
@@ -465,6 +588,34 @@ fn launch_spec(
                 required_ollama_model(request)?.to_string(),
             ],
         },
+        (AgentHost::Diorama, ModelRoute::Native) => {
+            // The workspace is passed explicitly rather than left to the
+            // process's directory: a session in a worktree (#18) must be
+            // that tree, and Diorama reads its `.mcp.json` from the
+            // workspace root it is given.
+            let mut args = vec![
+                "tui".to_string(),
+                "--workspace".to_string(),
+                cwd.to_string_lossy().into_owned(),
+            ];
+            match (&host_session.resume, &host_session.assign) {
+                (Some(resume), _) => {
+                    args.push("--resume-id".into());
+                    args.push(resume.clone());
+                }
+                (None, Some(assign)) => {
+                    args.push("--session-id".into());
+                    args.push(assign.clone());
+                }
+                (None, None) => {}
+            }
+            LaunchSpec {
+                program: diorama_program(settings)?,
+                args,
+            }
+        }
+        // Unreachable: `validate_route` above refuses this pair.
+        (AgentHost::Diorama, ModelRoute::Ollama) => return Err(validate_route(request).unwrap_err()),
     };
     Ok(spec)
 }
@@ -503,18 +654,17 @@ pub(crate) fn command_on_path(command: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// The one gate on host and route. Diorama is native-only: the engine it
+/// talks to is its own configuration, so there is nothing for the Ollama
+/// route to choose (#20).
 fn validate_route(request: &SessionStartRequest) -> Result<(), AppError> {
-    let valid = matches!(
-        (&request.host, &request.route),
-        (AgentHost::Claude, ModelRoute::Native) | (AgentHost::Claude, ModelRoute::Ollama)
-    );
-    if valid {
-        Ok(())
-    } else {
-        Err(AppError::Session(format!(
-            "Unsupported session route: {:?} via {:?}",
-            request.host, request.route
-        )))
+    match (&request.host, &request.route) {
+        (AgentHost::Claude, ModelRoute::Native)
+        | (AgentHost::Claude, ModelRoute::Ollama)
+        | (AgentHost::Diorama, ModelRoute::Native) => Ok(()),
+        (AgentHost::Diorama, ModelRoute::Ollama) => Err(AppError::Session(
+            "Diorama does not run on the Ollama route: the engine it talks to is Diorama's own configuration".into(),
+        )),
     }
 }
 
@@ -562,6 +712,7 @@ fn default_label(request: &SessionStartRequest) -> String {
                 .filter(|value| !value.is_empty())
                 .map(|model| format!("Claude via {model}"))
                 .unwrap_or_else(|| "Claude via Ollama".to_string()),
+            (AgentHost::Diorama, _) => "Diorama".to_string(),
         })
 }
 
@@ -780,8 +931,9 @@ mod tests {
     #[cfg(windows)]
     use super::kill_error_means_process_absent;
     use super::{
-        default_label, display_model, host_session_for, is_cloud_model, launch_spec,
-        parse_ollama_list_output, validate_route, HostSession, LaunchSpec,
+        default_label, display_model, doctor_complaints, host_session_for, is_cloud_model,
+        launch_spec, parse_ollama_list_output, validate_route, HarnessSettings, HostSession,
+        LaunchSpec,
     };
     use crate::models::session::{AgentHost, ClaudeModel, ModelRoute, SessionStartRequest};
 
@@ -838,7 +990,13 @@ qwen3:32b           987654          19 GB     4 days ago
     #[test]
     fn builds_native_and_ollama_launch_specs_with_discrete_arguments() {
         assert_eq!(
-            launch_spec(&request(ModelRoute::Native, None), Path::new("/workspace"), &HostSession::default()).unwrap(),
+            launch_spec(
+                &request(ModelRoute::Native, None),
+                Path::new("/workspace"),
+                &HostSession::default(),
+                &HarnessSettings::default()
+            )
+            .unwrap(),
             LaunchSpec {
                 program: "claude".into(),
                 args: Vec::new(),
@@ -848,7 +1006,8 @@ qwen3:32b           987654          19 GB     4 days ago
             launch_spec(
                 &request(ModelRoute::Ollama, Some(" qwen3.5:cloud ")),
                 Path::new("/workspace"),
-                &HostSession::default()
+                &HostSession::default(),
+                &HarnessSettings::default()
             )
             .unwrap(),
             LaunchSpec {
@@ -863,6 +1022,107 @@ qwen3:32b           987654          19 GB     4 days ago
         );
     }
 
+    /// Diorama runs `tui` in the workspace it is given — the worktree, when
+    /// there is one — under the id the app assigned, and reopens one with
+    /// `--resume-id`. The program is the resolved executable, not the bare
+    /// name: resolving again inside the PTY would be PATH faith (#20).
+    #[test]
+    fn diorama_launches_the_tui_in_the_given_workspace_under_an_assigned_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let binary = dir.path().join("diorama.exe");
+        std::fs::write(&binary, "").unwrap();
+        let settings = HarnessSettings {
+            diorama_bin: Some(binary.to_string_lossy().into_owned()),
+        };
+        let mut start = request(ModelRoute::Native, None);
+        start.host = AgentHost::Diorama;
+        let worktree = Path::new("/workspace/agent-42");
+
+        let assigned = host_session_for(&start, "session-1", None);
+        let spec = launch_spec(&start, worktree, &assigned, &settings).unwrap();
+        assert_eq!(spec.program, binary.to_string_lossy());
+        assert_eq!(
+            spec.args,
+            vec![
+                "tui".to_string(),
+                "--workspace".to_string(),
+                worktree.to_string_lossy().into_owned(),
+                "--session-id".to_string(),
+                "session-1".to_string(),
+            ]
+        );
+
+        let resumed = host_session_for(&start, "session-2", Some("session-1"));
+        let spec = launch_spec(&start, worktree, &resumed, &settings).unwrap();
+        assert_eq!(spec.args[3], "--resume-id");
+        assert_eq!(spec.args[4], "session-1");
+
+        // Without a resolvable binary the start is an error, and the error
+        // says where to fix it.
+        let unresolvable = launch_spec(&start, worktree, &assigned, &HarnessSettings::default());
+        if let Err(error) = unresolvable {
+            assert!(error.to_string().contains("Settings"), "{error}");
+        }
+
+        // The engine is Diorama's own configuration, so there is nothing for
+        // the Ollama route to choose.
+        let mut ollama = start.clone();
+        ollama.route = ModelRoute::Ollama;
+        assert!(validate_route(&ollama).is_err());
+        assert_eq!(default_label(&start), "Diorama");
+    }
+
+    /// A refusal repeats what doctor said, minus the lines that passed: an
+    /// operator fixes an unreachable engine from doctor's own words.
+    #[test]
+    fn a_doctor_refusal_keeps_the_failing_lines_and_drops_the_passing_ones() {
+        let complaints = doctor_complaints(
+            "[PASS] python version: Python 3.12.11\n[FAIL] engine reachable: nothing answered at http://127.0.0.1:1919/\n\nOverall: this machine cannot run a session as configured\n",
+            "",
+        );
+        assert!(!complaints.contains("[PASS]"));
+        assert!(complaints.contains("[FAIL] engine reachable"));
+        assert!(complaints.contains("Overall:"));
+
+        // A silent non-zero exit is said to be exactly that, never shown as
+        // an empty refusal.
+        assert!(doctor_complaints("[PASS] everything\n", "").contains("without reporting"));
+
+        // A pathological run cannot fill the dialog.
+        let flood = "[FAIL] x\n".repeat(1000);
+        let bounded = doctor_complaints(&flood, "");
+        // 2000 bytes of complaint plus the ellipsis that says it was cut.
+        assert!(bounded.len() <= 2000 + '…'.len_utf8(), "{}", bounded.len());
+        assert!(bounded.ends_with('…'));
+    }
+
+    /// Doctor exits zero on an `.mcp.json` it could not use. A session with
+    /// no `lite_*` tools is not a session LMBrain can use, so that line is
+    /// found and refused rather than passed over (#20).
+    #[test]
+    fn an_mcp_configuration_doctor_could_not_use_is_found_in_a_passing_run() {
+        let unusable = super::unusable_mcp(
+            "[PASS] workspace: resolved workspace: C:\\repo\n[WARN] mcp: .mcp.json unusable: .mcp.json is not valid JSON (mcp.enabled=True)\n[WARN] mcp: detail: read C:\\repo\\.mcp.json, but it could not be used\n",
+            "",
+        );
+        assert_eq!(
+            unusable,
+            Some("[WARN] mcp: .mcp.json unusable: .mcp.json is not valid JSON (mcp.enabled=True)")
+        );
+
+        // A workspace with no `.mcp.json`, and a resolved one, both pass.
+        assert!(super::unusable_mcp(
+            "[PASS] mcp: no .mcp.json; six built-in tools only (mcp.enabled=True)\n",
+            ""
+        )
+        .is_none());
+        assert!(super::unusable_mcp(
+            "[PASS] mcp: 1 server(s) answered; 25 tool(s); 4105 of 20000 estimated schema tokens\n",
+            ""
+        )
+        .is_none());
+    }
+
     /// `--model` is threaded for every native session (#17), from the closed
     /// alias set; the Ollama route keeps its own model argument.
     #[test]
@@ -870,7 +1130,13 @@ qwen3:32b           987654          19 GB     4 days ago
         let mut pinned = request(ModelRoute::Native, None);
         pinned.claude_model = Some(ClaudeModel::Haiku);
         assert_eq!(
-            launch_spec(&pinned, Path::new("/workspace"), &HostSession::default()).unwrap(),
+            launch_spec(
+                &pinned,
+                Path::new("/workspace"),
+                &HostSession::default(),
+                &HarnessSettings::default()
+            )
+            .unwrap(),
             LaunchSpec {
                 program: "claude".into(),
                 args: vec!["--model".into(), "haiku".into()],
@@ -896,7 +1162,9 @@ qwen3:32b           987654          19 GB     4 days ago
         assert_eq!(assigned.assign.as_deref(), Some("11111111-2222-4333-8444-555555555555"));
         assert_eq!(assigned.resume, None);
         assert_eq!(
-            launch_spec(&native, Path::new("/workspace"), &assigned).unwrap().args,
+            launch_spec(&native, Path::new("/workspace"), &assigned, &HarnessSettings::default())
+                .unwrap()
+                .args,
             vec!["--session-id", "11111111-2222-4333-8444-555555555555"]
         );
 
@@ -905,7 +1173,9 @@ qwen3:32b           987654          19 GB     4 days ago
         let resumed = host_session_for(&pinned, "new-id", Some("old-id"));
         assert_eq!(resumed, HostSession { assign: None, resume: Some("old-id".into()) });
         assert_eq!(
-            launch_spec(&pinned, Path::new("/workspace"), &resumed).unwrap().args,
+            launch_spec(&pinned, Path::new("/workspace"), &resumed, &HarnessSettings::default())
+                .unwrap()
+                .args,
             vec!["--model", "sonnet", "--resume", "old-id"]
         );
 
@@ -917,7 +1187,13 @@ qwen3:32b           987654          19 GB     4 days ago
     fn rejects_missing_ollama_models() {
         let without_model = request(ModelRoute::Ollama, Some("  "));
         assert!(validate_route(&without_model).is_ok());
-        assert!(launch_spec(&without_model, Path::new("/workspace"), &HostSession::default()).is_err());
+        assert!(launch_spec(
+            &without_model,
+            Path::new("/workspace"),
+            &HostSession::default(),
+            &HarnessSettings::default()
+        )
+        .is_err());
     }
 
     #[test]

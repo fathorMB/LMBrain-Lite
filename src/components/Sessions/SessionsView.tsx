@@ -58,7 +58,7 @@ export function SessionsView({ active }: SessionsViewProps) {
   return (
     <div className="lt-sessions">
       <div className="lt-sessions-side">
-        <Card flat style={{ padding: 10, display: "flex", flexDirection: "column", minHeight: 0, flex: state.sessions.length ? 1 : "none" }}>
+        <Card flat className="lt-sessions-card">
           <Eyebrow style={{ padding: "6px 8px 4px" }}>
             Sessions · {state.sessions.length}
           </Eyebrow>
