@@ -16,6 +16,9 @@ The command resolves via `LMBRAIN_MCP_BIN`, then a binary next to the app execut
 | `lite_digest` | Read first. Project summary: milestones, active milestone, open and blocked tasks, latest log, note, diagnostics. |
 | `lite_roadmap` | Every milestone with its full task list. |
 | `lite_log_read` | Newest log lines. |
+| `lite_memory_list` / `_get` | Read Project Memory summaries or one full record. |
+| `lite_memory_remember` | Create or update an evidence-backed record about an inspected external Git repository. Lead only. |
+| `lite_memory_archive` | Archive a record without deleting its provenance. Lead only. |
 | `lite_milestone_create` | New `proposed` milestone with tasks. |
 | `lite_milestone_status` | Move a milestone. `approved` is operator-only. |
 | `lite_milestones_reorder` | Set priorities. |

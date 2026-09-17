@@ -24,6 +24,7 @@ const WIKI_CONTENT_DIRS: &[(&str, WikiNodeKind)] = &[
     ("skills", WikiNodeKind::Skills),
     ("reports", WikiNodeKind::Reports),
     ("dreams", WikiNodeKind::Dreams),
+    ("memory", WikiNodeKind::Memory),
 ];
 
 fn parse_document(path: &Path) -> Result<ParsedDocument, AppError> {
@@ -341,6 +342,7 @@ pub fn build_project_statistics(root: &Path) -> Result<ProjectStatistics, AppErr
         },
         log_entries: lmbrain_core::log_read(root, Some(usize::MAX)).len(),
         dreams: lmbrain_core::list_dreams(root).len(),
+        memories: lmbrain_core::list_memories(root).len(),
         skills: build_skills(root)?.len(),
         diagnostics_total: diagnostics.len(),
         diagnostics_by_severity: status_counts(
@@ -356,6 +358,7 @@ pub fn build_workspace_snapshot(root: &Path) -> Result<WorkspaceSnapshot, AppErr
         pulse: lmbrain_core::build_digest(root),
         roadmap: lmbrain_core::read_roadmap(root),
         dreams: lmbrain_core::list_dreams(root),
+        memories: lmbrain_core::list_memories(root),
         skills: build_skills(root)?,
         diagnostics: lmbrain_core::build_diagnostics(root),
         statistics: build_project_statistics(root)?,

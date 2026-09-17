@@ -11,6 +11,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "pulse", icon: "pulse", label: "Pulse" },
   { key: "sessions", icon: "sessions", label: "Sessions" },
   { key: "wiki", icon: "wiki", label: "Wiki" },
+  { key: "memory", icon: "memory", label: "Project Memory" },
   { key: "graph", icon: "graph", label: "Graph" },
   { key: "roadmap", icon: "roadmap", label: "Roadmap" },
   { key: "insights", icon: "insights", label: "Insights" },

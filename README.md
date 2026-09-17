@@ -3,7 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/fathorMB/LMBrain-Lite?display_name=tag)](https://github.com/fathorMB/LMBrain-Lite/releases/latest)
 [![Build installers](https://github.com/fathorMB/LMBrain-Lite/actions/workflows/build-installers.yml/badge.svg)](https://github.com/fathorMB/LMBrain-Lite/actions/workflows/build-installers.yml)
 
-LMBrain Lite is a local-first desktop workspace for software projects run by **one lead agent** that may hand bounded implementation work to cheaper sub-agents, always through the operator. Project state lives in readable Markdown under `.lmbrain-lite/`; the desktop app turns it into a pulse, a roadmap with progress, a wiki, and controlled agent sessions.
+LMBrain Lite is a local-first desktop workspace for software projects run by **one lead agent** that may hand bounded implementation work to cheaper sub-agents, always through the operator. Project state lives in readable Markdown under `.lmbrain-lite/`; the desktop app turns it into a pulse, a roadmap with progress, a wiki, Project Memory for inspected external repositories, and controlled agent sessions.
 
 Two agent hosts are supported: **Claude Code**, natively or through a local Ollama model, and **Diorama**, a headless harness for a local OpenAI-compatible engine — so implementation work can be handed to a session that costs nothing per token. The app installs neither and starts nothing on its own.
 
@@ -32,7 +32,7 @@ Installed builds bundle the `lmbrain-lite-mcp` sidecar and the kit. No account, 
 
 | Path | What |
 | --- | --- |
-| `lmbrain-core/` | Rust core: milestones, tasks, log, note, digest, diagnostics, dreams, kit feedback, harness manifest |
+| `lmbrain-core/` | Rust core: milestones, tasks, log, note, digest, diagnostics, dreams, project memory, kit feedback, harness manifest |
 | `lmbrain-mcp/` | `lmbrain-lite-mcp` sidecar exposing the `lite_*` tools over MCP stdio |
 | `src-tauri/` | Tauri app backend: workspace, sessions, harnesses, git, design previews |
 | `kit/.lmbrain-lite/` | The clean kit copied into a repository on initialization |
@@ -69,4 +69,4 @@ cargo test -p lmbrain --test export_types -- --ignored
 
 ## MCP tools
 
-`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_log`, `lite_note_set`, `lite_subagent_request`, `lite_subagent_list`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.
+`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_memory_list`, `lite_memory_get`, `lite_memory_remember`, `lite_memory_archive`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_log`, `lite_note_set`, `lite_subagent_request`, `lite_subagent_list`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.

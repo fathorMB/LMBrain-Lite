@@ -2,6 +2,11 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.2.2 — 2026-09-18
+
+- `memory/README.md`: the new Project Memory area. Its README is kit-owned; all memory records are project-owned and survive migration.
+- `AGENT.md`, `OPERATOR.md`, and `mcp/README.md`: evidence-backed project memory, lead-only mutation, sub-agent reporting, and the read-only Project Memory page.
+
 ## 0.2.1 — 2026-09-06
 
 - `OPERATOR.md`: an **Agent hosts** section. The app launches Claude Code and Diorama, installs neither, and updates only the one that owns a self-updater; Diorama's path is a machine setting because it usually lives in a virtual environment, and `diorama doctor` refuses a start before a tab opens (#20).

@@ -2,6 +2,18 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 0.2.2 — 2026-09-18
+
+### App
+- A read-only **Project Memory** page records concise, evidence-backed facts about other locally cloned Git repositories. It supports search, relationship/status/tag/local-availability filters, provenance detail, Markdown records, watcher refresh, Wiki/search participation, and unread state without offering mutation controls.
+
+### Core and MCP
+- `memory/projects/MEM-NNN-*.md` stores repository identity, a bounded Git-state encounter history, evidence paths, timestamps, relevance, tags, and archive state. External checkouts are resolved read-only, evidence is kept inside their Git root, current-workspace paths are rejected, remote credentials are refused, and matching remotes deduplicate clones.
+- `lite_memory_list`, `lite_memory_get`, `lite_memory_remember`, and `lite_memory_archive` expose the feature. Only the lead can mutate memory; sub-agent sessions are refused before writes.
+
+### Kit
+- The kit adds `memory/README.md`; project records remain protected during migration. The lead and operator contracts explain the evidence, no-scanning, read-only, and portable-path rules.
+
 ## 0.2.1 — 2026-09-06
 
 ### App

@@ -9,15 +9,20 @@ use lmbrain_core::insights::{
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
-    KitMigrationPreview, KitMigrationResult, LogEntry, Milestone,
-    MilestoneSummary, Note, ProjectDigest, ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier,
-    Task, TaskRef, TaskState,
+    KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
+    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
+    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary,
+    ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier, Task, TaskRef, TaskState,
 };
 
-use lmbrain_lib::commands::browser::{BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry};
+use lmbrain_lib::commands::browser::{
+    BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry,
+};
 use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
 use lmbrain_lib::commands::subagents::{DispatchTarget, SubagentDispatchOutcome, SubagentSettings};
-use lmbrain_lib::commands::takeover::{FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult};
+use lmbrain_lib::commands::takeover::{
+    FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult,
+};
 use lmbrain_lib::models::{
     design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
     file::{DirEntry, FileContent, FileEvent, FileEventKind, GitInfo, ParsedDocument},
@@ -56,6 +61,16 @@ fn generate_typescript() -> String {
         KitMigrationResult::decl(),
         // Core dream
         Dream::decl(),
+        // Core project memory
+        MemoryStatus::decl(),
+        MemoryTrigger::decl(),
+        MemoryRelationship::decl(),
+        MemoryEvidence::decl(),
+        MemoryEncounter::decl(),
+        ProjectMemory::decl(),
+        ProjectMemorySummary::decl(),
+        MemoryDigest::decl(),
+        MemoryRememberInput::decl(),
         // Core lite project state
         TaskState::decl(),
         Task::decl(),
@@ -155,7 +170,10 @@ fn generate_typescript() -> String {
 #[ignore = "Regenerates src/types/generated.ts; run explicitly when updating bindings."]
 fn export_typescript_types() {
     let ts_content = generate_typescript();
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let target = root.join("src/types/generated.ts");
     std::fs::write(&target, &ts_content).expect("Failed to write generated.ts");
 }
@@ -163,7 +181,10 @@ fn export_typescript_types() {
 #[test]
 fn generated_types_are_in_sync() {
     let ts_content = generate_typescript();
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let target = root.join("src/types/generated.ts");
     let existing = std::fs::read_to_string(&target).unwrap_or_default();
     assert_eq!(

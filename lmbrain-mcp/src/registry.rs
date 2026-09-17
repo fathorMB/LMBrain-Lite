@@ -14,13 +14,14 @@ use lmbrain_core::harness_environment::{
     revoke_harness_approval,
 };
 use lmbrain_core::{
-    build_digest, canonical_manifest_digest, capture_dream, load_harness_manifest, log_append,
-    log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
-    parse_harness_manifest, read_kit_feedback, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, set_harness_manifest, subagent_list, subagent_read,
-    subagent_request, task_add, task_set, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
-    KitFeedbackResolutionInput, MilestoneCreate, SubagentRequestInput, SubagentState,
-    SubagentTier, TaskState, MILESTONE_STATUSES,
+    archive_memory, build_digest, canonical_manifest_digest, capture_dream, list_memories,
+    load_harness_manifest, log_append, log_read, milestone_create, milestone_set_status,
+    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
+    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
+    set_harness_manifest, subagent_list, subagent_read, subagent_request, task_add, task_set,
+    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
+    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
+    SubagentRequestInput, SubagentState, SubagentTier, TaskState, MILESTONE_STATUSES,
 };
 
 /// Set by the app on every session it dispatches for a sub-agent request
@@ -117,6 +118,35 @@ pub static TOOLS: &[ToolSpec] = &[
         description: "Read this first. One compact view of the project: milestones with progress, the active milestone with its tasks, open and blocked tasks, the latest log lines, the agent note, and diagnostics. Read-only.",
         schema_fn: empty_schema,
         handler: |root, _args| Ok(text(json!(build_digest(root)))),
+    },
+    // Project memory. The lead owns mutations; any sub-agent can recall.
+    ToolSpec {
+        name: "lite_memory_list",
+        category: "Memory",
+        description: "List project memory about inspected external repositories. Read-only; active records are returned by default.",
+        schema_fn: || json!({"type":"object","properties":{"query":{"type":"string"},"status":{"enum":["active","archived","all"]},"relationship":{"enum":["dependency","consumer","integration","upstream","sibling","tooling","reference","other"]},"tag":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200,"default":50}},"additionalProperties":false}),
+        handler: |root,args| { let query=opt_str(args,"query").map(str::to_ascii_lowercase); let status=opt_str(args,"status").unwrap_or("active"); let relationship=opt_str(args,"relationship"); let tag=opt_str(args,"tag").map(str::to_ascii_lowercase); let limit=opt_u64(args,"limit").unwrap_or(50).min(200) as usize; let values=list_memories(root).into_iter().filter(|m| { (status=="all" || serde_json::to_string(&m.status).unwrap().trim_matches('"')==status) && relationship.map(|v|serde_json::to_string(&m.relationship).unwrap().trim_matches('"')==v).unwrap_or(true) && tag.as_ref().map(|v|m.tags.iter().any(|t|t.to_ascii_lowercase()==*v)).unwrap_or(true) && query.as_ref().map(|q|format!("{} {} {} {} {} {}",m.name,m.summary,m.relevance,m.tags.join(" "),m.remote_url.as_deref().unwrap_or(""),m.repository_path).to_ascii_lowercase().contains(q)).unwrap_or(true) }).take(limit).map(|m|lmbrain_core::ProjectMemorySummary::from(&m)).collect::<Vec<_>>(); Ok(text(json!(values))) },
+    },
+    ToolSpec {
+        name: "lite_memory_get",
+        category: "Memory",
+        description: "Read a complete project memory record, including encounters and Markdown body. Read-only.",
+        schema_fn: || json!({"type":"object","required":["memory_id"],"properties":{"memory_id":{"type":"string","pattern":"^MEM-[0-9]{3,}$"}},"additionalProperties":false}),
+        handler: |root,args| read_memory(root,req_str(args,"memory_id")?).map(|m|text(json!(m))).map_err(|e|e.to_string()),
+    },
+    ToolSpec {
+        name: "lite_memory_remember",
+        category: "Memory",
+        description: "Create or update evidence-backed memory about an external local Git repository. The repository is only read; sub-agents must report observations to the lead.",
+        schema_fn: || json!({"type":"object","required":["repository_path","observation","evidence"],"properties":{"repository_path":{"type":"string"},"memory_id":{"type":["string","null"]},"relationship":{"enum":["dependency","consumer","integration","upstream","sibling","tooling","reference","other"]},"summary":{"type":"string"},"relevance":{"type":"string"},"observation":{"type":"string"},"evidence":{"type":"array","minItems":1,"items":{"type":"object","required":["path","note"],"properties":{"path":{"type":"string"},"note":{"type":"string"}},"additionalProperties":false}},"tags":{"type":"array","items":{"type":"string"}},"context":{"type":"string"},"trigger":{"enum":["explicit","autonomous"],"default":"explicit"},"by": by_property()},"additionalProperties":false}),
+        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; let evidence:Vec<MemoryEvidence>=serde_json::from_value(args.get("evidence").cloned().ok_or("evidence missing")?).map_err(|e|format!("evidence invalid: {e}"))?; let relationship=opt_str(args,"relationship").map(|v|match v {"dependency"=>Ok(MemoryRelationship::Dependency),"consumer"=>Ok(MemoryRelationship::Consumer),"integration"=>Ok(MemoryRelationship::Integration),"upstream"=>Ok(MemoryRelationship::Upstream),"sibling"=>Ok(MemoryRelationship::Sibling),"tooling"=>Ok(MemoryRelationship::Tooling),"reference"=>Ok(MemoryRelationship::Reference),"other"=>Ok(MemoryRelationship::Other),_=>Err("relationship invalid")}).transpose()?; let trigger=match opt_str(args,"trigger").unwrap_or("explicit") {"explicit"=>MemoryTrigger::Explicit,"autonomous"=>MemoryTrigger::Autonomous,_=>return Err("trigger invalid".into())}; let tags=args.get("tags").map(|_|req_str_vec(args,"tags")).transpose()?.unwrap_or_default(); remember_project(root,MemoryRememberInput{repository_path:req_str(args,"repository_path")?.into(),memory_id:args.get("memory_id").and_then(Value::as_str).map(str::to_string),relationship,summary:opt_str(args,"summary").map(str::to_string),relevance:opt_str(args,"relevance").map(str::to_string),observation:req_str(args,"observation")?.into(),evidence,tags,context:opt_str(args,"context").map(str::to_string),trigger,by:by(args).into()}).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
+    },
+    ToolSpec {
+        name: "lite_memory_archive",
+        category: "Memory",
+        description: "Archive a project memory while preserving its provenance. The external repository is never modified.",
+        schema_fn: || json!({"type":"object","required":["memory_id","reason","actor"],"properties":{"memory_id":{"type":"string","pattern":"^MEM-[0-9]{3,}$"},"reason":{"type":"string"},"actor":{"type":"string"}},"additionalProperties":false}),
+        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; archive_memory(root,req_str(args,"memory_id")?,req_str(args,"reason")?,req_str(args,"actor")?).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
     },
     ToolSpec {
         name: "lite_roadmap",
@@ -749,7 +779,12 @@ mod tests {
             json!({"message":"ran the suite","kind":"test","target":"M-01"}),
         )
         .unwrap();
-        call_tool(dir.path(), "lite_note_set", json!({"text":"Deploy needs a key"})).unwrap();
+        call_tool(
+            dir.path(),
+            "lite_note_set",
+            json!({"text":"Deploy needs a key"}),
+        )
+        .unwrap();
 
         let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
         assert_eq!(digest["active_milestone"]["id"], "M-01");
@@ -771,9 +806,22 @@ mod tests {
     fn note_argument_errors_preserve_previous_bytes() {
         let dir = workspace();
         let path = dir.path().join(".lmbrain-lite/NOTE.md");
-        call_tool(dir.path(), "lite_note_set", json!({"text":"Keep this hand-off"})).unwrap();
+        call_tool(
+            dir.path(),
+            "lite_note_set",
+            json!({"text":"Keep this hand-off"}),
+        )
+        .unwrap();
         let before = std::fs::read(&path).unwrap();
-        for args in [json!({}), json!({"note":"wrong key"}), json!({"text":42}), json!({"text":{}}), json!({"text":null}), json!({"text":"x".repeat(2001)}), json!({"text":"   "})] {
+        for args in [
+            json!({}),
+            json!({"note":"wrong key"}),
+            json!({"text":42}),
+            json!({"text":{}}),
+            json!({"text":null}),
+            json!({"text":"x".repeat(2001)}),
+            json!({"text":"   "}),
+        ] {
             let error = call_tool(dir.path(), "lite_note_set", args).unwrap_err();
             assert!(error.contains("text") || error.contains("2000"), "{error}");
             assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -783,8 +831,20 @@ mod tests {
     #[test]
     fn notes_round_trip_and_explicit_clear_has_an_outcome() {
         let dir = workspace();
-        for note in ["x".repeat(38), "x".repeat(600), "x".repeat(900), "Next: review\nThen ship.\n\nKeep context.".into()] {
-            let result = payload(&call_tool(dir.path(), "lite_note_set", json!({"text":note,"by":"lead: notes"})).unwrap());
+        for note in [
+            "x".repeat(38),
+            "x".repeat(600),
+            "x".repeat(900),
+            "Next: review\nThen ship.\n\nKeep context.".into(),
+        ] {
+            let result = payload(
+                &call_tool(
+                    dir.path(),
+                    "lite_note_set",
+                    json!({"text":note,"by":"lead: notes"}),
+                )
+                .unwrap(),
+            );
             assert_eq!(result["cleared"], false);
             assert_eq!(result["note"]["text"], note);
             assert_eq!(result["note"]["by"], "lead: notes");
@@ -819,7 +879,10 @@ mod tests {
         assert_eq!(request["id"], "SA-01");
         assert_eq!(request["state"], "pending");
         assert_eq!(request["tier"], "mechanical");
-        assert!(request["model"].is_null(), "no model is chosen by the agent");
+        assert!(
+            request["model"].is_null(),
+            "no model is chosen by the agent"
+        );
 
         let bad_tier = call_tool(
             dir.path(),
@@ -840,22 +903,48 @@ mod tests {
         assert_eq!(listed.as_array().unwrap().len(), 1);
         // A rework of work that was never dispatched is refused; one of
         // dispatched work inherits the original's shape (#22).
-        let premature = call_tool(dir.path(), "lite_subagent_request", json!({"rework_of":"SA-01","brief":"Handle 401s."})).unwrap_err();
+        let premature = call_tool(
+            dir.path(),
+            "lite_subagent_request",
+            json!({"rework_of":"SA-01","brief":"Handle 401s."}),
+        )
+        .unwrap_err();
         assert!(premature.contains("never dispatched"), "{premature}");
         lmbrain_core::subagent_mark_dispatched(
             dir.path(),
             "SA-01",
-            &lmbrain_core::SubagentDispatch { session_id: "s".into(), host: "claude".into(), model: "haiku".into(), host_session_id: Some("s".into()), route: None, worktree: None },
+            &lmbrain_core::SubagentDispatch {
+                session_id: "s".into(),
+                host: "claude".into(),
+                model: "haiku".into(),
+                host_session_id: Some("s".into()),
+                route: None,
+                worktree: None,
+            },
         )
         .unwrap();
-        let rework = payload(&call_tool(dir.path(), "lite_subagent_request", json!({"rework_of":"SA-01","brief":"Handle 401s."})).unwrap());
+        let rework = payload(
+            &call_tool(
+                dir.path(),
+                "lite_subagent_request",
+                json!({"rework_of":"SA-01","brief":"Handle 401s."}),
+            )
+            .unwrap(),
+        );
         assert_eq!(rework["id"], "SA-02");
         assert_eq!(rework["rework_of"], "SA-01");
         assert_eq!(rework["task"], "M-01/T-02");
         assert_eq!(rework["tier"], "mechanical");
         assert_eq!(rework["name"], "api-client");
         assert_eq!(rework["files"], json!(["src/api.ts"]));
-        let none = payload(&call_tool(dir.path(), "lite_subagent_list", json!({"state":"declined"})).unwrap());
+        let none = payload(
+            &call_tool(
+                dir.path(),
+                "lite_subagent_list",
+                json!({"state":"declined"}),
+            )
+            .unwrap(),
+        );
         assert!(none.as_array().unwrap().is_empty());
 
         assert!(refuse_nested_dispatch(None).is_ok());
