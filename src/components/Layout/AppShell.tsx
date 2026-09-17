@@ -14,6 +14,7 @@ const RepositoryPicker = lazy(() =>
 );
 const ProjectPulse = lazy(() => import("../Pulse/ProjectPulse").then((m) => ({ default: m.ProjectPulse })));
 const WikiView = lazy(() => import("../Wiki/WikiView").then((m) => ({ default: m.WikiView })));
+const MemoryView = lazy(() => import("../Memory/MemoryView").then((m) => ({ default: m.MemoryView })));
 const GraphView = lazy(() => import("../Graph/GraphView").then((m) => ({ default: m.GraphView })));
 const RoadmapView = lazy(() => import("../Roadmap/RoadmapView").then((m) => ({ default: m.RoadmapView })));
 const DreamsView = lazy(() => import("../Dreams/DreamsView").then((m) => ({ default: m.DreamsView })));
@@ -43,7 +44,7 @@ const WindowCloseConfirmModal = lazy(() =>
 );
 
 /** Views that own their own scrolling and want the full content area. */
-const FULL_BLEED = new Set(["wiki", "graph", "repository", "environment", "settings", "harnesses", "design", "dreams", "feedback", "skills"]);
+const FULL_BLEED = new Set(["wiki", "memory", "graph", "repository", "environment", "settings", "harnesses", "design", "dreams", "feedback", "skills"]);
 
 export function AppShell() {
   const { state, setWorkspaceNotice } = useWorkspace();
@@ -87,6 +88,8 @@ export function AppShell() {
         return null;
       case "wiki":
         return <WikiView />;
+      case "memory":
+        return <MemoryView />;
       case "graph":
         return <GraphView />;
       case "roadmap":

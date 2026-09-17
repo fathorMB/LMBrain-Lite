@@ -117,6 +117,7 @@ function digest(): ProjectDigest {
     blocked_tasks: counted.flatMap((m) => m.tasks.filter((t) => t.state === "blocked").map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason }))),
     recent_log: log,
     note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: "2026-09-04" },
+    memory: { total: 0, active: 0, recent: [] },
     diagnostics: [{ schema_version: "1", id: "DIAG-demo", code: "milestone-multiple-active", severity: "warning", artifact_id: null, path: ".lmbrain-lite/milestones", message: "Two milestones are active (demo)", next_action: "Keep one milestone active; move the other back to approved.", fixability: "governed-mutation" }],
     total_tasks: total,
     done_tasks: done,
@@ -205,9 +206,9 @@ export function installMockIpc() {
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {
-          pulse: digest(), roadmap: roadmap(), dreams: [], diagnostics: digest().diagnostics,
+          pulse: digest(), roadmap: roadmap(), dreams: [], memories: [], diagnostics: digest().diagnostics,
           skills: [{ id: "SKILL-001", title: "Run the test suite", status: "active", kind: "verification", risk: "low", applies_to: ["all"], commands: ["pnpm test:db:up", "pnpm test", "pnpm test:db:down"], tags: [], body: "", path: ".lmbrain-lite/skills/run-tests.md", updated: "2026-09-02", malformed: false }],
-          statistics: { milestones_total: 4, milestones_by_status: [], tasks_total: 20, tasks_done: 9, tasks_blocked: 1, tasks_by_state: [], progress: 0.45, log_entries: 8, dreams: 0, skills: 1, diagnostics_total: 1, diagnostics_by_severity: [] },
+          statistics: { milestones_total: 4, milestones_by_status: [], tasks_total: 20, tasks_done: 9, tasks_blocked: 1, tasks_by_state: [], progress: 0.45, log_entries: 8, dreams: 0, memories: 0, skills: 1, diagnostics_total: 1, diagnostics_by_severity: [] },
         };
         return snapshot;
       }

@@ -117,6 +117,21 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
     let roadmap = lite::read_roadmap(root);
     out.extend(roadmap.diagnostics.iter().cloned());
 
+    for memory in crate::memory::list_memories(root)
+        .into_iter()
+        .filter(|memory| memory.malformed)
+    {
+        out.push(diagnostic(
+            "memory-malformed",
+            DiagnosticSeverity::Warning,
+            Some(memory.id),
+            Some(memory.path),
+            "Project memory cannot be parsed or contains unsafe persisted evidence.",
+            "Repair the memory document; malformed records remain visible but cannot be updated.",
+            DiagnosticFixability::Manual,
+        ));
+    }
+
     if let Err(error) = crate::kit_feedback::read_kit_feedback(root) {
         out.push(diagnostic(
             "kit-feedback-invalid",

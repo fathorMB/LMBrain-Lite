@@ -16,6 +16,7 @@ This directory is the portable, versioned state of a project run by one lead cod
   LOG.md              append-only action log (created on first write)
   NOTE.md             one short agent note for the Pulse page (optional)
   knowledge/          durable project knowledge, wikilinked
+  memory/             evidence-backed facts about external repositories
   skills/             Markdown runbooks (read, never executed)
   design/             operator-loaded HTML mockups
   reports/            kit feedback report

@@ -2,7 +2,7 @@
   "name": "lmbrain-lite",
   "private": true,
   "packageManager": "pnpm@11.25.0",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "scripts": {
     "dev": "vite",

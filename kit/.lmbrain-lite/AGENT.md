@@ -72,6 +72,14 @@ If the repository also has a `.lmbrain/` directory, this project was an LMBrain 
 - Durable knowledge (architecture, setup, domain language) goes under `knowledge/` as normal Markdown with `[[wikilinks]]`. Keep it short and current.
 - Repeatable procedures go under `skills/` using `templates/skill.md`. Skills are read, never executed by the app.
 
+## Project Memory
+
+Project Memory is not knowledge: `knowledge/` describes this project, while `memory/projects/` describes other inspected local Git repositories and why they matter here. When a task names a known repository, path, remote, or integration, recall it with `lite_memory_list` or `lite_memory_get` before re-inspecting it.
+
+You may use `lite_memory_remember` without a second prompt only when already-authorized work genuinely takes you into an external repository and yields a durable, relevant, evidence-backed fact. Every memory write needs a material observation, an existing evidence path inside that repository, and current task or milestone context when one exists. Do not scan drives or folders for repositories, open unrelated repositories to populate memory, record an uninspected mention, guess, copy large code excerpts, secrets, credentials, or personal data. Never write to the external repository. Memory does not create a milestone or delivery work automatically.
+
+Sub-agents do not write memory. They report observations and evidence to you; you decide whether the observation meets this contract. The Project Memory page is read-only for the operator.
+
 ## Communication with the operator
 
 - Reply in the operator's language, in plain words. Lead with the outcome and what they must decide.

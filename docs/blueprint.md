@@ -20,6 +20,7 @@ Work management stops at the Roadmap. No specs, reviews, debts, decisions, agent
   LOG.md              append-only, one line per action, `by:` field (created on first write)
   NOTE.md             one short free note from the agent (shown in Pulse)
   knowledge/          wiki
+  memory/             evidence-backed records about external repositories
   skills/             SKILL-* runbooks (flat, read-only for the app)
   design/             HTML mockups
   reports/lmbrain-kit-feedback.md
@@ -75,6 +76,8 @@ Progress = done / total. `[!]` counts as open and is highlighted in Pulse.
 | `lite_digest` | Read first: milestones with progress, active milestone, open/blocked tasks, last 20 log lines, note, diagnostics |
 | `lite_roadmap` | Every milestone with full tasks |
 | `lite_log_read` | Newest log lines (`limit`) |
+| `lite_memory_list` / `_get` | Read project-memory summaries or one full record |
+| `lite_memory_remember` / `_archive` | Lead-only, evidence-backed memory mutation; external repositories are read-only |
 | `lite_milestone_create` | New `proposed` milestone with tasks; regenerates ROADMAP.md; logs |
 | `lite_milestone_status` | Status transition; `approved` requires `by: operator` |
 | `lite_milestones_reorder` | Rewrites priorities |
@@ -111,10 +114,11 @@ The lead requests; the app dispatches; the operator approves. No IPC channel fro
 
 ## App pages
 
-Pulse · Sessions · Wiki · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
+Pulse · Sessions · Wiki · Project Memory · Graph · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
 
 - **Pulse** is computed from files (`build_digest`): active milestone, progress bar, blocked tasks, last log lines, agent note, diagnostics.
 - **Roadmap** shows milestones and tasks. Operator actions: `approve_milestone`, `reorder_milestones`. Nothing else.
+- **Project Memory** shows read-only records about inspected external Git repositories. The lead may write an evidence-backed encounter during authorized work; it never scans for repositories or modifies an external checkout.
 - **Sessions** also shows the lead's sub-agent requests with Dispatch and Decline.
 - Sub-agents appear through the `by:` field in the log and through their request files.
 - **Insights** (#21) answers one question from the log: how is the work actually going over time. Computed in Rust by `get_insights` (`lmbrain-core/src/insights.rs`, one pass over the log and the milestones): activity per day by actor, milestone lead time (from `created` to the logged `status` transition to done; the `updated` date stands in at lower confidence; no usable date means excluded and counted), what is stuck (blocked tasks, active milestones by idle time, stalled past 21 days), actor split, cadence facts (time since the last entry, the longest gap). Delegation (#17) and worktree (#18) sections appear only when their data exists. A reliability footer names every exclusion; every ratio states its denominator; an unknown is never drawn as a zero; a section with too little history says so. Charts are hand-rolled SVG on the `lt-*` primitives; nothing is fetched, stored, scored or forecast.
