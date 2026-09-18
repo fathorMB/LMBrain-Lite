@@ -260,15 +260,30 @@ pub fn remember_project(
         let by_id = input.memory_id.as_deref();
         let matches = existing
             .iter()
-            .filter(|m| !m.malformed && identity_matches(m, &repo))
+            .filter(|m| identity_matches(m, &repo))
             .collect::<Vec<_>>();
         let selected = if let Some(id) = by_id {
-            Some(
-                existing
-                    .iter()
-                    .find(|m| m.id == id)
-                    .ok_or_else(|| MemoryError::NotFound(id.into()))?,
-            )
+            let selected = existing
+                .iter()
+                .find(|m| m.id == id)
+                .ok_or_else(|| MemoryError::NotFound(id.into()))?;
+            if selected.malformed {
+                return Err(MemoryError::Invalid(format!(
+                    "{id} is malformed and cannot be updated"
+                )));
+            }
+            let collisions = matches
+                .iter()
+                .filter(|memory| memory.id != id)
+                .map(|memory| memory.id.as_str())
+                .collect::<Vec<_>>();
+            if !collisions.is_empty() {
+                return Err(MemoryError::Duplicate(format!(
+                    "{id} conflicts with {}",
+                    collisions.join(", ")
+                )));
+            }
+            Some(selected)
         } else {
             if matches.len() > 1 {
                 return Err(MemoryError::Duplicate(
@@ -384,12 +399,18 @@ pub fn archive_memory(
         return Err(MemoryError::Invalid("reason and actor are required".into()));
     }
     let guard = PathGuard::new(root)?;
-    let path;
+    let (path, changed);
     {
         let _lock = WorkspaceLock::acquire(guard.root())?;
         let current = read_memory(guard.root(), id)?;
+        if current.malformed {
+            return Err(MemoryError::Invalid(format!(
+                "{id} is malformed and cannot be archived"
+            )));
+        }
         path = guard.root().join(&current.path);
-        if current.status == MemoryStatus::Active {
+        changed = current.status == MemoryStatus::Active;
+        if changed {
             let mut updated = current;
             updated.status = MemoryStatus::Archived;
             updated.updated = Local::now().to_rfc3339();
@@ -407,17 +428,19 @@ pub fn archive_memory(
             atomic_write(&path, &render_memory(&updated))?;
         }
     }
-    log_append(
-        guard.root(),
-        actor,
-        Some(id),
-        "memory",
-        "archived project memory",
-    )
-    .map_err(|e| MemoryError::Invalid(e.to_string()))?;
+    if changed {
+        log_append(
+            guard.root(),
+            actor,
+            Some(id),
+            "memory",
+            "archived project memory",
+        )
+        .map_err(|e| MemoryError::Invalid(e.to_string()))?;
+    }
     let memory = parse_memory(guard.root(), &path);
     Ok(MemoryMutation {
-        action: if memory.status == MemoryStatus::Archived {
+        action: if changed {
             "archived".into()
         } else {
             "unchanged".into()
@@ -687,7 +710,7 @@ fn parse_memory(root: &Path, path: &Path) -> ProjectMemory {
     {
         return bad();
     };
-    let encounters = parse_encounters(&doc);
+    let (encounters, encounters_valid) = parse_encounters(&doc);
     let evidence_ok = encounters
         .iter()
         .all(|e| e.evidence.iter().all(|x| valid_stored_evidence(&x.path)));
@@ -719,48 +742,82 @@ fn parse_memory(root: &Path, path: &Path) -> ProjectMemory {
         body: doc.body,
         path: rel,
         available: Path::new(&repo).is_dir(),
-        malformed: !evidence_ok,
+        malformed: !encounters_valid || !evidence_ok,
     }
 }
-fn parse_encounters(doc: &Document) -> Vec<MemoryEncounter> {
-    doc.object_array("encounters")
-        .into_iter()
-        .filter_map(|o| {
-            let get = |k: &str| o.get(k).and_then(Value::as_str).map(str::to_string);
-            let evidence = o
-                .get("evidence")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_object())
-                        .map(|x| MemoryEvidence {
-                            path: x
-                                .get("path")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                                .into(),
-                            note: x
-                                .get("note")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                                .into(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(MemoryEncounter {
-                timestamp: get("timestamp")?,
-                trigger: MemoryTrigger::parse(&get("trigger")?)?,
-                actor: get("actor")?,
-                context: get("context"),
-                commit: get("commit"),
-                branch: get("branch"),
-                dirty: o.get("dirty").and_then(Value::as_bool).unwrap_or(false),
-                observation: get("observation")?,
-                evidence,
-            })
-        })
-        .collect()
+fn parse_encounters(doc: &Document) -> (Vec<MemoryEncounter>, bool) {
+    let fields = doc.fields();
+    let Some(items) = fields.get("encounters").and_then(Value::as_array) else {
+        return (Vec::new(), false);
+    };
+    let mut parsed = Vec::with_capacity(items.len());
+    let mut valid = true;
+    for item in items {
+        let Some(object) = item.as_object() else {
+            valid = false;
+            continue;
+        };
+        let get = |key: &str| object.get(key).and_then(Value::as_str).map(str::to_string);
+        let Some(timestamp) = get("timestamp") else {
+            valid = false;
+            continue;
+        };
+        let Some(trigger) = get("trigger").as_deref().and_then(MemoryTrigger::parse) else {
+            valid = false;
+            continue;
+        };
+        let Some(actor) = get("actor") else {
+            valid = false;
+            continue;
+        };
+        let Some(observation) = get("observation") else {
+            valid = false;
+            continue;
+        };
+        let Some(dirty) = object.get("dirty").and_then(Value::as_bool) else {
+            valid = false;
+            continue;
+        };
+        let Some(evidence_items) = object.get("evidence").and_then(Value::as_array) else {
+            valid = false;
+            continue;
+        };
+        let mut evidence = Vec::with_capacity(evidence_items.len());
+        for item in evidence_items {
+            let Some(evidence_object) = item.as_object() else {
+                valid = false;
+                continue;
+            };
+            let Some(path) = evidence_object.get("path").and_then(Value::as_str) else {
+                valid = false;
+                continue;
+            };
+            let Some(note) = evidence_object.get("note").and_then(Value::as_str) else {
+                valid = false;
+                continue;
+            };
+            if path.trim().is_empty() || note.trim().is_empty() {
+                valid = false;
+                continue;
+            }
+            evidence.push(MemoryEvidence {
+                path: path.into(),
+                note: note.into(),
+            });
+        }
+        parsed.push(MemoryEncounter {
+            timestamp,
+            trigger,
+            actor,
+            context: get("context"),
+            commit: get("commit"),
+            branch: get("branch"),
+            dirty,
+            observation,
+            evidence,
+        });
+    }
+    (parsed, valid)
 }
 fn render_memory(m: &ProjectMemory) -> String {
     let remote = m
@@ -796,10 +853,15 @@ fn render_encounter(e: &MemoryEncounter) -> String {
         }
     }
     s.push_str(&format!(
-        "    dirty: {}\n    observation: {}\n    evidence:\n",
+        "    dirty: {}\n    observation: {}\n",
         e.dirty,
         q(&e.observation)
     ));
+    if e.evidence.is_empty() {
+        s.push_str("    evidence: []\n");
+    } else {
+        s.push_str("    evidence:\n");
+    }
     for x in &e.evidence {
         s.push_str(&format!(
             "      - path: {}\n        note: {}\n",
@@ -884,7 +946,7 @@ fn clean_tags(tags: &[String]) -> Vec<String> {
 fn nonblank(s: Option<&str>) -> Option<&str> {
     s.filter(|x| !x.trim().is_empty())
 }
-fn valid_stored_evidence(p: &str) -> bool {
+pub(crate) fn valid_stored_evidence(p: &str) -> bool {
     !p.trim().is_empty() && !Path::new(p).is_absolute() && !p.split(['/', '\\']).any(|s| s == "..")
 }
 
@@ -959,5 +1021,82 @@ mod tests {
             "github.com/example/repo"
         );
         assert!(normalize_remote("https://user:token@github.com/example/repo.git").is_err());
+    }
+
+    #[test]
+    fn malformed_encounters_and_explicit_collisions_refuse_without_rewrite() {
+        let ws = workspace();
+        let repo = git_repo();
+        let first = remember_project(ws.path(), input(repo.path())).unwrap();
+        let path = ws.path().join(&first.path);
+        let original = fs::read_to_string(&path).unwrap();
+        let malformed = original.replace("    observation:", "    missing_observation:");
+        fs::write(&path, malformed).unwrap();
+        let listed = list_memories(ws.path());
+        assert!(
+            listed[0].malformed,
+            "malformed encounter must remain visible"
+        );
+        let mut update = input(repo.path());
+        update.memory_id = Some("MEM-001".into());
+        assert!(matches!(
+            remember_project(ws.path(), update),
+            Err(MemoryError::Invalid(_))
+        ));
+        assert!(matches!(
+            archive_memory(ws.path(), "MEM-001", "stale", "lead"),
+            Err(MemoryError::Invalid(_))
+        ));
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            original.replace("    observation:", "    missing_observation:")
+        );
+
+        fs::write(&path, original).unwrap();
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(
+            &path,
+            original.replace("path: \"README.md\"", "path: \"../README.md\""),
+        )
+        .unwrap();
+        let invalid_codes = crate::build_diagnostics(ws.path())
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert!(invalid_codes.contains(&"memory-evidence-invalid".into()));
+        fs::write(&path, original).unwrap();
+        let duplicate_path = path.with_file_name("MEM-002-copy.md");
+        fs::write(
+            &duplicate_path,
+            fs::read_to_string(&path)
+                .unwrap()
+                .replace("MEM-001", "MEM-002"),
+        )
+        .unwrap();
+        let mut explicit = input(repo.path());
+        explicit.memory_id = Some("MEM-001".into());
+        assert!(matches!(
+            remember_project(ws.path(), explicit),
+            Err(MemoryError::Duplicate(_))
+        ));
+        let codes = crate::build_diagnostics(ws.path())
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert!(codes.contains(&"memory-identity-duplicate".into()));
+    }
+
+    #[test]
+    fn archive_is_idempotent_and_logs_only_the_transition() {
+        let ws = workspace();
+        let repo = git_repo();
+        let created = remember_project(ws.path(), input(repo.path())).unwrap();
+        let archived =
+            archive_memory(ws.path(), &created.id, "no longer relevant", "lead").unwrap();
+        assert_eq!(archived.action, "archived");
+        let log_count = crate::log_read(ws.path(), None).len();
+        let retry = archive_memory(ws.path(), &created.id, "no longer relevant", "lead").unwrap();
+        assert_eq!(retry.action, "unchanged");
+        assert_eq!(crate::log_read(ws.path(), None).len(), log_count);
     }
 }

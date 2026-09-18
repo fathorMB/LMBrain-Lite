@@ -187,7 +187,7 @@ pub fn is_protected(relative: &str) -> bool {
         || (normalized.starts_with("skills/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("reports/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("design/") && !normalized.ends_with("/README.md"))
-        || (normalized.starts_with("memory/") && !normalized.ends_with("/README.md"))
+        || (normalized.starts_with("memory/") && normalized != "memory/README.md")
 }
 
 fn load_baseline(kit: &Path) -> Option<KitBaseline> {
@@ -788,6 +788,8 @@ mod tests {
         assert!(!is_protected("knowledge/README.md"));
         assert!(!is_protected("skills/README.md"));
         assert!(!is_protected("milestones/README.md"));
+        assert!(!is_protected("memory/README.md"));
+        assert!(is_protected("memory/projects/README.md"));
         assert!(!is_protected("templates/milestone.md"));
         assert!(!is_protected("AGENT.md"));
     }
