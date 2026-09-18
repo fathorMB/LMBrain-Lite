@@ -13,7 +13,7 @@
 // Roadmap counts milestones waiting for approval on top of the unread rule:
 // a `proposed` milestone stays badged until the operator acts on it.
 
-export const UNREAD_PAGES = ["roadmap", "dreams", "feedback", "skills"] as const;
+export const UNREAD_PAGES = ["roadmap", "dreams", "memory", "feedback", "skills"] as const;
 
 export type UnreadPage = (typeof UNREAD_PAGES)[number];
 
@@ -43,6 +43,7 @@ interface FeedbackNoteLike {
 export interface UnreadSource {
   milestones?: ArtifactLike[] | null;
   dreams?: ArtifactLike[] | null;
+  memories?: ArtifactLike[] | null;
   skills?: ArtifactLike[] | null;
   kitFeedbackNotes?: FeedbackNoteLike[] | null;
 }
@@ -54,7 +55,7 @@ export function isUnreadPage(view: string): view is UnreadPage {
 }
 
 function emptyPageItems(): PageItems {
-  return { roadmap: [], dreams: [], feedback: [], skills: [] };
+  return { roadmap: [], dreams: [], memory: [], feedback: [], skills: [] };
 }
 
 export function toUnreadItems(namespace: string, items: ArtifactLike[] | null | undefined): UnreadItem[] {
@@ -85,6 +86,7 @@ export function collectPageItems(source: UnreadSource | null | undefined): PageI
   if (!source) return items;
   items.roadmap = toUnreadItems("milestone", source.milestones);
   items.dreams = toUnreadItems("dream", source.dreams);
+  items.memory = toUnreadItems("memory", source.memories);
   items.feedback = toFeedbackItems(source.kitFeedbackNotes);
   items.skills = toUnreadItems("skill", source.skills);
   return items;

@@ -1,5 +1,6 @@
 //! Read-only consistency checks over the `.lmbrain-lite/` directory.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -116,6 +117,69 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
 
     let roadmap = lite::read_roadmap(root);
     out.extend(roadmap.diagnostics.iter().cloned());
+
+    let memories = crate::memory::list_memories(root);
+    let mut identities: BTreeMap<String, Vec<&crate::memory::ProjectMemory>> = BTreeMap::new();
+    for memory in &memories {
+        if let Some(remote) = memory.remote_url.as_ref() {
+            identities
+                .entry(format!("remote:{remote}"))
+                .or_default()
+                .push(memory);
+        } else if let Ok(path) = std::path::Path::new(&memory.repository_path).canonicalize() {
+            identities
+                .entry(format!("path:{}", crate::path::clean_path(&path).display()))
+                .or_default()
+                .push(memory);
+        }
+    }
+    for (identity, records) in identities
+        .into_iter()
+        .filter(|(_, records)| records.len() > 1)
+    {
+        let ids = records
+            .iter()
+            .map(|memory| memory.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push(diagnostic(
+            "memory-identity-duplicate",
+            DiagnosticSeverity::Warning,
+            None,
+            None,
+            format!("Project memories {ids} share repository identity {identity}"),
+            "Consolidate duplicate records before updating either repository memory.",
+            DiagnosticFixability::Manual,
+        ));
+    }
+    for memory in memories.into_iter().filter(|memory| memory.malformed) {
+        out.push(diagnostic(
+            "memory-malformed",
+            DiagnosticSeverity::Warning,
+            Some(memory.id.clone()),
+            Some(memory.path.clone()),
+            "Project memory cannot be parsed or contains unsafe persisted evidence.",
+            "Repair the memory document; malformed records remain visible but cannot be updated.",
+            DiagnosticFixability::Manual,
+        ));
+        if memory.encounters.iter().any(|encounter| {
+            encounter.evidence.iter().any(|evidence| {
+                !evidence.path.trim().is_empty()
+                    && (!crate::memory::valid_stored_evidence(&evidence.path)
+                        || evidence.note.trim().is_empty())
+            })
+        }) {
+            out.push(diagnostic(
+                "memory-evidence-invalid",
+                DiagnosticSeverity::Warning,
+                Some(memory.id),
+                Some(memory.path),
+                "Project memory contains invalid persisted evidence.",
+                "Repair evidence paths and notes so they stay inside the remembered repository.",
+                DiagnosticFixability::Manual,
+            ));
+        }
+    }
 
     if let Err(error) = crate::kit_feedback::read_kit_feedback(root) {
         out.push(diagnostic(

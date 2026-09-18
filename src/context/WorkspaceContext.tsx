@@ -15,6 +15,7 @@ import type {
   ClaudeModel,
   DetailArtifact,
   Dream,
+  ProjectMemory,
   FileEvent,
   GitInfo,
   KitDiagnostic,
@@ -56,6 +57,7 @@ export interface WorkspaceState {
   pulseData: PulseData | null;
   roadmap: Roadmap | null;
   dreams: Dream[];
+  memories: ProjectMemory[];
   skills: Skill[];
   diagnostics: KitDiagnostic[];
   kitFeedbackNotes: KitFeedbackNote[];
@@ -115,6 +117,7 @@ const initialState: WorkspaceState = {
   pulseData: null,
   roadmap: null,
   dreams: [],
+  memories: [],
   skills: [],
   diagnostics: [],
   kitFeedbackNotes: [],
@@ -378,6 +381,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           pulseData: snapshot.pulse,
           roadmap: snapshot.roadmap,
           dreams: snapshot.dreams,
+          memories: snapshot.memories,
           skills: snapshot.skills,
           diagnostics: snapshot.diagnostics,
           projectStatistics: snapshot.statistics,
@@ -389,6 +393,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const toUnreadSource = (data: Partial<WorkspaceState>): UnreadSource => ({
     milestones: data.roadmap?.milestones,
     dreams: data.dreams,
+    memories: data.memories,
     skills: data.skills,
     kitFeedbackNotes: data.kitFeedbackNotes,
   });
@@ -434,10 +439,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       collectPageItems({
         milestones: state.roadmap?.milestones,
         dreams: state.dreams,
+        memories: state.memories,
         skills: state.skills,
         kitFeedbackNotes: state.kitFeedbackNotes,
       }),
-    [state.roadmap, state.dreams, state.skills, state.kitFeedbackNotes],
+    [state.roadmap, state.dreams, state.memories, state.skills, state.kitFeedbackNotes],
   );
 
   useEffect(() => {

@@ -77,6 +77,7 @@ pub struct WorkspaceSnapshot {
     pub pulse: PulseData,
     pub roadmap: Roadmap,
     pub dreams: Vec<lmbrain_core::Dream>,
+    pub memories: Vec<lmbrain_core::ProjectMemory>,
     pub skills: Vec<Skill>,
     pub diagnostics: Vec<KitDiagnostic>,
     pub statistics: ProjectStatistics,

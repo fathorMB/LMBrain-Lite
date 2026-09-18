@@ -114,6 +114,10 @@ mod tests {
             .collect();
         for expected in [
             "lite_digest",
+            "lite_memory_list",
+            "lite_memory_get",
+            "lite_memory_remember",
+            "lite_memory_archive",
             "lite_roadmap",
             "lite_milestone_create",
             "lite_milestone_status",

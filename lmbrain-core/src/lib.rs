@@ -14,6 +14,7 @@ pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
 pub mod markdown;
+pub mod memory;
 mod mutation_lock;
 pub mod path;
 pub mod subagents;
@@ -65,6 +66,7 @@ pub use lite::{
     ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
+pub use memory::{archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest, MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger, ProjectMemory, ProjectMemorySummary, MEMORY_DIR};
 pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
 pub use insights::{build_insights, InsightsData};
 pub use path::{read_artifact, ArtifactReadError};

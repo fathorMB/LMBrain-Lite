@@ -1,7 +1,7 @@
 /** Tools exposed by the bundled `lmbrain-lite-mcp` sidecar. Mirrors lmbrain-mcp/src/registry.rs. */
 export interface McpToolEntry {
   name: string;
-  category: "Lite" | "Dream" | "Feedback" | "Environment";
+  category: "Lite" | "Memory" | "Dream" | "Feedback" | "Environment";
   description: string;
 }
 
@@ -9,6 +9,10 @@ export const LMBRAIN_MCP_TOOLS: McpToolEntry[] = [
   { name: "lite_digest", category: "Lite", description: "Read first: milestones, active work, open and blocked tasks, latest log, note, diagnostics." },
   { name: "lite_roadmap", category: "Lite", description: "Every milestone with its full task list." },
   { name: "lite_log_read", category: "Lite", description: "Newest log lines." },
+  { name: "lite_memory_list", category: "Memory", description: "List project memory about external repositories." },
+  { name: "lite_memory_get", category: "Memory", description: "Read a complete project memory record." },
+  { name: "lite_memory_remember", category: "Memory", description: "Create or update evidence-backed project memory." },
+  { name: "lite_memory_archive", category: "Memory", description: "Archive a project memory while retaining provenance." },
   { name: "lite_milestone_create", category: "Lite", description: "New proposed milestone with tasks; regenerates ROADMAP.md." },
   { name: "lite_milestone_status", category: "Lite", description: "Move a milestone. `approved` is operator-only." },
   { name: "lite_milestones_reorder", category: "Lite", description: "Set milestone priorities." },

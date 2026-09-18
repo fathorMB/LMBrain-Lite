@@ -29,6 +29,7 @@ export function createMockWorkspaceState(overrides?: Partial<WorkspaceState>): W
     pulseData: null,
     roadmap: null,
     dreams: [],
+    memories: [],
     skills: [],
     diagnostics: [],
     kitFeedbackNotes: [],
@@ -62,7 +63,7 @@ export function createMockWorkspaceContext(overrides?: {
   const a = overrides?.actions ?? {};
   return {
     state: createMockWorkspaceState(overrides?.state),
-    unreadCounts: { roadmap: 0, dreams: 0, feedback: 0, skills: 0, ...overrides?.unreadCounts },
+    unreadCounts: { roadmap: 0, dreams: 0, memory: 0, feedback: 0, skills: 0, ...overrides?.unreadCounts },
     openWorkspace: a.openWorkspace ?? vi.fn().mockResolvedValue(undefined),
     initializeWorkspaceKit: a.initializeWorkspaceKit ?? vi.fn().mockResolvedValue(undefined),
     takeoverStandardProject: a.takeoverStandardProject ?? vi.fn().mockResolvedValue(undefined),

@@ -7,6 +7,7 @@ const TITLES: Record<AppView, [string, string]> = {
   pulse: ["Pulse", "Computed from .lmbrain-lite — nothing to keep in sync"],
   sessions: ["Sessions", "Interactive agent terminals · you start every one"],
   wiki: ["Wiki", "knowledge/, milestones/, skills/ and root documents"],
+  memory: ["Project Memory", "Evidence-backed facts about inspected external repositories · read-only"],
   graph: ["Graph", "Every project document and how they link · templates and generated files excluded"],
   roadmap: ["Roadmap", "Approve and order milestones · the agent does the rest"],
   insights: ["Insights", "How the work is going over time, from the log · every number says what it rests on"],

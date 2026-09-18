@@ -19,7 +19,9 @@ Use these steps when carrying out an upgrade manually or with an agent. Back up 
 
 1. Read `CHANGELOG.md` in the bundled kit for the versions between yours and the app's.
 2. Copy the kit-owned files you did not personalize over your project's copies:
-   `AGENT.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `templates/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`.
+   `AGENT.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `templates/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
+
+`memory/README.md` is kit-owned. Every project memory record under `memory/projects/` is project-owned and must be preserved byte-for-byte.
 3. Never overwrite: `PROJECT.md`, `milestones/M-*.md`, `LOG.md`, `NOTE.md`, `knowledge/*` pages, `skills/*` runbooks, `reports/lmbrain-kit-feedback.md`, `HARNESSES.json`.
 4. Set `VERSION` to the bundled kit version.
 5. Open the workspace in the app. Pulse shows a diagnostic if something is missing.
