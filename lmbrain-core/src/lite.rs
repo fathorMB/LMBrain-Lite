@@ -195,12 +195,12 @@ pub struct ProjectDigest {
     pub blocked_tasks: Vec<TaskRef>,
     pub recent_log: Vec<LogEntry>,
     pub note: Option<Note>,
-    pub memory: crate::memory::MemoryDigest,
     pub diagnostics: Vec<Diagnostic>,
     pub total_tasks: usize,
     pub done_tasks: usize,
-    /// `done_tasks / total_tasks` over non-dropped milestones.
+    // `done_tasks / total_tasks` over non-dropped milestones.
     pub progress: f64,
+    pub memory: crate::memory::MemoryDigest,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -664,7 +664,6 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         blocked_tasks,
         recent_log: log_read(root, None),
         note: note_read(root),
-        memory: crate::memory::memory_digest(root),
         diagnostics,
         total_tasks,
         done_tasks,
@@ -673,6 +672,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         } else {
             done_tasks as f64 / total_tasks as f64
         },
+        memory: crate::memory::memory_digest(root),
     }
 }
 

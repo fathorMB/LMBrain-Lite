@@ -87,11 +87,7 @@ export type Note = { text: string, by: string | null, updated: string | null, };
 
 export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
 
-export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, memory: MemoryDigest, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, 
-/**
- * `done_tasks / total_tasks` over non-dropped milestones.
- */
-progress: number, };
+export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest, };
 
 export type SubagentTier = "implementation" | "mechanical" | "research";
 
