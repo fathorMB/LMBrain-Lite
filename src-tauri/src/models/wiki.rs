@@ -26,6 +26,8 @@ pub enum WikiNodeKind {
     Reports,
     #[serde(rename = "dreams")]
     Dreams,
+    #[serde(rename = "memory")]
+    Memory,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

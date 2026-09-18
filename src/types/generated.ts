@@ -41,6 +41,24 @@ backed_up_to: string, };
 
 export type Dream = { id: string, title: string, status: string, classification: string, confidence: string, area: string | null, related_artifacts: Array<string>, context_digest: string, created: string, updated: string, body: string, path: string, malformed: boolean, };
 
+export type MemoryStatus = "active" | "archived";
+
+export type MemoryTrigger = "explicit" | "autonomous";
+
+export type MemoryRelationship = "dependency" | "consumer" | "integration" | "upstream" | "sibling" | "tooling" | "reference" | "other";
+
+export type MemoryEvidence = { path: string, note: string, };
+
+export type MemoryEncounter = { timestamp: string, trigger: MemoryTrigger, actor: string, context: string | null, commit: string | null, branch: string | null, dirty: boolean, observation: string, evidence: Array<MemoryEvidence>, };
+
+export type ProjectMemory = { id: string, schema_version: number, name: string, status: MemoryStatus, relationship: MemoryRelationship, repository_path: string, remote_url: string | null, created: string, updated: string, last_seen: string, encounter_count: number, tags: Array<string>, encounters: Array<MemoryEncounter>, summary: string, relevance: string, body: string, path: string, available: boolean, malformed: boolean, };
+
+export type ProjectMemorySummary = { id: string, name: string, relationship: MemoryRelationship, status: MemoryStatus, last_seen: string, summary: string, relevance: string, tags: Array<string>, encounter_count: number, available: boolean, malformed: boolean, };
+
+export type MemoryDigest = { total: number, active: number, recent: Array<ProjectMemorySummary>, };
+
+export type MemoryRememberInput = { repository_path: string, memory_id: string | null, relationship: MemoryRelationship | null, summary: string | null, relevance: string | null, observation: string, evidence: Array<MemoryEvidence>, tags: Array<string>, context: string | null, trigger: MemoryTrigger, by: string, };
+
 export type TaskState = "open" | "done" | "blocked";
 
 export type Task = { id: string, title: string, state: TaskState, reason: string | null, 
@@ -69,11 +87,7 @@ export type Note = { text: string, by: string | null, updated: string | null, };
 
 export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
 
-export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, 
-/**
- * `done_tasks / total_tasks` over non-dropped milestones.
- */
-progress: number, };
+export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest, };
 
 export type SubagentTier = "implementation" | "mechanical" | "research";
 
@@ -343,9 +357,9 @@ data: string, width: number, height: number, };
 
 export type StatusCount = { status: string, count: number, };
 
-export type ProjectStatistics = { milestones_total: number, milestones_by_status: Array<StatusCount>, tasks_total: number, tasks_done: number, tasks_blocked: number, tasks_by_state: Array<StatusCount>, progress: number, log_entries: number, dreams: number, skills: number, diagnostics_total: number, diagnostics_by_severity: Array<StatusCount>, };
+export type ProjectStatistics = { milestones_total: number, milestones_by_status: Array<StatusCount>, tasks_total: number, tasks_done: number, tasks_blocked: number, tasks_by_state: Array<StatusCount>, progress: number, log_entries: number, dreams: number, memories: number, skills: number, diagnostics_total: number, diagnostics_by_severity: Array<StatusCount>, };
 
-export type WikiNodeKind = "file" | "folder" | "knowledge" | "milestones" | "skills" | "reports" | "dreams";
+export type WikiNodeKind = "file" | "folder" | "knowledge" | "milestones" | "skills" | "reports" | "dreams" | "memory";
 
 export type WikiNode = { name: string, path: string, kind: WikiNodeKind, children: Array<WikiNode>, count: number | null, };
 
@@ -394,7 +408,7 @@ export type TakeoverResult = { info: WorkspaceInfo, carried: Array<FamilyCount>,
 
 export type WorkspaceRegistry = { recent: Array<WorkspaceSummary>, pinned: Array<string>, };
 
-export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams: Array<Dream>, skills: Array<Skill>, diagnostics: Array<Diagnostic>, statistics: ProjectStatistics, };
+export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams: Array<Dream>, memories: Array<ProjectMemory>, skills: Array<Skill>, diagnostics: Array<Diagnostic>, statistics: ProjectStatistics, };
 
 export type HarnessProbeState = "installed" | "missing" | "error";
 

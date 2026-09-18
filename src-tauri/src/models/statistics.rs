@@ -18,6 +18,7 @@ pub struct ProjectStatistics {
     pub progress: f64,
     pub log_entries: usize,
     pub dreams: usize,
+    pub memories: usize,
     pub skills: usize,
     pub diagnostics_total: usize,
     pub diagnostics_by_severity: Vec<StatusCount>,

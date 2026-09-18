@@ -35,6 +35,7 @@ To change a task, a priority, or scope, tell the agent. The app does not edit ta
 - **Roadmap**: every milestone with its tasks. Approve and reorder here.
 - **Wiki**: `knowledge/`, milestone files, skills, and root documents.
 - **Sessions**: interactive agent terminals — Claude Code, natively or through a local Ollama model, and Diorama against your local engine — plus the lead's sub-agent requests.
+- **Project Memory**: read-only records about other repositories the lead has inspected. Ask “remember this repository” to capture one explicitly. During authorized work, the lead may capture a relevant, evidence-backed encounter on its own; it never modifies that external repository. Local paths can be unavailable when the project is opened on another machine.
 
 Everything is Markdown under `.lmbrain-lite/`. Commit it with the repository so the state travels with the code.
 

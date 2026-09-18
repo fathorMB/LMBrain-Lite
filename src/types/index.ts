@@ -97,6 +97,7 @@ export type AppView =
   | "pulse"
   | "sessions"
   | "wiki"
+  | "memory"
   | "graph"
   | "roadmap"
   | "insights"
