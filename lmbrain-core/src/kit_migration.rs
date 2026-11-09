@@ -134,6 +134,9 @@ struct KitBaseline {
     files: BTreeMap<String, String>,
 }
 
+/// The area map of the code analysis, relative to the kit folder.
+const CODE_AREAS_FILE: &str = "codebase/areas.json";
+
 struct PlannedWrite {
     item: KitMigrationItem,
     relative: PathBuf,
@@ -215,6 +218,8 @@ pub fn is_protected(relative: &str) -> bool {
         || (normalized.starts_with("reports/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("design/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("memory/") && normalized != "memory/README.md")
+        // The area map, the snapshots, the notes and the metrics.
+        || normalized.starts_with("codebase/")
 }
 
 fn load_baseline(kit: &Path) -> Option<KitBaseline> {
@@ -459,6 +464,25 @@ fn build_plan(
         items.push(item);
     }
 
+    // The code analysis data is the project's. The kit only gives the empty
+    // area map to a workspace that has none.
+    if !project_kit.join(CODE_AREAS_FILE).exists() {
+        let item = KitMigrationItem {
+            path: format!("{KIT_DIR}/{CODE_AREAS_FILE}"),
+            action: "add".to_string(),
+            classification: CLASS_KIT_OWNED.to_string(),
+            description: format!(
+                "Add {CODE_AREAS_FILE}, the empty area map of the code analysis. The lead fills it"
+            ),
+        };
+        writes.push(PlannedWrite {
+            item: item.clone(),
+            relative: PathBuf::from(CODE_AREAS_FILE),
+            content: crate::codebase::CodeAreasConfig::empty_text().into_bytes(),
+        });
+        items.push(item);
+    }
+
     for relative in RETIRED_FILES {
         let project_file = project_kit.join(relative);
         if !project_file.is_file() || bundled.join(relative).exists() {
@@ -629,12 +653,14 @@ pub fn kit_migrate(
             let relative = write.relative.to_string_lossy().replace('\\', "/");
             // Defence in depth: the planner never emits a protected path, and
             // the writer refuses one anyway.
-            if is_protected(&relative) {
+            let target = stage.join(&write.relative);
+            // The one exception: the empty area map, when the project has none.
+            let new_area_map = relative == CODE_AREAS_FILE && !target.exists();
+            if is_protected(&relative) && !new_area_map {
                 return Err(KitMigrationError::Preflight(format!(
                     "refusing to write the project-owned file {relative}"
                 )));
             }
-            let target = stage.join(&write.relative);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
@@ -758,11 +784,30 @@ mod tests {
     }
 
     #[test]
+    fn the_area_map_of_the_project_is_never_replaced() {
+        let project = project("0.1.1");
+        let areas = project.path().join(KIT_DIR).join(CODE_AREAS_FILE);
+        fs::create_dir_all(areas.parent().unwrap()).unwrap();
+        fs::write(&areas, "{\"areas\": []}").unwrap();
+        let bundled = bundled_kit("0.1.2", &["milestone.md"]);
+        let preview = preview_of(&project, &bundled);
+        assert!(!preview.items.iter().any(|i| i.path.contains("codebase/")));
+        assert!(
+            is_protected("codebase/areas.json") && is_protected("codebase/snapshots/M-01.json")
+        );
+    }
+
+    #[test]
     fn protected_paths_are_never_planned() {
         let project = project("0.1.1");
         let bundled = bundled_kit("0.1.2", &["milestone.md", "carve-out-prompt.md"]);
         let preview = preview_of(&project, &bundled);
-        for item in &preview.items {
+        let areas = format!("{KIT_DIR}/{CODE_AREAS_FILE}");
+        assert!(preview
+            .items
+            .iter()
+            .any(|i| i.path == areas && i.action == "add"));
+        for item in preview.items.iter().filter(|i| i.path != areas) {
             assert!(
                 !is_protected(item.path.trim_start_matches(&format!("{KIT_DIR}/"))),
                 "planned a protected path: {}",

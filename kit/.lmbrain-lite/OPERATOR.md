@@ -36,6 +36,7 @@ The lead examines the result before it sets the task. In the log, the lines of a
   - Say "remember this repository" to record one.
   - During approved work, the lead can record an important fact with evidence. It never changes that external repository.
   - On a different machine, the local paths can be unavailable.
+- **Code analysis**: the size of the code, its areas, its growth through the milestones, and its risk. The lead keeps the data in `codebase/`, and each completed milestone adds one snapshot.
 - **Environment**: the Code Index and the harness manifest.
 
 All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository. Then the status moves with the code.

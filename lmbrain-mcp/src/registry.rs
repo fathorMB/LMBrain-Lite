@@ -14,12 +14,14 @@ use lmbrain_core::harness_environment::{
     revoke_harness_approval,
 };
 use lmbrain_core::{
-    archive_memory, build_digest, canonical_manifest_digest, capture_dream, list_memories,
+    archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
+    code_metric_set, code_note_set, code_snapshot, list_memories,
     load_harness_manifest, log_append, log_read, milestone_create, milestone_set_status,
     milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
     read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
     set_harness_manifest, task_add, task_set,
-    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
+    CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
     TaskState, MILESTONE_STATUSES,
 };
@@ -200,15 +202,137 @@ pub static TOOLS: &[ToolSpec] = &[
             "additionalProperties":false
         }),
         handler: |root, args| {
-            milestone_set_status(
+            let milestone = milestone_set_status(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "status")?,
                 by(args),
                 opt_str(args, "reason"),
             )
-            .map(|milestone| text(json!(milestone)))
+            .map_err(|error| error.to_string())?;
+            let mut result = json!(milestone);
+            if milestone.status == "done" {
+                // The milestone is done. A snapshot that fails must not undo that.
+                match code_snapshot(root, Some(&milestone.id), by(args)) {
+                    Ok(outcome) => result["code_snapshot"] = json!(outcome),
+                    Err(error) => {
+                        result["code_snapshot_warning"] = json!(format!(
+                            "The milestone is done, but the code snapshot failed: {error}. Correct the cause, then call lite_code_snapshot with this milestone."
+                        ));
+                    }
+                }
+            }
+            Ok(text(result))
+        },
+    },
+    ToolSpec {
+        name: "lite_code_snapshot",
+        category: "Lite",
+        description: "Compute the code analysis snapshot of the workspace and keep it in .lmbrain-lite/codebase/. The snapshot has the lines by language and category, the tests, the areas of codebase/areas.json, the git churn and change coupling, the dependencies, and the quality data of the tokensave index if there is one. With `milestone`, the snapshot is also kept as the record of that milestone. A milestone that goes to `done` gets its snapshot automatically. With `rebuild_history: true`, the tool makes no new snapshot: it recreates the snapshots of the past milestones from the `commit` lines of the kit log, and gives all the snapshots the areas of the current area map.",
+        schema_fn: || json!({
+            "type":"object",
+            "properties":{
+                "milestone":{"type":"string","description":"M-NN. Keep the snapshot as the record of this milestone."},
+                "rebuild_history":{"type":"boolean","description":"Recreate the history of the snapshots. Do not use it together with `milestone`."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let rebuild = args.get("rebuild_history").and_then(Value::as_bool).unwrap_or(false);
+            if rebuild {
+                if opt_str(args, "milestone").is_some() {
+                    return Err("rebuild_history and milestone cannot be used together".into());
+                }
+                return code_history_rebuild(root, by(args))
+                    .map(|outcome| text(json!(outcome)))
+                    .map_err(|error| error.to_string());
+            }
+            code_snapshot(root, opt_str(args, "milestone"), by(args))
+                .map(|outcome| text(json!(outcome)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_code_metric_set",
+        category: "Lite",
+        description: "Set a custom metric of the code analysis: a figure that the sidecar cannot compute, for example a benchmark result or a bundle size. The metric is kept in .lmbrain-lite/codebase/metrics.json and each new snapshot records its value. Set `value` to null to remove the metric.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["key","label","value"],
+            "properties":{
+                "key":{"type":"string","description":"The stable id of the metric: lower-case letters, digits, `_`, `.` and `-`. Example: perf.open_ms"},
+                "label":{"type":"string","description":"The name that the page shows."},
+                "value":{"type":["number","null"],"description":"The figure. null removes the metric."},
+                "unit":{"type":"string","description":"Example: ms, KB, %"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let value = match args.get("value") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_f64().ok_or("value must be a number or null")?),
+            };
+            code_metric_set(
+                root,
+                req_str(args, "key")?,
+                opt_str(args, "label").unwrap_or_default(),
+                value,
+                opt_str(args, "unit"),
+                by(args),
+            )
+            .map(|metrics| text(json!({"metrics": metrics})))
             .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_code_note_set",
+        category: "Lite",
+        description: "Write the notes of the lead for a code snapshot: 1 to 12 steps that tell the operator what the figures mean. Each step points to a place of the code analysis page. The new notes replace the old ones. With `milestone`, the notes are for the snapshot of that milestone. With no milestone, they are for the current snapshot.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["steps"],
+            "properties":{
+                "milestone":{"type":"string","description":"M-NN"},
+                "steps":{
+                    "type":"array","minItems":1,"maxItems":12,
+                    "items":{
+                        "type":"object",
+                        "required":["title","body","focus"],
+                        "properties":{
+                            "title":{"type":"string","description":"The finding, in one short sentence."},
+                            "body":{"type":"string","description":"Why the finding is important and what to do about it."},
+                            "figure":{"type":"string","description":"The figure that the step shows. Example: 42 493 lines"},
+                            "focus":{
+                                "type":"object",
+                                "required":["chapter"],
+                                "properties":{
+                                    "chapter":{"enum": lmbrain_core::codebase::NOTE_CHAPTERS},
+                                    "lens":{"enum": lmbrain_core::codebase::NOTE_LENSES},
+                                    "area":{"type":"string","description":"An area id of codebase/areas.json"},
+                                    "file":{"type":"string","description":"A file path, relative to the workspace root"},
+                                    "function":{"type":"string"},
+                                    "pair":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":2,"description":"Two file paths that change together"}
+                                },
+                                "additionalProperties":false
+                            }
+                        },
+                        "additionalProperties":false
+                    }
+                },
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let steps: Vec<CodeNoteStep> = serde_json::from_value(
+                args.get("steps").cloned().ok_or("steps missing")?,
+            )
+            .map_err(|error| format!("steps are not valid: {error}"))?;
+            code_note_set(root, opt_str(args, "milestone"), steps, by(args))
+                .map(|note| text(json!(note)))
+                .map_err(|error| error.to_string())
         },
     },
     ToolSpec {
@@ -568,6 +692,8 @@ pub static TOOLS: &[ToolSpec] = &[
 pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
     ("lite_milestone_create", &[("title", TextKind::Procedural), ("outcome", TextKind::Descriptive), ("tasks[]", TextKind::Procedural)]),
     ("lite_milestone_status", &[("reason", TextKind::Descriptive)]),
+    ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
+    ("lite_code_note_set", &[("steps[].title", TextKind::Descriptive), ("steps[].body", TextKind::Descriptive)]),
     ("lite_task_add", &[("title", TextKind::Procedural)]),
     ("lite_task_set", &[("reason", TextKind::Descriptive)]),
     ("lite_log", &[("message", TextKind::Descriptive)]),
@@ -809,6 +935,118 @@ mod tests {
 
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
         assert_eq!(log.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_done_milestone_gets_its_code_snapshot() {
+        let dir = workspace();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(
+            dir.path().join("src/main.rs"),
+            "fn main() {\n    run();\n}\n",
+        )
+        .unwrap();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users can log in","tasks":["Form"]}),
+        )
+        .unwrap();
+        for (status, by) in [("approved", "operator"), ("active", "lead")] {
+            call_tool(
+                dir.path(),
+                "lite_milestone_status",
+                json!({"milestone_id":"M-01","status":status,"by":by}),
+            )
+            .unwrap();
+        }
+        call_tool(
+            dir.path(),
+            "lite_task_set",
+            json!({"milestone_id":"M-01","task_id":"T-01","state":"done"}),
+        )
+        .unwrap();
+        let active = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(active.get("code_snapshot").is_none());
+
+        let done = payload(
+            &call_tool(
+                dir.path(),
+                "lite_milestone_status",
+                json!({"milestone_id":"M-01","status":"done","by":"operator"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(done["status"], "done");
+        assert_eq!(done["code_snapshot"]["milestone"], "M-01", "{done}");
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/codebase/snapshots/M-01.json")
+            .is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/codebase/current.json")
+            .is_file());
+    }
+
+    #[test]
+    fn code_tools_write_the_snapshot_the_metrics_and_the_notes() {
+        let dir = workspace();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+
+        let metrics = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_metric_set",
+                json!({"key":"perf.open_ms","label":"Open time","value":12.5,"unit":"ms"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(metrics["metrics"][0]["value"], 12.5);
+
+        let snapshot = payload(&call_tool(dir.path(), "lite_code_snapshot", json!({})).unwrap());
+        assert!(snapshot["totals"]["prod_code"].as_u64().unwrap() >= 1);
+
+        let refused = call_tool(
+            dir.path(),
+            "lite_code_snapshot",
+            json!({"milestone":"M-01","rebuild_history":true}),
+        )
+        .unwrap_err();
+        assert!(refused.contains("together"));
+
+        let note = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_note_set",
+                json!({"steps":[{
+                    "title":"The code is small",
+                    "body":"There is one source file.",
+                    "focus":{"chapter":"map","lens":"area"}
+                }]}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(note["steps"][0]["focus"]["chapter"], "map");
+
+        let bad = call_tool(
+            dir.path(),
+            "lite_code_note_set",
+            json!({"steps":[{"title":"x","body":"y","focus":{"chapter":"nowhere"}}]}),
+        )
+        .unwrap_err();
+        assert!(bad.contains("chapter"), "{bad}");
+
+        let removed = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_metric_set",
+                json!({"key":"perf.open_ms","label":"Open time","value":null}),
+            )
+            .unwrap(),
+        );
+        assert!(removed["metrics"].as_array().unwrap().is_empty());
     }
 
     #[test]

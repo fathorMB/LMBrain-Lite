@@ -1,0 +1,534 @@
+use std::process::Command;
+
+use super::*;
+use crate::lite::{
+    log_append, milestone_create, MilestoneCreate, KIT_DIR, MILESTONES_DIR, PROJECT_PATH,
+};
+
+const RUST_FILE: &str = "// a comment\npub fn a() -> u32 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn t() {\n        assert_eq!(a(), 1);\n    }\n}\n";
+const PYTHON_TEST: &str = "def test_a():\n    assert True\n\n\ndef test_b():\n    assert True\n";
+const AREAS: &str = r#"{
+  "areas": [
+    {"id": "engine", "name": "Engine", "description": "The core.", "patterns": ["engine/**"]},
+    {"id": "tools", "name": "Tools", "patterns": ["pkg/**"]}
+  ]
+}"#;
+
+fn put(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn workspace() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join(MILESTONES_DIR)).unwrap();
+    put(root, &format!("{KIT_DIR}/VERSION"), "1.0.0\n");
+    put(root, &format!("{KIT_DIR}/AGENT.md"), "# Agent\n");
+    put(
+        root,
+        PROJECT_PATH,
+        "---\ntitle: Demo project\n---\n# Demo\n",
+    );
+    put(root, "engine/src/a.rs", RUST_FILE);
+    put(root, "pkg/tests/test_a.py", PYTHON_TEST);
+    put(
+        root,
+        "app/src/main.ts",
+        "export const a = 1;\nexport const b = 2;\n",
+    );
+    put(root, "docs/guide.md", "# Guide\n\nText.\n");
+    put(root, "scripts/build.sh", "#!/bin/sh\necho build\n");
+    put(
+        root,
+        "package.json",
+        r#"{"dependencies": {"react": "^19.0.0"}, "devDependencies": {"vite": "^7.0.0"}}"#,
+    );
+    dir
+}
+
+fn milestone(root: &Path, title: &str) -> String {
+    milestone_create(
+        root,
+        MilestoneCreate {
+            title: title.into(),
+            outcome: "Something useful".into(),
+            priority: None,
+            tasks: vec!["One task".into()],
+            by: "lead".into(),
+        },
+    )
+    .unwrap()
+    .id
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+#[test]
+fn the_bundled_kit_has_the_empty_area_map() {
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../kit")
+        .join(AREAS_PATH);
+    let text = fs::read_to_string(bundled).unwrap().replace("\r\n", "\n");
+    assert_eq!(text, CodeAreasConfig::empty_text());
+}
+
+#[test]
+fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
+    let dir = workspace();
+    let root = dir.path();
+    put(root, AREAS_PATH, AREAS);
+
+    let outcome = code_snapshot(root, None, "lead").unwrap();
+    assert_eq!(outcome.paths, vec![CURRENT_SNAPSHOT_PATH.to_string()]);
+    assert_eq!(
+        outcome.unmapped,
+        vec!["app/src/main.ts".to_string(), "package.json".to_string()]
+    );
+    assert_eq!(outcome.unmapped_count, 2);
+    assert!(outcome.quality_missing.is_some());
+
+    let snapshot = read_code_snapshot(root, None).unwrap().unwrap();
+    assert_eq!(snapshot.detail, DETAIL_FULL);
+    assert_eq!(snapshot.schema_version, SCHEMA_VERSION);
+    assert!(snapshot.quality.is_none());
+    assert!(snapshot.git.is_none() && snapshot.commit.is_none());
+    let totals = &snapshot.totals;
+    assert_eq!(totals.prod_code, 3 + 2 + 1);
+    assert_eq!(totals.test_code, 8 + 4);
+    assert_eq!(totals.tests, 1 + 2);
+    assert_eq!(totals.source_files, 4);
+    assert_eq!(totals.comment_lines, 1);
+    assert_eq!(totals.tooling_code, 1);
+    assert_eq!(totals.docs_lines, 2);
+
+    let ids: Vec<&str> = snapshot.areas.iter().map(|area| area.id.as_str()).collect();
+    assert_eq!(ids, vec!["engine", "tools", UNMAPPED_AREA]);
+    let engine = &snapshot.areas[0];
+    assert_eq!(
+        (engine.files, engine.code, engine.test_code, engine.tests),
+        (1, 3, 8, 1)
+    );
+    assert_eq!(snapshot.areas[1].test_code, 4);
+
+    let rust_test = snapshot
+        .languages
+        .iter()
+        .find(|row| row.language == "Rust" && row.category == "test")
+        .unwrap();
+    assert_eq!((rust_test.files, rust_test.code), (0, 8));
+
+    let npm = snapshot
+        .dependencies
+        .iter()
+        .find(|entry| entry.ecosystem == "npm")
+        .unwrap();
+    assert_eq!(
+        (npm.manifests, npm.direct, npm.dev, npm.total),
+        (1, 1, 1, None)
+    );
+
+    // The kit files are not source code.
+    assert!(snapshot
+        .files
+        .iter()
+        .all(|file| !file.path.starts_with(".lmbrain-lite/")));
+    let log = fs::read_to_string(root.join(".lmbrain-lite/LOG.md")).unwrap();
+    assert!(
+        log.contains("| code-snapshot | Code snapshot: 6 production lines"),
+        "{log}"
+    );
+}
+
+#[test]
+fn a_milestone_snapshot_is_also_the_current_one() {
+    let dir = workspace();
+    let root = dir.path();
+    let id = milestone(root, "First");
+
+    assert!(matches!(
+        code_snapshot(root, Some("M-99"), "lead"),
+        Err(LiteError::NotFound(_))
+    ));
+    assert!(matches!(
+        code_snapshot(root, Some("nope"), "lead"),
+        Err(LiteError::Invalid(_))
+    ));
+
+    let outcome = code_snapshot(root, Some(&id), "lead").unwrap();
+    assert_eq!(outcome.paths.len(), 2);
+    let kept = read_code_snapshot(root, Some(&id)).unwrap().unwrap();
+    let current = read_code_snapshot(root, None).unwrap().unwrap();
+    assert_eq!(kept, current);
+    assert_eq!(kept.milestone.as_deref(), Some(id.as_str()));
+    assert_eq!(kept.milestones.tasks_total, 1);
+
+    let history = read_code_history(root);
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].totals, kept.totals);
+    assert_eq!(history[0].areas_hash, kept.areas_hash);
+}
+
+#[test]
+fn the_history_comes_from_the_commit_lines_of_the_log() {
+    let dir = workspace();
+    let root = dir.path();
+    put(root, AREAS_PATH, AREAS);
+    let first = milestone(root, "First");
+    let second = milestone(root, "Second");
+    let third = milestone(root, "Third");
+
+    git(root, &["init", "-q"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "one"]);
+    let one = git(root, &["rev-parse", "--short", "HEAD"]);
+    put(root, "engine/src/b.rs", "pub fn b() {}\npub fn c() {}\n");
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "an unrelated subject"]);
+    let two = git(root, &["rev-parse", "HEAD"]);
+
+    log_append(
+        root,
+        "lead",
+        Some(&first),
+        "commit",
+        &format!("Made commit {one} on main for {first}."),
+    )
+    .unwrap();
+    log_append(
+        root,
+        "lead",
+        Some(&format!("{second}/T-01")),
+        "commit",
+        &format!("Made commit {two} on main."),
+    )
+    .unwrap();
+    log_append(
+        root,
+        "lead",
+        Some(&third),
+        "commit",
+        "Made commit 0123456789abcdef on main.",
+    )
+    .unwrap();
+    log_append(
+        root,
+        "lead",
+        Some(&first),
+        "note",
+        &format!("Looked at {two}."),
+    )
+    .unwrap();
+
+    let outcome = code_history_rebuild(root, "lead").unwrap();
+    assert_eq!(outcome.rebuilt, vec![first.clone(), second.clone()]);
+    assert_eq!(outcome.skipped.len(), 1);
+    assert_eq!(outcome.skipped[0].milestone, third);
+
+    let old = read_code_snapshot(root, Some(&first)).unwrap().unwrap();
+    let new = read_code_snapshot(root, Some(&second)).unwrap().unwrap();
+    assert_eq!(old.detail, DETAIL_LINES);
+    assert_eq!(old.totals.prod_code, 6);
+    assert_eq!(new.totals.prod_code, 8);
+    assert_eq!(new.commit.as_deref(), Some(two.as_str()));
+    assert!(old.git.is_none() && old.dependencies.is_empty());
+    assert_eq!(old.totals.tests, 3);
+
+    // A full snapshot stays. A new area map changes only its areas.
+    code_snapshot(root, Some(&third), "lead").unwrap();
+    let full = read_code_snapshot(root, Some(&third)).unwrap().unwrap();
+    assert!(full.git.as_ref().is_some_and(|git| git.commits == 2));
+    assert_eq!(full.unmapped_count, 2);
+    put(
+        root,
+        AREAS_PATH,
+        &AREAS.replace(
+            r#""patterns": ["pkg/**"]"#,
+            r#""patterns": ["pkg/**", "app/**", "package.json"]"#,
+        ),
+    );
+    let codes: Vec<String> = codebase_diagnostics(root)
+        .into_iter()
+        .map(|entry| entry.code)
+        .collect();
+    assert!(
+        codes.contains(&"code-history-stale".to_string()),
+        "{codes:?}"
+    );
+
+    let outcome = code_history_rebuild(root, "lead").unwrap();
+    // A snapshot with lines only is counted again from its commit.
+    assert_eq!(outcome.rebuilt, vec![first.clone(), second]);
+    assert_eq!(outcome.remapped, vec![third.clone(), "current".to_string()]);
+    assert_eq!(
+        read_code_snapshot(root, Some(&first))
+            .unwrap()
+            .unwrap()
+            .unmapped_count,
+        0
+    );
+    let remapped = read_code_snapshot(root, Some(&third)).unwrap().unwrap();
+    assert_eq!(remapped.detail, DETAIL_FULL);
+    assert_eq!(remapped.unmapped_count, 0);
+    assert_eq!(remapped.totals, full.totals);
+    assert_eq!(remapped.created, full.created);
+    assert!(remapped.git.is_some());
+    let codes: Vec<String> = codebase_diagnostics(root)
+        .into_iter()
+        .map(|entry| entry.code)
+        .collect();
+    assert!(
+        !codes.contains(&"code-history-stale".to_string()),
+        "{codes:?}"
+    );
+}
+
+#[test]
+fn a_custom_metric_goes_to_the_current_snapshot() {
+    let dir = workspace();
+    let root = dir.path();
+    let id = milestone(root, "First");
+    code_snapshot(root, Some(&id), "lead").unwrap();
+
+    assert!(matches!(
+        code_metric_set(root, "Bad Key", "x", Some(1.0), None, "lead"),
+        Err(LiteError::Invalid(_))
+    ));
+    assert!(matches!(
+        code_metric_set(root, "gone", "", None, None, "lead"),
+        Err(LiteError::NotFound(_))
+    ));
+
+    code_metric_set(
+        root,
+        "perf.open_ms",
+        "Time to open a document",
+        Some(120.5),
+        Some("ms"),
+        "lead",
+    )
+    .unwrap();
+    let metrics = code_metric_set(
+        root,
+        "perf.open_ms",
+        "Time to open a document",
+        Some(98.0),
+        Some("ms"),
+        "lead",
+    )
+    .unwrap();
+    assert_eq!(metrics.len(), 1);
+    assert_eq!(metrics[0].value, 98.0);
+    assert_eq!(
+        read_code_snapshot(root, None).unwrap().unwrap().metrics,
+        metrics
+    );
+    assert_eq!(
+        read_code_snapshot(root, Some(&id))
+            .unwrap()
+            .unwrap()
+            .metrics,
+        metrics
+    );
+
+    // A new snapshot keeps the metrics.
+    code_snapshot(root, None, "lead").unwrap();
+    assert_eq!(
+        read_code_snapshot(root, None).unwrap().unwrap().metrics,
+        metrics
+    );
+
+    assert!(
+        code_metric_set(root, "perf.open_ms", "", None, None, "lead")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(read_code_snapshot(root, None)
+        .unwrap()
+        .unwrap()
+        .metrics
+        .is_empty());
+}
+
+#[test]
+fn a_note_is_a_markdown_file_that_reads_back() {
+    let dir = workspace();
+    let root = dir.path();
+    let step = |title: &str, focus: CodeNoteFocus| CodeNoteStep {
+        title: title.into(),
+        body: "The engine holds most of the code: \"quoted\" text, and a colon.".into(),
+        figure: Some("42 493 lines".into()),
+        focus,
+    };
+    let steps = vec![
+        step(
+            "The engine is the largest area",
+            CodeNoteFocus {
+                chapter: "map".into(),
+                lens: Some("area".into()),
+                area: Some("engine".into()),
+                ..CodeNoteFocus::default()
+            },
+        ),
+        step(
+            "Two files change together",
+            CodeNoteFocus {
+                chapter: "coupling".into(),
+                pair: Some(vec!["engine/src/a.rs".into(), "engine/src/b.rs".into()]),
+                ..CodeNoteFocus::default()
+            },
+        ),
+    ];
+    let written = code_note_set(root, None, steps.clone(), "lead").unwrap();
+    let text = fs::read_to_string(root.join(format!("{NOTES_DIR}/current.md"))).unwrap();
+    assert!(
+        text.contains("## 1. The engine is the largest area"),
+        "{text}"
+    );
+    assert!(text.contains("Figure: 42 493 lines"), "{text}");
+    assert_eq!(read_code_note(root, None).unwrap().unwrap(), written);
+    assert_eq!(read_code_note(root, Some("M-01")).unwrap(), None);
+
+    code_note_set(root, Some("M-01"), steps.clone(), "lead").unwrap();
+    assert_eq!(
+        read_code_note(root, Some("M-01"))
+            .unwrap()
+            .unwrap()
+            .milestone
+            .as_deref(),
+        Some("M-01")
+    );
+
+    let mut bad = steps.clone();
+    bad[0].focus.chapter = "nowhere".into();
+    assert!(code_note_set(root, None, bad, "lead").is_err());
+    let mut bad = steps;
+    bad[1].focus.pair = Some(vec!["one".into()]);
+    assert!(code_note_set(root, None, bad, "lead").is_err());
+    assert!(code_note_set(root, None, Vec::new(), "lead").is_err());
+}
+
+#[test]
+fn the_diagnostics_show_the_problems_of_the_code_data() {
+    let dir = workspace();
+    let root = dir.path();
+    assert!(codebase_diagnostics(root).is_empty());
+
+    let codes = |root: &Path| -> Vec<(String, DiagnosticSeverity)> {
+        codebase_diagnostics(root)
+            .into_iter()
+            .map(|entry| (entry.code, entry.severity))
+            .collect()
+    };
+    code_snapshot(root, None, "lead").unwrap();
+    assert_eq!(
+        codes(root),
+        vec![
+            ("code-areas-unmapped".to_string(), DiagnosticSeverity::Info),
+            ("code-quality-missing".to_string(), DiagnosticSeverity::Info),
+        ]
+    );
+
+    put(root, AREAS_PATH, AREAS);
+    code_snapshot(root, None, "lead").unwrap();
+    assert_eq!(
+        codes(root)[0],
+        (
+            "code-areas-unmapped".to_string(),
+            DiagnosticSeverity::Warning
+        )
+    );
+
+    put(root, AREAS_PATH, "{ not json");
+    assert_eq!(
+        codes(root),
+        vec![("code-areas-invalid".to_string(), DiagnosticSeverity::Error)]
+    );
+    assert!(code_snapshot(root, None, "lead").is_err());
+}
+
+/// Compare the snapshot of a real workspace with the figures of another tool.
+/// The test computes only: it writes nothing in that workspace.
+///
+/// `LMBRAIN_CODE_COMPARE_ROOT` is the workspace. `LMBRAIN_CODE_COMPARE_AREAS`
+/// is an area map to use in place of the one of the workspace.
+#[test]
+#[ignore = "Needs LMBRAIN_CODE_COMPARE_ROOT; prints the figures of a real workspace."]
+fn print_the_snapshot_of_a_real_workspace() {
+    let Ok(root) = std::env::var("LMBRAIN_CODE_COMPARE_ROOT") else {
+        return;
+    };
+    let root = Path::new(&root);
+    let config = match std::env::var("LMBRAIN_CODE_COMPARE_AREAS") {
+        Ok(path) => serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap(),
+        Err(_) => load_areas(root).unwrap(),
+    };
+    let snapshot = compute_snapshot(root, &config).unwrap();
+    println!(
+        "totals {}",
+        serde_json::to_string(&snapshot.totals).unwrap()
+    );
+    for row in &snapshot.languages {
+        println!(
+            "language,{},{},{},{},{},{}",
+            row.language, row.category, row.files, row.code, row.comments, row.blanks
+        );
+    }
+    for area in &snapshot.areas {
+        println!(
+            "area,{},{},{},{},{}",
+            area.id, area.files, area.code, area.test_code, area.tests
+        );
+        for share in &area.languages {
+            println!(
+                "area-language,{},{}",
+                area.id,
+                serde_json::to_string(share).unwrap()
+            );
+        }
+    }
+    let unmapped: Vec<&str> = snapshot
+        .files
+        .iter()
+        .filter(|file| file.category == "prod" && file.area.is_none())
+        .map(|file| file.path.as_str())
+        .collect();
+    println!("unmapped {} {unmapped:?}", unmapped.len());
+    println!(
+        "dependencies {}",
+        serde_json::to_string(&snapshot.dependencies).unwrap()
+    );
+    println!(
+        "quality {}",
+        snapshot.quality.as_ref().map_or_else(
+            || snapshot.quality_missing.clone().unwrap_or_default(),
+            |quality| format!(
+                "functions {} dead {} health {}",
+                quality.functions,
+                quality.dead_functions,
+                serde_json::to_string(&quality.health).unwrap()
+            ),
+        )
+    );
+}

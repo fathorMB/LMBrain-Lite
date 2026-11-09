@@ -681,7 +681,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
 
 // ─── Writing ──────────────────────────────────────────────────────
 
-fn ensure_kit(guard: &PathGuard) -> Result<(), LiteError> {
+pub(crate) fn ensure_kit(guard: &PathGuard) -> Result<(), LiteError> {
     if !guard.root().join(KIT_DIR).is_dir() {
         return Err(LiteError::NotFound(format!(
             "{KIT_DIR} does not exist under {}",

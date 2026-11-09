@@ -50,6 +50,21 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "description": "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`."
   },
   {
+    "name": "lite_code_snapshot",
+    "category": "Lite",
+    "description": "Compute the code analysis snapshot of the workspace and keep it in .lmbrain-lite/codebase/. The snapshot has the lines by language and category, the tests, the areas of codebase/areas.json, the git churn and change coupling, the dependencies, and the quality data of the tokensave index if there is one. With `milestone`, the snapshot is also kept as the record of that milestone. A milestone that goes to `done` gets its snapshot automatically. With `rebuild_history: true`, the tool makes no new snapshot: it recreates the snapshots of the past milestones from the `commit` lines of the kit log, and gives all the snapshots the areas of the current area map."
+  },
+  {
+    "name": "lite_code_metric_set",
+    "category": "Lite",
+    "description": "Set a custom metric of the code analysis: a figure that the sidecar cannot compute, for example a benchmark result or a bundle size. The metric is kept in .lmbrain-lite/codebase/metrics.json and each new snapshot records its value. Set `value` to null to remove the metric."
+  },
+  {
+    "name": "lite_code_note_set",
+    "category": "Lite",
+    "description": "Write the notes of the lead for a code snapshot: 1 to 12 steps that tell the operator what the figures mean. Each step points to a place of the code analysis page. The new notes replace the old ones. With `milestone`, the notes are for the snapshot of that milestone. With no milestone, they are for the current snapshot."
+  },
+  {
     "name": "lite_milestones_reorder",
     "category": "Lite",
     "description": "Set milestone priorities: the listed ids come first in the given order, the rest keep their relative order after them."

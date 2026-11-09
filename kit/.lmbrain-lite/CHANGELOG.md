@@ -15,6 +15,10 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `UPGRADING.md`: `codex` is valid again in `HARNESSES.json`. The Antigravity entry of an earlier version stays until the operator removes it (#31).
 - `.gitignore`: the new `runtime/` folder is ignored. The sidecar keeps one presence file there for each connection (#32).
 - `mcp/README.md`: a new **The presence file** section. `OPERATOR.md`: the **MCP** chip of the top bar (#32).
+- `codebase/areas.json`: a new file that the project owns, with an empty area map. The migration adds it when it is missing and never replaces it (#35).
+- `AGENT.md`: a new **Code analysis** section. The lead keeps the area map, writes the notes at each milestone close, and records the custom metrics (#35).
+- `mcp/README.md`: the tools `lite_code_snapshot`, `lite_code_metric_set` and `lite_code_note_set`, and a new **The code analysis** section. `OPERATOR.md` and `README.md`: the Code analysis page and the `codebase/` directory (#35).
+- `UPGRADING.md`: how a project with its own statistics script moves to the code analysis of the kit (#35).
 
 ## 0.2.3 — 2026-11-09
 

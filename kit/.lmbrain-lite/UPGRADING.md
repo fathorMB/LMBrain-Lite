@@ -59,3 +59,24 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 6. Open the workspace in the app. If a file is missing, Pulse shows a diagnostic.
 
 The kit of the app is in the installation directory of the app, in `kit/.lmbrain-lite/`. On Windows, for the installer for one user: `%LOCALAPPDATA%\Programs\LMBrain Lite\kit\.lmbrain-lite\`.
+
+### The code analysis
+
+Version 1.0.0 adds the directory `codebase/`. The migration makes `codebase/areas.json` with an empty area map. It does not change an area map that is there.
+
+The first snapshot is made when the lead calls `lite_code_snapshot`, or when a milestone goes to `done`. No more steps are necessary.
+
+If the project has its own script for code statistics, do these steps to replace it:
+
+1. Move the area list of the script into the `areas` key of `codebase/areas.json`. Each area keeps its `id`, `name`, `description` and `patterns`.
+2. Put the folders of experiments in `categories.spike`. Put the build and support files that are not in `scripts/`, `tools/` or `.github/` in `categories.tooling`.
+3. Record the figures that only the project can compute with `lite_code_metric_set`. An example is the number of chapters of a manual.
+4. Call `lite_code_snapshot` with `rebuild_history: true`. The tool makes one snapshot for each milestone that has a `commit` line in the log. A milestone without a `commit` line is listed in the result as skipped.
+5. Compare the totals with the totals of the script. Then delete the script and its data files.
+
+Small differences are usual, because the line counters are different:
+
+- The kit counts more languages than a list of file extensions.
+- The kit counts the Markdown text as comment lines, not as code lines.
+- The kit also counts the new files that git does not track.
+- The kit reads the manifests in all the directories. Thus the dependency totals include the experiments.

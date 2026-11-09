@@ -45,6 +45,16 @@ The app builds a code index with tokensave and registers the `tokensave` MCP ser
 
 If the digest shows the `code-index-missing` diagnostic, read the files directly. Do not try to repair the index.
 
+## Code analysis
+
+The sidecar computes a snapshot of the code: the lines, the tests, the areas, the git history, the dependencies and the quality data. The operator reads it on the **Code analysis** page. When you set a milestone to `done`, the sidecar makes the snapshot of that milestone automatically. You keep the parts that need judgement:
+
+- **The area map.** `codebase/areas.json` gives each source file a product area. When the result of a snapshot lists unmapped files, add a pattern for them. Use `lite_code_snapshot` to see the result. After a change to the area map, call `lite_code_snapshot` with `rebuild_history: true`.
+- **The notes.** At each milestone close, call `lite_code_note_set` with the milestone. Write 3 to 6 steps: what changed, where the risk is, what to do next. Each step points to one place of the page.
+- **The custom metrics.** If the project has a figure that the sidecar cannot compute, record it with `lite_code_metric_set`. Examples are a benchmark result and a bundle size.
+
+Commit the files of `codebase/` together with the milestone. If the result of `lite_milestone_status` has `code_snapshot_warning`, correct the cause and call `lite_code_snapshot` with the milestone.
+
 ## Delegation
 
 You can give the simpler tasks of a milestone to a sub-agent of your own host. Use the sub-agent mechanism of the host. The app does not start sub-agents.
@@ -139,6 +149,7 @@ Use `dream_capture` only when the operator invites you to a rest session or a dr
   skills/             procedures
   design/             HTML mockups that the operator adds
   reports/            kit feedback report
+  codebase/           the code analysis: you edit areas.json, the tools write the other files
   WRITING.md          the writing rules (kit file, do not edit)
 ```
 
