@@ -35,7 +35,7 @@ import {
   type CodePoint,
   type Lens,
 } from "./model";
-import { takeCodeAnalysisTarget } from "./target";
+import { takeCodeAnalysisFile, takeCodeAnalysisTarget } from "./target";
 import { useCodeAnalysis } from "./useCodeAnalysis";
 
 const PLAY_STEP_MS = 900;
@@ -90,6 +90,7 @@ function Explorer({ points }: { points: CodePoint[] }) {
   const last = points.length - 1;
   // A link from Pulse or from the Roadmap can ask for a milestone.
   const [target] = useState(() => takeCodeAnalysisTarget());
+  const [fileTarget] = useState(() => takeCodeAnalysisFile());
   const [picked, setPicked] = useState<number | null>(null);
   const targetIndex = target ? points.findIndex((point) => point.milestone === target) : -1;
   const index = Math.max(0, Math.min(last, picked ?? (targetIndex >= 0 ? targetIndex : last)));
@@ -97,9 +98,9 @@ function Explorer({ points }: { points: CodePoint[] }) {
   const [chapter, setChapter] = useState<Chapter>("map");
   const [lens, setLens] = useState<Lens>("area");
   const [zoom, setZoom] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(fileTarget);
   const [focus, setFocus] = useState<Focus>(NO_FOCUS);
-  const [tab, setTab] = useState<"tour" | "details">("tour");
+  const [tab, setTab] = useState<"tour" | "details">(fileTarget ? "details" : "tour");
   const [tour, setTour] = useState<{ key: string; step: number }>({ key: "", step: 0 });
   const [wantPlay, setWantPlay] = useState(false);
   const [stageRef, stageSize] = useElementSize<HTMLDivElement>();
