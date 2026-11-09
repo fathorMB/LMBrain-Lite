@@ -48,6 +48,19 @@ const missingStatus: HarnessStatus = {
   self_updatable: true,
 };
 
+const codexStatus: HarnessStatus = {
+  host: "codex",
+  label: "Codex",
+  state: "installed",
+  executable: "C:\\Tools\\codex.cmd",
+  version: "0.144.1",
+  detail: null,
+  probed_at: "2026-07-11T10:00:00+02:00",
+  install_url: "https://example.com/codex",
+  install_command: "npm install -g @openai/codex",
+  self_updatable: true,
+};
+
 describe("HarnessesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -64,6 +77,18 @@ describe("HarnessesView", () => {
     expect(screen.getAllByRole("button", { name: "Check & update" })).toHaveLength(1);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(probeHarnesses).toHaveBeenCalledWith();
+  });
+
+  it("shows Codex beside Claude Code, each with its own update", async () => {
+    vi.mocked(probeHarnesses).mockResolvedValue([...statuses, codexStatus]);
+    render(<HarnessesView />);
+
+    await screen.findByText("0.144.1");
+    expect(screen.getByText("Claude Code")).toBeDefined();
+    expect(screen.getByText("Codex")).toBeDefined();
+    expect(screen.getByTitle("C:\\Tools\\codex.cmd")).toBeDefined();
+    expect(screen.getAllByRole("button", { name: "Check & update" })).toHaveLength(2);
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("shows missing-install guidance and copies the install command", async () => {

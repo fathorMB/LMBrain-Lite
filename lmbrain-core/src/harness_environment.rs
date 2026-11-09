@@ -15,6 +15,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use toml_edit::{value, Array, DocumentMut, Item};
 
 use crate::harness_manifest::{
     canonical_manifest_digest, load_harness_manifest, workspace_identity, BrowserMcpCapability,
@@ -407,6 +408,52 @@ pub struct LspReadiness {
     pub state: CapabilityState,
 }
 
+/// The project-local Codex configuration, relative to the workspace root.
+pub const CODEX_PROJECT_CONFIG_PATH: &str = ".codex/config.toml";
+
+/// Build the `.codex/config.toml` content that registers the `lmbrain-lite`
+/// server (#31). Every other key, table and server is kept as written, with
+/// its comments. The build is idempotent: a file that already carries the
+/// same command and root comes back byte for byte.
+pub fn build_codex_project_config(
+    existing: Option<&str>,
+    command: &str,
+    root: &str,
+) -> Result<String, String> {
+    if let Some(detail) = codex_conflict(existing) {
+        return Err(detail);
+    }
+    let mut doc = match existing {
+        Some(text) if !text.trim().is_empty() => text
+            .parse::<DocumentMut>()
+            .map_err(|error| error.to_string())?,
+        _ => DocumentMut::new(),
+    };
+    let current = doc
+        .get("mcp_servers")
+        .and_then(|servers| servers.get("lmbrain-lite"));
+    let same_command = current
+        .and_then(|entry| entry.get("command"))
+        .and_then(Item::as_str)
+        == Some(command);
+    let same_args = current
+        .and_then(|entry| entry.get("args"))
+        .and_then(Item::as_array)
+        .is_some_and(|args| {
+            args.iter().map(|arg| arg.as_str()).collect::<Vec<_>>()
+                == vec![Some("--root"), Some(root)]
+        });
+    if same_command && same_args {
+        return Ok(existing.unwrap_or_default().to_string());
+    }
+    doc["mcp_servers"]["lmbrain-lite"]["command"] = value(command);
+    let mut args = Array::new();
+    args.push("--root");
+    args.push(root);
+    doc["mcp_servers"]["lmbrain-lite"]["args"] = value(args);
+    Ok(doc.to_string())
+}
+
 /// Discovery-only readiness of the governed browser capability (#86): reports
 /// the pre-provisioned Playwright MCP package and browser runtime without
 /// executing anything. Absence or failure is never reported as active.
@@ -529,6 +576,18 @@ fn plan_native_file(
 ) -> NativeFilePreview {
     let root_text = root.to_string_lossy();
     let (relative, owned, proposed) = match host {
+        HarnessHost::Codex => {
+            let path = CODEX_PROJECT_CONFIG_PATH;
+            let existing = read_optional(root.join(path));
+            if let Some(detail) = codex_conflict(existing.as_deref()) {
+                return conflict(path, vec!["mcp_servers.lmbrain-lite"], &detail);
+            }
+            (
+                path,
+                vec!["mcp_servers.lmbrain-lite"],
+                build_codex_project_config(existing.as_deref(), command, &root_text),
+            )
+        }
         HarnessHost::ClaudeCode => {
             let path = ".mcp.json";
             let existing = read_optional(root.join(path));
@@ -577,6 +636,27 @@ fn plan_native_file(
             }
         }
     }
+}
+
+/// Why the planner cannot own `mcp_servers.lmbrain-lite` in a Codex file:
+/// the TOML does not parse, or a path the app must write through is not a
+/// table. `None` when the file is absent or usable.
+fn codex_conflict(source: Option<&str>) -> Option<String> {
+    let source = source?;
+    let document = match source.parse::<DocumentMut>() {
+        Ok(document) => document,
+        Err(error) => return Some(format!("invalid Codex TOML: {error}")),
+    };
+    let servers = document.get("mcp_servers")?;
+    let Some(servers) = servers.as_table_like() else {
+        return Some("mcp_servers must be a TOML table".into());
+    };
+    if let Some(item) = servers.get("lmbrain-lite") {
+        if !item.is_table_like() {
+            return Some("mcp_servers.lmbrain-lite must be a TOML table".into());
+        }
+    }
+    None
 }
 
 fn conflict(path: &str, owned: Vec<&str>, detail: &str) -> NativeFilePreview {
@@ -1018,6 +1098,14 @@ fn render(
 ) -> Result<(String, String), String> {
     let root_text = root.to_string_lossy();
     let (relative, result) = match host {
+        HarnessHost::Codex => (
+            CODEX_PROJECT_CONFIG_PATH,
+            build_codex_project_config(
+                read_optional(root.join(CODEX_PROJECT_CONFIG_PATH)).as_deref(),
+                command,
+                &root_text,
+            ),
+        ),
         HarnessHost::ClaudeCode => (
             ".mcp.json",
             build_claude_mcp_config(
@@ -1095,6 +1183,87 @@ impl Drop for ApplyLock {
 mod tests {
     use super::*;
     use crate::harness_manifest::{set_harness_manifest, HarnessManifest};
+
+    #[test]
+    fn codex_project_config_registers_the_server_and_keeps_the_rest() {
+        let created = build_codex_project_config(None, "/bin/lmbrain-lite-mcp", "/ws").unwrap();
+        let doc = created.parse::<DocumentMut>().unwrap();
+        let entry = &doc["mcp_servers"]["lmbrain-lite"];
+        assert_eq!(entry["command"].as_str(), Some("/bin/lmbrain-lite-mcp"));
+        let args = entry["args"].as_array().unwrap();
+        assert_eq!(args.get(0).unwrap().as_str(), Some("--root"));
+        assert_eq!(args.get(1).unwrap().as_str(), Some("/ws"));
+
+        let existing = "# operator notes\nmodel = \"sol\"\n\n[mcp_servers.other]\ncommand = \"other-mcp\"\n\n[profiles.default]\napproval_policy = \"never\"\n";
+        let merged = build_codex_project_config(Some(existing), "lmbrain-lite-mcp", "/ws").unwrap();
+        assert!(merged.starts_with("# operator notes\n"), "{merged}");
+        let doc = merged.parse::<DocumentMut>().unwrap();
+        assert_eq!(doc["model"].as_str(), Some("sol"));
+        assert_eq!(doc["mcp_servers"]["other"]["command"].as_str(), Some("other-mcp"));
+        assert_eq!(doc["profiles"]["default"]["approval_policy"].as_str(), Some("never"));
+        assert_eq!(doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(), Some("lmbrain-lite-mcp"));
+
+        // A second build changes nothing, and a new root rewrites only the entry.
+        assert_eq!(build_codex_project_config(Some(&merged), "lmbrain-lite-mcp", "/ws").unwrap(), merged);
+        let moved = build_codex_project_config(Some(&merged), "lmbrain-lite-mcp", "/main").unwrap();
+        let doc = moved.parse::<DocumentMut>().unwrap();
+        assert_eq!(
+            doc["mcp_servers"]["lmbrain-lite"]["args"].as_array().unwrap().get(1).unwrap().as_str(),
+            Some("/main")
+        );
+        assert_eq!(doc["mcp_servers"]["other"]["command"].as_str(), Some("other-mcp"));
+    }
+
+    #[test]
+    fn codex_project_config_refuses_a_file_it_cannot_own() {
+        assert!(build_codex_project_config(Some("not = [toml"), "c", "/ws").is_err());
+        assert!(build_codex_project_config(Some("mcp_servers = 3\n"), "c", "/ws").is_err());
+        assert!(build_codex_project_config(Some("[mcp_servers]\nlmbrain-lite = \"x\"\n"), "c", "/ws").is_err());
+    }
+
+    #[test]
+    fn a_codex_host_plans_and_applies_its_project_config() {
+        let dir = workspace();
+        let store_path = store(&dir);
+        fs::create_dir_all(dir.path().join(".codex")).unwrap();
+        fs::write(
+            dir.path().join(CODEX_PROJECT_CONFIG_PATH),
+            "model = \"sol\"\n",
+        )
+        .unwrap();
+        set_harness_manifest(
+            dir.path(),
+            &manifest(json!({"schema_version":1,"hosts":{"claude-code":{"enabled":true},"codex":{"enabled":true}}})),
+        )
+        .unwrap();
+        let plan = plan_harness_configuration(dir.path(), "lmbrain-lite-mcp").unwrap();
+        let codex = plan.hosts.iter().find(|host| host.host == HarnessHost::Codex).unwrap();
+        assert_eq!(codex.native_files[0].path, CODEX_PROJECT_CONFIG_PATH);
+        assert_eq!(codex.native_files[0].action, PreviewAction::Changed);
+        assert_eq!(codex.native_files[0].owned_paths, vec!["mcp_servers.lmbrain-lite"]);
+        assert!(!codex.supported_capabilities.iter().any(|name| name == "browser-mcp"));
+
+        approve_harness_manifest(dir.path(), &store_path, &plan.manifest_digest, "operator").unwrap();
+        apply_approved_harness_configuration(
+            dir.path(),
+            &store_path,
+            "lmbrain-lite-mcp",
+            &plan.manifest_digest,
+            "operator",
+        )
+        .unwrap();
+        let written = fs::read_to_string(dir.path().join(CODEX_PROJECT_CONFIG_PATH)).unwrap();
+        let doc = written.parse::<DocumentMut>().unwrap();
+        assert_eq!(doc["model"].as_str(), Some("sol"));
+        assert_eq!(doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(), Some("lmbrain-lite-mcp"));
+        assert!(dir.path().join(".mcp.json").is_file());
+
+        // Apply writes the canonical root, so the second plan reads it the same way.
+        let canonical = dir.path().canonicalize().unwrap();
+        let again = plan_harness_configuration(&canonical, "lmbrain-lite-mcp").unwrap();
+        let codex = again.hosts.iter().find(|host| host.host == HarnessHost::Codex).unwrap();
+        assert_eq!(codex.native_files[0].action, PreviewAction::Preserved);
+    }
 
     fn workspace() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

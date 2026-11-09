@@ -11,6 +11,8 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `templates/subagent-brief.md` and `templates/carve-out-prompt.md` are deleted (#29).
 - `UPGRADING.md`: a new **Upgrade to 1.0.0** section. The migration deletes `subagents/` and the two templates, and it logs the deletion. It stops and names a request that is still `dispatched`. A `HARNESSES.json` that declares `diorama` or the `app-hosted` browser mode gets a named error (#29, #30).
 - `WRITING.md`: the list of brain text has no sub-agent requests and briefs.
+- `OPERATOR.md` and `mcp/README.md`: the supported hosts are Claude Code and Codex. The app writes `.codex/config.toml` for Codex and adds the trust entry for the workspace. Antigravity is removed. A worktree gets the two registration files (#31).
+- `UPGRADING.md`: `codex` is valid again in `HARNESSES.json`. The Antigravity entry of an earlier version stays until the operator removes it (#31).
 
 ## 0.2.3 — 2026-11-09
 

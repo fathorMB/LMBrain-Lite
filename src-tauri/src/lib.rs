@@ -49,9 +49,22 @@ fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 fn register_agent_hosts(root: &Path) {
     // Best-effort: never block opening a workspace if a registration cannot be written.
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
-    let _ = commands::mcp_registration::register_mcp_server(root, &mcp_command);
-    let _ = commands::antigravity_registration::register_antigravity_mcp_server(root, &mcp_command);
+    register_host_files(root, root, &mcp_command);
+    // A linked worktree that the app made keeps its registration current:
+    // the binary can move between two versions of the app.
+    for worktree in commands::worktrees::app_worktree_dirs(root) {
+        register_host_files(&worktree, root, &mcp_command);
+    }
     let _ = commands::agents_md::scaffold_agents_md(root);
+}
+
+/// The two registration files of the supported hosts (#31), written into
+/// `dir` with `--root` at `root`: `.mcp.json` for Claude Code,
+/// `.codex/config.toml` plus the Codex trust entry for Codex.
+fn register_host_files(dir: &Path, root: &Path, mcp_command: &str) {
+    let _ = commands::mcp_registration::register_mcp_server_in(dir, mcp_command, root);
+    let _ = commands::codex_registration::register_codex_mcp_server_in(dir, mcp_command, root);
+    let _ = commands::codex_registration::ensure_codex_workspace_trusted(dir);
 }
 
 // ─── Workspace ────────────────────────────────────────────────────
@@ -505,7 +518,12 @@ fn create_git_worktree(
     branch: String,
 ) -> Result<commands::git_details::GitWorktree, String> {
     let root = workspace_root(&state)?;
-    commands::worktrees::create_worktree(&root, &branch)
+    let worktree = commands::worktrees::create_worktree(&root, &branch)?;
+    // Both hosts read their registration from the directory they start in.
+    // In a worktree it points at the main tree, the one project state.
+    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+    register_host_files(Path::new(&worktree.path), &root, &mcp_command);
+    Ok(worktree)
 }
 
 #[tauri::command(async)]

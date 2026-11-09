@@ -5,7 +5,7 @@
 
 LMBrain Lite is a local-first desktop workspace for software projects run by **one lead agent**. Project state lives in readable Markdown under `.lmbrain-lite/`; the desktop app turns it into a pulse, a roadmap with progress, a wiki, and Project Memory for inspected external repositories.
 
-The app starts no agent. You start **Claude Code** in your own terminal, and the app registers the `lite_*` tools for it in `.mcp.json`. The lead can give the simpler tasks to a less powerful model of its own host.
+The app starts no agent. You start **Claude Code** or **Codex** in your own terminal. The app registers the `lite_*` tools for both: in `.mcp.json` for Claude Code, and in `.codex/config.toml` for Codex. The lead can give the simpler tasks to a less powerful model of its own host.
 
 It is the slim sibling of [LMBrain](https://github.com/fathorMB/LMBrain): no specs, reviews, debts, decisions, or agent profiles. Work management stops at the roadmap. Milestones hold tasks with checkboxes; an append-only log records what the agent did; the operator keeps one control: approving milestones.
 
@@ -24,7 +24,7 @@ Installed builds bundle the `lmbrain-lite-mcp` sidecar and the kit. No account, 
 
 1. Launch LMBrain Lite and choose a repository folder.
 2. If it has no `.lmbrain-lite/`, select **Initialize LMBrain Lite kit**. If it is an LMBrain standard project (`.lmbrain/`), the app offers **Take over as a Lite project** instead: it shows what the standard kit holds and what Lite will not carry (reviews, debts, decisions, agent profiles, handoffs, MCP specs, the contract), initializes the Lite kit beside the untouched `.lmbrain/`, carries `knowledge/`, `skills/`, `design/` and `reports/`, and then Pulse offers the prompt with which the lead converts the roadmap, specs and status through the `lite_*` tools.
-3. Open a terminal at the root of the repository, run `claude`, and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
+3. Open a terminal at the root of the repository, run `claude` or `codex`, and give it `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
 4. Approve the first milestone on **Roadmap**. Watch **Pulse** while the agent works.
 
 ## Layout

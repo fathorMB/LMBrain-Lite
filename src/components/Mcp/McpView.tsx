@@ -5,9 +5,13 @@ import { LMBRAIN_MCP_TOOLS } from "../../lib/mcpCatalog";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
 
-const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code" };
+// The app registers the server for both hosts on every open (#31), also
+// when HARNESSES.json declares only one of them.
+const REGISTERED_HOSTS = ["claude-code", "codex"] as const;
+const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
 const HOST_FILES: Record<string, string> = {
   "claude-code": ".mcp.json → mcpServers.lmbrain-lite",
+  codex: ".codex/config.toml → mcp_servers.lmbrain-lite",
 };
 
 export function McpView() {
@@ -46,8 +50,9 @@ export function McpView() {
               Written into the repository every time the workspace opens. Agents get the <code>lite_*</code> tools without any setup.
             </p>
             <div className="lt-list">
-              {(plan?.hosts ?? [{ host: "claude-code" }]).map((host) => {
-                const ready = "ready" in host ? host.ready : null;
+              {REGISTERED_HOSTS.map((name) => {
+                const host = { host: name };
+                const ready = plan?.hosts.find((planned) => planned.host === name)?.ready ?? null;
                 return (
                   <div className="lt-item" key={host.host}>
                     <span className="lt-chip">

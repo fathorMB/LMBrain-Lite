@@ -66,7 +66,7 @@ impl Drop for HarnessUpdateLease {
 }
 
 pub fn probe_all() -> Vec<HarnessStatus> {
-    [AgentHost::Claude]
+    [AgentHost::Claude, AgentHost::Codex]
         .into_iter()
         .map(|host| probe_harness(&host))
         .collect()
@@ -348,6 +348,12 @@ pub fn resolve_harness(host: &AgentHost) -> Resolution {
                 detail: "`claude` was not found on PATH".into(),
             },
         },
+        AgentHost::Codex => match command_on_path("codex") {
+            Some(executable) => Resolution::Found { executable },
+            None => Resolution::Missing {
+                detail: "`codex` was not found on PATH".into(),
+            },
+        },
     }
 }
 
@@ -355,13 +361,14 @@ pub fn resolve_harness(host: &AgentHost) -> Resolution {
 /// the app never updates this harness.
 fn update_args(host: &AgentHost) -> Option<&'static [&'static str]> {
     match host {
-        AgentHost::Claude => Some(&["update"]),
+        AgentHost::Claude | AgentHost::Codex => Some(&["update"]),
     }
 }
 
 fn harness_label(host: &AgentHost) -> &'static str {
     match host {
         AgentHost::Claude => "Claude Code",
+        AgentHost::Codex => "Codex",
     }
 }
 
@@ -370,6 +377,10 @@ fn install_guidance(host: &AgentHost) -> (&'static str, &'static str) {
         AgentHost::Claude => (
             "https://docs.anthropic.com/en/docs/claude-code/getting-started",
             "npm install -g @anthropic-ai/claude-code",
+        ),
+        AgentHost::Codex => (
+            "https://github.com/openai/codex#installing-and-running-codex-cli",
+            "npm install -g @openai/codex",
         ),
     }
 }
@@ -440,7 +451,7 @@ mod tests {
             parse_version("2.1.206 (Claude Code)"),
             Some("2.1.206".into())
         );
-        assert_eq!(parse_version("some-cli 0.144.1"), Some("0.144.1".into()));
+        assert_eq!(parse_version("codex-cli 0.144.1"), Some("0.144.1".into()));
         assert_eq!(parse_version("0.79.10"), Some("0.79.10".into()));
         assert_eq!(parse_version("not a version"), None);
     }
@@ -448,6 +459,7 @@ mod tests {
     #[test]
     fn updater_arguments_are_fixed_and_host_specific() {
         assert_eq!(update_args(&AgentHost::Claude), Some(&["update"][..]));
+        assert_eq!(update_args(&AgentHost::Codex), Some(&["update"][..]));
     }
 
     #[test]
@@ -455,14 +467,17 @@ mod tests {
         let manager = HarnessManager::new();
         let lease = manager.try_begin(&AgentHost::Claude).unwrap();
         assert!(manager.try_begin(&AgentHost::Claude).is_err());
+        assert!(manager.try_begin(&AgentHost::Codex).is_err());
         drop(lease);
         assert!(manager.try_begin(&AgentHost::Claude).is_ok());
     }
 
     #[test]
     fn install_guidance_never_uses_elevation() {
-        let (_, command) = install_guidance(&AgentHost::Claude);
-        assert!(!command.contains("sudo"));
+        for host in [AgentHost::Claude, AgentHost::Codex] {
+            let (_, command) = install_guidance(&host);
+            assert!(!command.contains("sudo"));
+        }
     }
 
     #[test]
@@ -563,7 +578,7 @@ mod tests {
     #[ignore = "manual read-only smoke test for operator-installed harnesses"]
     fn probes_operator_installed_harnesses() {
         let statuses = super::probe_all();
-        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses.len(), 2);
         for status in statuses {
             eprintln!(
                 "{}: {:?} {:?} {:?}",

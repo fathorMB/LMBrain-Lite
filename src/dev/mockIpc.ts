@@ -34,6 +34,19 @@ const visualHarnesses = [
     probed_at: "2026-07-11T10:00:00+02:00",
     install_url: "https://example.com/claude",
     install_command: "npm install -g @anthropic-ai/claude-code",
+    self_updatable: true,
+  },
+  {
+    host: "codex",
+    label: "Codex",
+    state: "missing",
+    executable: null,
+    version: null,
+    detail: "`codex` was not found on PATH",
+    probed_at: "2026-07-11T10:00:00+02:00",
+    install_url: "https://github.com/openai/codex#installing-and-running-codex-cli",
+    install_command: "npm install -g @openai/codex",
+    self_updatable: true,
   },
 ];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:

@@ -30,6 +30,9 @@ pub struct HarnessManifest {
 #[serde(rename_all = "kebab-case")]
 pub enum HarnessHost {
     ClaudeCode,
+    /// Back in 1.0.0 (#31) as a registered host: the app writes
+    /// `.codex/config.toml` and probes the CLI, and starts nothing.
+    Codex,
 }
 
 /// Hosts a previous LMBrain Lite release accepted in `HARNESSES.json` and a
@@ -42,11 +45,6 @@ pub const REMOVED_HARNESS_HOSTS: &[RemovedHarnessHost] = &[
         key: "open-code",
         removed_in: "0.1.1",
         guidance: "LMBrain will not modify any existing opencode.json file.",
-    },
-    RemovedHarnessHost {
-        key: "codex",
-        removed_in: "0.2.0",
-        guidance: "LMBrain Lite no longer writes .codex/config.toml or the Codex trust entry.",
     },
     RemovedHarnessHost {
         key: "pi",
@@ -389,6 +387,7 @@ fn issue(
 fn host_name(host: HarnessHost) -> &'static str {
     match host {
         HarnessHost::ClaudeCode => "claude-code",
+        HarnessHost::Codex => "codex",
     }
 }
 
@@ -565,11 +564,12 @@ mod tests {
         }
     }
 
-    /// A manifest written for 0.1.x that still declares `codex` or `pi` must
-    /// name the host, the section to delete and the version that dropped it,
-    /// not fail as an unknown enum variant (#19).
+    /// A manifest written for 0.1.x that still declares `pi` must name the
+    /// host, the section to delete and the version that dropped it, not fail
+    /// as an unknown enum variant (#19). `codex` is a host again (#31), so the
+    /// same manifest no longer reports it.
     #[test]
-    fn reports_named_actionable_errors_for_codex_and_pi_hosts() {
+    fn reports_a_named_actionable_error_for_the_pi_host_and_accepts_codex() {
         let error = parse_harness_manifest(
             r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true},"codex":{"enabled":true},"pi":{"enabled":false}}}"#,
         )
@@ -577,13 +577,18 @@ mod tests {
         let HarnessManifestError::Validation(issues) = error else {
             panic!("expected a validation error, got {error:?}");
         };
-        assert_eq!(issues.len(), 2);
-        for (issue, host) in issues.iter().zip(["codex", "pi"]) {
-            assert_eq!(issue.path, format!("hosts.{host}"));
-            assert!(issue.message.contains(&format!("host '{host}' is no longer supported")), "{}", issue.message);
-            assert!(issue.message.contains(&format!("Delete the `hosts.{host}` section")), "{}", issue.message);
-            assert!(issue.message.contains("removed in 0.2.0"), "{}", issue.message);
-        }
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        let issue = &issues[0];
+        assert_eq!(issue.path, "hosts.pi");
+        assert!(issue.message.contains("host 'pi' is no longer supported"), "{}", issue.message);
+        assert!(issue.message.contains("Delete the `hosts.pi` section"), "{}", issue.message);
+        assert!(issue.message.contains("removed in 0.2.0"), "{}", issue.message);
+
+        let both = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true},"codex":{"enabled":true}}}"#,
+        )
+        .unwrap();
+        assert!(both.hosts.contains_key(&HarnessHost::Codex));
 
         // A manifest without a removed host is untouched by the check.
         let clean = parse_harness_manifest(
@@ -668,15 +673,15 @@ mod tests {
             assert!(parse_harness_manifest(rejected).is_err(), "{rejected}");
         }
 
-        // Phase 1 restricts the capability to the Claude Code host; a removed
-        // host is refused before the capability is even inspected.
+        // Phase 1 restricts the capability to the Claude Code host: under
+        // codex it is refused by name, not ignored.
         let misplaced = parse_harness_manifest(
             r#"{"schema_version":1,"hosts":{"codex":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"isolated"}}}}"#,
         );
         assert!(matches!(
             misplaced,
             Err(HarnessManifestError::Validation(issues))
-                if issues.iter().any(|issue| issue.path == "hosts.codex")
+                if issues.iter().any(|issue| issue.path == "hosts.codex.browser_mcp")
         ));
     }
 

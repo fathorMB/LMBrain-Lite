@@ -7,6 +7,7 @@ use ts_rs::TS;
 #[serde(rename_all = "lowercase")]
 pub enum AgentHost {
     Claude,
+    Codex,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
