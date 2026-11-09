@@ -804,9 +804,9 @@ mod tests {
         std::fs::write(&known, b"").unwrap();
         let on_path = dir.path().join("path-copy");
         let (found, source) =
-            resolve_tokensave(None, Some(on_path.clone()), &[known.clone()]).unwrap();
+            resolve_tokensave(None, Some(on_path.clone()), std::slice::from_ref(&known)).unwrap();
         assert_eq!((found, source), (on_path, TokensaveSource::Path));
-        let (found, source) = resolve_tokensave(None, None, &[known.clone()]).unwrap();
+        let (found, source) = resolve_tokensave(None, None, std::slice::from_ref(&known)).unwrap();
         assert_eq!((found, source), (known, TokensaveSource::WellKnown));
         let missing = resolve_tokensave(None, None, &[dir.path().join("none")]).unwrap_err();
         assert!(missing.contains("none"), "{missing}");

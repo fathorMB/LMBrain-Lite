@@ -303,9 +303,9 @@ export function TokensavePath({ onSaved }: { onSaved?: (settings: CodeIndexSetti
   };
 
   return (
-    <div className="lt-harness-path">
+    <div className="lt-code-index-path">
       <label htmlFor="tokensave-bin">tokensave path on this machine</label>
-      <div className="lt-harness-path-row">
+      <div className="lt-code-index-path-row">
         <input
           id="tokensave-bin"
           className="lt-input lt-input--mono"

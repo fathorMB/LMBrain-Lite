@@ -107,3 +107,27 @@
 .lt-code-index-chip:hover {
   border-color: var(--cyan);
 }
+.lt-code-index-setup p {
+  font-size: var(--text-sm, 13px);
+}
+.lt-code-index-path {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lt-code-index-path label {
+  color: var(--muted);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-path-row {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+}
+.lt-code-index-path-row .lt-input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+}

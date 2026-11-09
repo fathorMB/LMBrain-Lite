@@ -2,6 +2,15 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 0.2.3 — 2026-11-09
+
+- `WRITING.md`: new kit-owned file with the writing rules. The agents talk to the operator in Italian or English. All other text is in ASD-STE100 Simplified Technical English.
+- `AGENT.md`: rule 0 makes the writing rules mandatory. A new **Code navigation** section tells the lead to use the `tokensave` tools, and not to change the index.
+- `OPERATOR.md`: new **Code Index** and **Writing rules** sections.
+- `mcp/README.md`: the `tokensave` server entry, its ownership rule, and `writing_warnings`.
+- `templates/subagent-brief.md` and `templates/lead-bootstrap-prompt.md`: the writing rules, and the worktree note for the code index.
+- All kit-owned documents are rewritten in STE. The content of the rules does not change.
+
 ## 0.2.2 — 2026-09-18
 
 - `memory/README.md`: the new Project Memory area. Its README is kit-owned; all memory records are project-owned and survive migration.
