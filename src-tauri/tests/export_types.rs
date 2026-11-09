@@ -3,8 +3,8 @@ use ts_rs::TS;
 
 use lmbrain_core::insights::{
     ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence,
-    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime, Reliability,
-    StalledReport,
+    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime, RangeTotals,
+    Reliability, StalledReport,
 };
 use lmbrain_core::{
     CodeAreaDef, CodeAreaMatrix, CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns,
@@ -150,6 +150,7 @@ fn generate_typescript() -> String {
         ActorSplit::decl(),
         Cadence::decl(),
         Reliability::decl(),
+        RangeTotals::decl(),
         InsightsData::decl(),
         // Tauri models
         Skill::decl(),

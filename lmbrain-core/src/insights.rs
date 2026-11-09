@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::lite::{log_read, read_roadmap, LogEntry, Milestone};
@@ -144,9 +144,27 @@ pub struct Reliability {
     pub notes: Vec<String>,
 }
 
+/// The headline numbers of a range, for the KPI row and its deltas (#43).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, ts_rs::TS)]
+pub struct RangeTotals {
+    /// Timestamped log entries in the range.
+    pub entries: usize,
+    /// Days with at least one entry.
+    pub active_days: usize,
+    /// Milestones done in the range with a lead time.
+    pub done_milestones: usize,
+    pub median_lead_days: Option<f64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 pub struct InsightsData {
     pub generated_at: String,
+    /// The range in days of the activity, the actor split and the lead time.
+    /// `None`: the whole history. Stuck items and cadence are always now.
+    pub range_days: Option<u32>,
+    pub totals: RangeTotals,
+    /// The totals of the range just before this one. `None` without a range.
+    pub previous: Option<RangeTotals>,
     pub activity: ActivitySeries,
     pub lead_time: LeadTimeReport,
     pub stalled: StalledReport,
@@ -219,6 +237,121 @@ pub fn build_insights(root: &Path, now: NaiveDateTime) -> InsightsData {
     derive_insights(&entries, &roadmap.milestones, now)
 }
 
+/// Build the insights for the last `range_days` days, as of `now`. `None` or 0: the whole history.
+pub fn build_insights_in_range(
+    root: &Path,
+    now: NaiveDateTime,
+    range_days: Option<u32>,
+) -> InsightsData {
+    let entries = {
+        let mut newest_first = log_read(root, Some(usize::MAX));
+        newest_first.reverse();
+        newest_first
+    };
+    let roadmap = read_roadmap(root);
+    derive_insights_in_range(&entries, &roadmap.milestones, now, range_days)
+}
+
+fn median(values: &[f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mid = sorted.len() / 2;
+    Some(round1(if sorted.len() % 2 == 0 {
+        (sorted[mid - 1] + sorted[mid]) / 2.0
+    } else {
+        sorted[mid]
+    }))
+}
+
+/// The lead times of the milestones done in `[from, to)`.
+fn lead_time_between(
+    report: &LeadTimeReport,
+    from: NaiveDateTime,
+    to: NaiveDateTime,
+) -> LeadTimeReport {
+    let milestones: Vec<MilestoneLeadTime> = report
+        .milestones
+        .iter()
+        .filter(|m| parse_timestamp(&m.done_at).is_some_and(|at| at >= from && at < to))
+        .cloned()
+        .collect();
+    let days: Vec<f64> = milestones.iter().map(|m| m.days).collect();
+    LeadTimeReport {
+        median_days: median(&days),
+        denominator: milestones.len(),
+        low_confidence: milestones
+            .iter()
+            .filter(|m| m.confidence != "logged")
+            .count(),
+        milestones,
+        // An excluded milestone has no usable date, so no range can hold it.
+        excluded: Vec::new(),
+    }
+}
+
+fn entries_between(entries: &[LogEntry], from: NaiveDateTime, to: NaiveDateTime) -> Vec<LogEntry> {
+    entries
+        .iter()
+        .filter(|entry| parse_timestamp(&entry.timestamp).is_some_and(|at| at >= from && at < to))
+        .cloned()
+        .collect()
+}
+
+fn range_totals(entries: &[LogEntry], lead_time: &LeadTimeReport) -> RangeTotals {
+    let days: std::collections::BTreeSet<NaiveDate> = entries
+        .iter()
+        .filter_map(|entry| parse_timestamp(&entry.timestamp).map(|at| at.date()))
+        .collect();
+    RangeTotals {
+        entries: entries
+            .iter()
+            .filter(|entry| parse_timestamp(&entry.timestamp).is_some())
+            .count(),
+        active_days: days.len(),
+        done_milestones: lead_time.milestones.len(),
+        median_lead_days: lead_time.median_days,
+    }
+}
+
+/// The insights of the last `range_days` days (#43). The activity, the actor
+/// split and the lead time cover the range; stuck items, cadence and the
+/// reliability block describe the whole history, as of `now`. `previous`
+/// has the totals of the range just before, for the deltas.
+pub fn derive_insights_in_range(
+    entries: &[LogEntry],
+    milestones: &[Milestone],
+    now: NaiveDateTime,
+    range_days: Option<u32>,
+) -> InsightsData {
+    let full = derive_insights(entries, milestones, now);
+    let Some(range) = range_days.filter(|days| *days > 0) else {
+        return full;
+    };
+    let start = now - Duration::days(i64::from(range));
+    let before = start - Duration::days(i64::from(range));
+    // The end is open: an entry stamped in the current minute still counts.
+    let end = now + Duration::days(1);
+
+    let current = entries_between(entries, start, end);
+    let previous = entries_between(entries, before, start);
+    let windowed = derive_insights(&current, milestones, now);
+    let lead_time = lead_time_between(&full.lead_time, start, end);
+    let previous_lead = lead_time_between(&full.lead_time, before, start);
+
+    InsightsData {
+        range_days: Some(range),
+        totals: range_totals(&current, &lead_time),
+        previous: Some(range_totals(&previous, &previous_lead)),
+        activity: windowed.activity,
+        actors: windowed.actors,
+        lead_time,
+        ..full
+    }
+}
+
 /// The pure derivation: entries oldest first, plus the milestones.
 /// Unit-tested without a workspace.
 pub fn derive_insights(
@@ -283,8 +416,17 @@ pub fn derive_insights(
         ));
     }
 
+    let totals = RangeTotals {
+        entries: activity.denominator,
+        active_days: activity.buckets.len(),
+        done_milestones: lead_time.milestones.len(),
+        median_lead_days: lead_time.median_days,
+    };
     InsightsData {
         generated_at: now.format("%Y-%m-%dT%H:%M").to_string(),
+        range_days: None,
+        totals,
+        previous: None,
         activity,
         lead_time,
         stalled,
@@ -405,16 +547,8 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
             confidence: confidence.into(),
         });
     }
-    let mut days: Vec<f64> = report.milestones.iter().map(|m| m.days).collect();
-    if !days.is_empty() {
-        days.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let mid = days.len() / 2;
-        report.median_days = Some(round1(if days.len() % 2 == 0 {
-            (days[mid - 1] + days[mid]) / 2.0
-        } else {
-            days[mid]
-        }));
-    }
+    let days: Vec<f64> = report.milestones.iter().map(|m| m.days).collect();
+    report.median_days = median(&days);
     (report, done_without_logged)
 }
 
@@ -776,5 +910,71 @@ mod tests {
         assert!(parse_timestamp("yesterday").is_none());
         assert_eq!(actor_kind("sub:tests"), "sub");
         assert_eq!(actor_kind("someone"), "other");
+    }
+
+    #[test]
+    fn a_range_keeps_its_entries_and_its_lead_times_and_compares_with_the_range_before() {
+        let entries = vec![
+            entry(
+                "2026-08-01T10:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "approved -> active",
+            ),
+            entry(
+                "2026-08-20T10:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done",
+            ),
+            entry("2026-08-25T10:00", "operator", None, "note", "older window"),
+            entry("2026-08-26T10:00", "lead", None, "note", "older window"),
+            entry(
+                "2026-09-02T10:00",
+                "lead",
+                Some("M-02"),
+                "status",
+                "active -> done",
+            ),
+            entry("2026-09-03T09:00", "sub:tests", None, "test", "ok"),
+            entry("2026-09-03T11:00", "lead", None, "note", "x"),
+            entry("2026-09-04T10:00", "lead", None, "note", "y"),
+        ];
+        let milestones = vec![
+            milestone("M-01", "done", "2026-08-01", "2026-08-20"),
+            milestone("M-02", "done", "2026-08-30", "2026-09-02"),
+        ];
+        let now = at("2026-09-05T12:00");
+
+        let week = derive_insights_in_range(&entries, &milestones, now, Some(7));
+        assert_eq!(week.range_days, Some(7));
+        assert_eq!(week.totals.entries, 4);
+        assert_eq!(week.totals.active_days, 3);
+        assert_eq!(
+            week.lead_time.milestones.len(),
+            1,
+            "only M-02 is done in the week"
+        );
+        assert_eq!(week.lead_time.milestones[0].id, "M-02");
+        assert_eq!(week.totals.median_lead_days, Some(3.4));
+        assert_eq!(week.actors.denominator, 4);
+        let previous = week.previous.clone().expect("a range has a previous range");
+        assert_eq!(previous.entries, 2);
+        assert_eq!(previous.active_days, 2);
+        assert_eq!(previous.done_milestones, 0);
+        // Stuck items and the reliability block are about the whole history.
+        assert_eq!(week.reliability.log_lines_parsed, 8);
+
+        let all = derive_insights_in_range(&entries, &milestones, now, None);
+        assert_eq!(all.range_days, None);
+        assert!(all.previous.is_none());
+        assert_eq!(all.totals.entries, 8);
+        assert_eq!(all.lead_time.milestones.len(), 2);
+        assert_eq!(
+            derive_insights_in_range(&entries, &milestones, now, Some(0)),
+            all
+        );
     }
 }

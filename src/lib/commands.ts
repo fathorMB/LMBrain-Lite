@@ -146,8 +146,9 @@ export async function getDiagnostics(): Promise<KitDiagnostic[]> {
 
 // ─── Insights (#21) ──────────────────────────────────────────────
 
-export async function getInsights(): Promise<InsightsData> {
-  return invoke("get_insights");
+/** Insights of the last `rangeDays` days; without it, of the whole history (#43). */
+export async function getInsights(rangeDays?: number): Promise<InsightsData> {
+  return invoke("get_insights", { rangeDays: rangeDays ?? null });
 }
 
 // ─── Code analysis (#36) ─────────────────────────────────────────

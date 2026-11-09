@@ -61,7 +61,7 @@ pub use harness_manifest::{
     HarnessManifestError, HarnessManifestMutation, HarnessValidationIssue, HostConfiguration,
     LspRequirement, WorkspaceIdentity,
 };
-pub use insights::{build_insights, InsightsData};
+pub use insights::{build_insights, build_insights_in_range, InsightsData, RangeTotals};
 pub use kit_feedback::{
     read_kit_feedback, record_kit_feedback, record_kit_feedback_resolution, KitFeedbackError,
     KitFeedbackInput, KitFeedbackMutation, KitFeedbackNote, KitFeedbackNoteStatus,

@@ -481,7 +481,30 @@ export type Reliability = { log_lines_parsed: number, unparseable_timestamps: nu
  */
 notes: Array<string>, };
 
-export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
+export type RangeTotals = { 
+/**
+ * Timestamped log entries in the range.
+ */
+entries: number, 
+/**
+ * Days with at least one entry.
+ */
+active_days: number, 
+/**
+ * Milestones done in the range with a lead time.
+ */
+done_milestones: number, median_lead_days: number | null, };
+
+export type InsightsData = { generated_at: string, 
+/**
+ * The range in days of the activity, the actor split and the lead time.
+ * `None`: the whole history. Stuck items and cadence are always now.
+ */
+range_days: number | null, totals: RangeTotals, 
+/**
+ * The totals of the range just before this one. `None` without a range.
+ */
+previous: RangeTotals | null, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
 
 export type Skill = { id: string, title: string, 
 /**
