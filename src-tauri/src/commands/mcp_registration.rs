@@ -85,12 +85,19 @@ fn write_mcp_config(
 ) -> Result<PathBuf, AppError> {
     let config_path = dir.join(".mcp.json");
     let existing = std::fs::read_to_string(&config_path).ok();
-    let content = build_mcp_config_for(
+    let mut content = build_mcp_config_for(
         existing.as_deref(),
         command,
         &root.to_string_lossy(),
         subagent,
     )?;
+    // The tokensave entry (0.2.3) follows the Code Index of the main tree,
+    // also in a worktree: its `--path` is the main tree's root.
+    if let Some(definition) = crate::commands::code_index::entry_decision(root) {
+        content = lmbrain_core::code_index::apply_mcp_entry(Some(&content), definition)
+            .map_err(AppError::Serialization)?
+            .0;
+    }
     if existing.as_deref() != Some(content.as_str()) {
         let temp = dir.join(".mcp.json.tmp");
         std::fs::write(&temp, &content)?;
@@ -286,6 +293,24 @@ mod tests {
         let value: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(value["mcpServers"]["lmbrain-lite"]["env"].is_null());
+    }
+
+    /// 0.2.3: a worktree gets the tokensave entry of the main tree, with
+    /// `--path` pinned to the main tree's root.
+    #[test]
+    fn a_worktree_gets_the_main_tree_tokensave_entry() {
+        let root = tempfile::tempdir().unwrap();
+        let worktree = tempfile::tempdir().unwrap();
+        let definition =
+            lmbrain_core::code_index::server_definition("/bin/tokensave", root.path());
+        crate::commands::code_index::tests_support::set_entry(root.path(), Some(definition));
+        let path =
+            register_mcp_server_in(worktree.path(), "lmbrain-lite-mcp", root.path()).unwrap();
+        let value: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let entry = &value["mcpServers"]["tokensave"];
+        assert!(lmbrain_core::code_index::is_owned_entry(entry));
+        assert_eq!(entry["args"][2], root.path().to_string_lossy().as_ref());
     }
 
     #[test]

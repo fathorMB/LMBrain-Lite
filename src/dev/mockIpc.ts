@@ -65,6 +65,8 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
   Milestone,
   ProjectDigest,
+  CodeIndexState,
+  CodeIndexStatus,
   Roadmap,
   WorkspaceInfo,
   WorkspaceSnapshot,
@@ -122,6 +124,41 @@ function digest(): ProjectDigest {
     total_tasks: total,
     done_tasks: done,
     progress: total ? done / total : 0,
+    writing_rules: "Talk to the operator in Italian or English. Write all brain text, code, code comments, documentation, commit messages and pull requests in ASD-STE100 Simplified Technical English.",
+  };
+}
+
+/** `?mock&codeIndex=<state>` shows the Code Index card in that state (default: ready). */
+function mockCodeIndexStatus(): CodeIndexStatus {
+  const requested = new URLSearchParams(window.location.search).get("codeIndex") as CodeIndexState | null;
+  const state: CodeIndexState = requested ?? "ready";
+  const missing = state === "binary-missing";
+  const outdated = state === "binary-outdated";
+  return {
+    state,
+    workspace: String.raw`D:\Projects\atlas-api`,
+    enabled_globally: true,
+    enabled_for_workspace: state !== "disabled",
+    binary: {
+      found: !missing,
+      executable: missing ? null : String.raw`C:\Users\dev\.cargo\bin\tokensave.exe`,
+      source: missing ? null : "well-known",
+      version: missing ? null : outdated ? "7.10.2" : "7.16.0",
+      outdated,
+      min_version: "7.16.0",
+      detail: missing ? String.raw`tokensave is not on PATH or in the usual install locations (C:\Users\dev\.cargo\bin\tokensave.exe, C:\Users\dev\scoop\shims\tokensave.exe)` : null,
+    },
+    index: {
+      present: state === "ready" || state === "syncing" || state === "failed",
+      default_branch: "main",
+      tracked_branches: 1,
+      db_bytes: 18_400_000,
+      db_modified: "2026-11-09T09:12:00+01:00",
+    },
+    entry: state === "ready" ? "owned" : "absent",
+    last_sync: state === "ready" ? "2026-11-09T09:12:00+01:00" : null,
+    last_error: state === "failed" ? "tokensave sync exited with Some(1)\nerror: cannot open .tokensave/tokensave.db" : null,
+    job_started: state === "indexing" || state === "syncing" ? "2026-11-09T09:10:00+01:00" : null,
   };
 }
 
@@ -199,6 +236,11 @@ export function installMockIpc() {
       case "browser_start": return { state: "stopped", reason: "no Chromium in the mock", url: null, title: null, history: [], headed: true, workspace: null };
       case "browser_stop": return { state: "stopped", reason: "stopped by the operator", url: null, title: null, history: [], headed: true, workspace: null };
       case "get_subagent_settings": return { max_concurrent: 2 };
+      case "get_code_index_status": return mockCodeIndexStatus();
+      case "get_code_index_settings": case "set_tokensave_bin": return { enabled: true, tokensave_bin: (a.path as string | null) ?? null, disabled_workspaces: [] };
+      case "set_code_index_enabled": return { enabled: a.scope === "global" ? Boolean(a.enabled) : true, tokensave_bin: null, disabled_workspaces: [] };
+      case "code_index_check_again": return mockCodeIndexStatus().binary;
+      case "code_index_sync": case "code_index_rebuild": return null;
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
       case "get_project_log": return log;

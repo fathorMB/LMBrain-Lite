@@ -3,6 +3,7 @@
 //! Markdown under `.lmbrain-lite/` is the source of truth. Every function here
 //! reads or mutates those files directly; the desktop app and the MCP sidecar
 //! are thin callers.
+pub mod code_index;
 pub mod diagnostics;
 pub mod dream;
 pub mod error;
@@ -18,6 +19,7 @@ pub mod memory;
 mod mutation_lock;
 pub mod path;
 pub mod subagents;
+pub mod writing;
 
 use std::path::PathBuf;
 
