@@ -23,6 +23,7 @@ import type {
   HarnessApprovalStatus,
   HarnessConfigurationPlan,
   HarnessDriftEntry,
+  McpStatus,
   HarnessStatus,
   HarnessUpdateRequest,
   HarnessUpdateResult,
@@ -260,6 +261,11 @@ export async function planHarnessConfiguration(): Promise<HarnessConfigurationPl
 
 export async function getHarnessDrift(): Promise<HarnessDriftEntry[]> {
   return invoke("get_harness_drift");
+}
+
+/** The registration state and the live connections of the MCP sidecar (#32). */
+export async function getMcpStatus(): Promise<McpStatus> {
+  return invoke("mcp_status");
 }
 
 // ─── Code Index (0.2.3) ──────────────────────────────────────────

@@ -14,6 +14,7 @@ pub mod harness_materializer;
 pub mod harness_planner;
 pub mod harnesses;
 pub mod mcp_registration;
+pub mod mcp_status;
 pub mod parser;
 pub mod process;
 pub mod updates;

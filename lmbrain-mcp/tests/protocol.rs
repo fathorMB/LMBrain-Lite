@@ -62,3 +62,45 @@ fn protocol_does_not_reply_to_notifications() {
     assert!(out.contains("\"id\":2"));
     assert!(out.contains("\"tools\""));
 }
+
+#[test]
+fn presence_file_lives_as_long_as_the_connection() {
+    use std::io::{BufRead, BufReader};
+
+    let d = tempdir().unwrap();
+    fs::create_dir_all(d.path().join(".lmbrain-lite")).unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lmbrain-lite-mcp"))
+        .arg("--root")
+        .arg(d.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    writeln!(
+        input,
+        r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"clientInfo":{{"name":"codex-mcp-client","version":"0.144.1"}}}}}}"#
+    )
+    .unwrap();
+    // The reply comes after the request is recorded.
+    let mut reply = String::new();
+    output.read_line(&mut reply).unwrap();
+    assert!(reply.contains("\"serverInfo\""), "{reply}");
+
+    let path = d
+        .path()
+        .join(".lmbrain-lite/runtime")
+        .join(format!("sidecar-{}.json", child.id()));
+    let record: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(record["pid"], child.id());
+    assert_eq!(record["client"]["name"], "codex-mcp-client");
+    assert_eq!(record["client"]["version"], "0.144.1");
+
+    // The host closes stdin: the sidecar stops and removes its file.
+    drop(input);
+    child.wait().unwrap();
+    assert!(!path.exists());
+}

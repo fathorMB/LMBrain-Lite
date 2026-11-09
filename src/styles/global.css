@@ -578,6 +578,15 @@ select.app-select {
   font-family: var(--font-mono);
   font-weight: 500;
 }
+.lt-chip--btn {
+  font-family: inherit;
+  cursor: pointer;
+}
+.lt-chip--btn:hover,
+.lt-chip--btn:focus-visible {
+  color: var(--text);
+  border-color: var(--muted);
+}
 .lt-dot {
   width: 7px;
   height: 7px;

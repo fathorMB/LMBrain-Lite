@@ -13,6 +13,7 @@ use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::HarnessManager;
+use commands::mcp_status::{register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord};
 use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
@@ -37,6 +38,7 @@ pub struct AppState {
     pub claude_eli5: ClaudeEli5Service,
     pub updates: UpdateService,
     pub code_index: CodeIndexService,
+    pub mcp_registration: McpRegistrationStore,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -46,25 +48,35 @@ fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
         .ok_or_else(|| "No workspace open".to_string())
 }
 
-fn register_agent_hosts(root: &Path) {
-    // Best-effort: never block opening a workspace if a registration cannot be written.
+/// Register the server for the two hosts. Best-effort: a registration that
+/// cannot be written never blocks the open of a workspace. The result goes
+/// to the MCP chip (#32).
+fn register_agent_hosts(state: &AppState, root: &Path) {
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
-    register_host_files(root, root, &mcp_command);
+    let hosts = register_host_files(root, root, &mcp_command);
     // A linked worktree that the app made keeps its registration current:
     // the binary can move between two versions of the app.
     for worktree in commands::worktrees::app_worktree_dirs(root) {
         register_host_files(&worktree, root, &mcp_command);
     }
+    state.mcp_registration.set(RegistrationRecord {
+        root: root.to_path_buf(),
+        command: mcp_command,
+        hosts,
+    });
     let _ = commands::agents_md::scaffold_agents_md(root);
 }
 
-/// The two registration files of the supported hosts (#31), written into
-/// `dir` with `--root` at `root`: `.mcp.json` for Claude Code,
-/// `.codex/config.toml` plus the Codex trust entry for Codex.
-fn register_host_files(dir: &Path, root: &Path, mcp_command: &str) {
-    let _ = commands::mcp_registration::register_mcp_server_in(dir, mcp_command, root);
-    let _ = commands::codex_registration::register_codex_mcp_server_in(dir, mcp_command, root);
-    let _ = commands::codex_registration::ensure_codex_workspace_trusted(dir);
+/// The registration state and the live connections of the sidecar (#32).
+#[tauri::command(async)]
+fn mcp_status(state: State<'_, AppState>) -> Result<McpStatus, String> {
+    let root = workspace_root(&state)?;
+    let record = state.mcp_registration.for_root(&root);
+    Ok(commands::mcp_status::status(
+        &root,
+        record.as_ref(),
+        commands::mcp_status::pid_alive,
+    ))
 }
 
 // ─── Workspace ────────────────────────────────────────────────────
@@ -88,7 +100,7 @@ fn open_workspace(
 
     state.path_guard.set_root(root);
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     // The Code Index builds or syncs in the background; the open never
     // waits for it (0.2.3).
     state.code_index.ensure(Some(app.clone()), root.to_path_buf());
@@ -122,7 +134,7 @@ fn initialize_workspace_kit(
     // stale file, so record it while the kit is still exactly as it shipped.
     let _ = record_kit_baseline(root, &template);
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     Ok(info)
 }
 
@@ -140,7 +152,7 @@ fn takeover_standard_project(
     let result = commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
         .map_err(|e| e.to_string())?;
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     Ok(result)
 }
 
@@ -766,6 +778,7 @@ pub fn run() {
                 claude_eli5,
                 updates,
                 code_index,
+                mcp_registration: McpRegistrationStore::default(),
             });
 
             Ok(())
@@ -791,6 +804,7 @@ pub fn run() {
             get_harness_approval_status,
             plan_harness_configuration,
             get_harness_drift,
+            mcp_status,
             get_pulse_data,
             get_workspace_snapshot,
             get_roadmap,

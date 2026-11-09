@@ -15,6 +15,12 @@ A git worktree that the app makes gets its own `.mcp.json` and its own `.codex/c
 
 The app finds the command in this order: `LMBRAIN_MCP_BIN`, a binary in the directory of the app, then `PATH`.
 
+### The presence file
+
+Each host starts its own `lmbrain-lite-mcp` process. While a process runs, it keeps the file `.lmbrain-lite/runtime/sidecar-<pid>.json`. The file contains the process id, the start time, the name and the version of the client, and the last tool call. The process deletes the file when the host closes the connection.
+
+The app reads these files to show the **MCP** chip in the top bar and the **Live connections** card on the MCP page. The app deletes the file of a process that does not run. The `runtime/` folder is local: git ignores it. Do not edit these files.
+
 ## The `tokensave` server (Code Index)
 
 When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:

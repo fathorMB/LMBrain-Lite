@@ -19,6 +19,9 @@ use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
+use lmbrain_lib::commands::mcp_status::{
+    McpConnection, McpHostFileState, McpHostRegistration, McpRegistrationState, McpStatus,
+};
 use lmbrain_lib::commands::takeover::{
     FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult,
 };
@@ -86,6 +89,12 @@ fn generate_typescript() -> String {
         TokensaveSource::decl(),
         TokensaveProbe::decl(),
         CodeIndexStatus::decl(),
+        // MCP sidecar monitor (#32)
+        McpRegistrationState::decl(),
+        McpHostFileState::decl(),
+        McpHostRegistration::decl(),
+        McpConnection::decl(),
+        McpStatus::decl(),
         // Core insights (#21)
         ActorCount::decl(),
         ActivityBucket::decl(),

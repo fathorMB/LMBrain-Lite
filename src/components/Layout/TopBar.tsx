@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { AppView } from "../../types";
 import { Icon } from "../Shared/Icon";
+import { McpChip } from "./McpChip";
 
 const TITLES: Record<AppView, [string, string]> = {
   pulse: ["Pulse", "Computed from .lmbrain-lite — nothing to keep in sync"],
@@ -21,7 +23,8 @@ const TITLES: Record<AppView, [string, string]> = {
 };
 
 export function TopBar({ onViewReload }: { onViewReload: () => void }) {
-  const { state, toggleCmdk, refreshWorkspaceData } = useWorkspace();
+  const { state, toggleCmdk, refreshWorkspaceData, navigateTo } = useWorkspace();
+  const { status: mcpStatus, now: mcpNow, reload: reloadMcpStatus } = useMcpStatus();
   const { gitInfo, watcherActive, dataRefreshing } = state;
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "refreshing" | "success" | "error">("idle");
   const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,7 +42,8 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
     if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
     setRefreshStatus("refreshing");
     try {
-      await refreshWorkspaceData();
+      // The refresh also checks the MCP registration again (#32).
+      await Promise.all([refreshWorkspaceData(), reloadMcpStatus()]);
       onViewReload();
       setRefreshStatus("success");
       feedbackTimeoutRef.current = setTimeout(() => setRefreshStatus("idle"), 1800);
@@ -87,6 +91,7 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
             {gitInfo.branch}
           </span>
         )}
+        <McpChip status={mcpStatus} now={mcpNow} onOpen={() => navigateTo("mcp")} />
         <span className="lt-chip" title={watcherActive ? "File watcher active" : "File watcher inactive"}>
           <span className={`lt-dot${watcherActive ? " lt-dot--pulse" : " lt-dot--idle"}`} />
           {watcherActive ? "Watching" : "Not watching"}
