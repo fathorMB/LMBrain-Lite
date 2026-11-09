@@ -1,3 +1,4 @@
+import "./harness.css";
 import { type ReactNode } from "react";
 import { describeLastCall, formatAgo, formatStartTime } from "../../lib/mcpStatus";
 import type { HarnessDriftEntry, McpServerEntry, McpStatus, McpToolEntry } from "../../types";

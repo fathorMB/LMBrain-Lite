@@ -73,6 +73,50 @@ pub fn commit_date(root: &Path, revision: &str) -> Option<String> {
     run_text(root, &["show", "-s", "--format=%cI", revision]).filter(|date| !date.is_empty())
 }
 
+/// The version of the `git` executable, for example `2.47.1.windows.1`.
+/// `None` when git does not run.
+pub fn version() -> Option<String> {
+    let output = Command::new("git")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.trim()
+        .strip_prefix("git version ")
+        .map(str::to_string)
+        .or_else(|| Some(text.trim().to_string()))
+        .filter(|version| !version.is_empty())
+}
+
+/// The files that `git status` reports as changed or untracked, relative to
+/// `root`. `None` when the folder is not a repository.
+pub fn changed_files(root: &Path) -> Option<Vec<String>> {
+    let output = run(
+        root,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    )?;
+    let text = String::from_utf8_lossy(&output);
+    let mut files = Vec::new();
+    let mut entries = text.split('\0');
+    while let Some(entry) = entries.next() {
+        if entry.len() < 4 {
+            continue;
+        }
+        let status = &entry[..2];
+        files.push(entry[3..].to_string());
+        // A rename or a copy gives the old path as the next entry.
+        if status.contains('R') || status.contains('C') {
+            entries.next();
+        }
+    }
+    Some(files)
+}
+
 /// The files of the working tree that git tracks or does not ignore,
 /// relative to `root`, with `/` separators.
 pub fn working_files(root: &Path) -> Option<Vec<String>> {

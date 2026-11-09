@@ -7,7 +7,7 @@ import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
-import { harnessApprovalFixture, harnessDriftFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
+import { harnessApprovalFixture, harnessDriftFixture, harnessPlanFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
 const visualHarnesses = [
   {
     host: "claude",
@@ -148,6 +148,8 @@ function digest(): ProjectDigest {
   };
 }
 
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 /** `?mock&codeIndex=<state>` shows the Code Index card in that state (default: ready). */
 function mockCodeIndexStatus(): CodeIndexStatus {
   const requested = new URLSearchParams(window.location.search).get("codeIndex") as CodeIndexState | null;
@@ -173,12 +175,16 @@ function mockCodeIndexStatus(): CodeIndexStatus {
       default_branch: "main",
       tracked_branches: 1,
       db_bytes: 18_400_000,
-      db_modified: "2026-11-09T09:12:00+01:00",
+      db_modified: minutesAgo(180),
+      nodes: state === "ready" || state === "syncing" || state === "failed" ? 48_213 : null,
+      edges: state === "ready" || state === "syncing" || state === "failed" ? 131_907 : null,
+      files: state === "ready" || state === "syncing" || state === "failed" ? 1_284 : null,
+      tree_modified: minutesAgo(20),
     },
     entry: state === "ready" ? "owned" : "absent",
-    last_sync: state === "ready" ? "2026-11-09T09:12:00+01:00" : null,
+    last_sync: state === "ready" ? minutesAgo(180) : null,
     last_error: state === "failed" ? "tokensave sync exited with Some(1)\nerror: cannot open .tokensave/tokensave.db" : null,
-    job_started: state === "indexing" || state === "syncing" ? "2026-11-09T09:10:00+01:00" : null,
+    job_started: state === "indexing" || state === "syncing" ? minutesAgo(2) : null,
   };
 }
 
@@ -270,7 +276,8 @@ export function installMockIpc() {
       case "get_wiki_page": return wikiPageFixture(String(a.path));
       case "search_content": return [{ path: "knowledge/architecture.md", snippet: "Atlas API is a single Fastify service…" }];
       case "get_harness_approval_status": return harnessApprovalFixture();
-      case "plan_harness_configuration": return { manifest_digest: "", hosts: [], has_conflicts: false };
+      case "plan_harness_configuration": return harnessPlanFixture();
+      case "get_git_version": return new URLSearchParams(window.location.search).get("git") === "missing" ? null : "2.47.1.windows.1";
       case "get_harness_drift": return harnessDriftFixture();
       case "mcp_tool_catalog": return mcpCatalogFixture();
       case "mcp_other_servers": return mcpServersFixture();

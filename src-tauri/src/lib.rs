@@ -558,6 +558,14 @@ fn read_design_mockup_preview_html(
     design::read_design_preview_html(&root, Path::new(&entry_path)).map_err(|e| e.to_string())
 }
 
+// ─── Toolchain ────────────────────────────────────────────────────
+
+/// The version of the `git` executable, or `None` when git does not run.
+#[tauri::command(async)]
+fn get_git_version() -> Option<String> {
+    lmbrain_core::codebase::git::version()
+}
+
 // ─── Wiki ─────────────────────────────────────────────────────────
 
 #[tauri::command(async)]
@@ -972,6 +980,7 @@ pub fn run() {
             get_design_mockups,
             read_design_mockup_html,
             get_design_mockup_details,
+            get_git_version,
             read_design_mockup_preview_html,
             get_wikilink_index,
             get_wiki_overview,

@@ -293,7 +293,25 @@ db_bytes: number | null,
 /**
  * The last change of the main index database, RFC 3339.
  */
-db_modified: string | null, };
+db_modified: string | null, 
+/**
+ * The number of symbols in the index. `None` when the index cannot be read.
+ */
+nodes: number | null, 
+/**
+ * The number of relations between the symbols.
+ */
+edges: number | null, 
+/**
+ * The number of indexed files.
+ */
+files: number | null, 
+/**
+ * The last change in the working tree, RFC 3339: the newest of the HEAD
+ * commit and the files that git reports as changed. The index is fresh
+ * when it is newer than this time.
+ */
+tree_modified: string | null, };
 
 export type CodeIndexSettings = { 
 /**
