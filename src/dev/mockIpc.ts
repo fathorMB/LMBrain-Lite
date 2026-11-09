@@ -1,4 +1,3 @@
-import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
 import { codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "./codeAnalysisFixture";
 import { recentWorkspacesFixture, workspaceCardFixture } from "./workspaceCardFixture";
 import { emptyWikiTree, wikiOverviewFixture, wikiPageFixture } from "./wikiFixture";
@@ -7,6 +6,7 @@ import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
+import { harnessApprovalFixture, harnessDriftFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
 const visualHarnesses = [
   {
     host: "claude",
@@ -268,32 +268,12 @@ export function installMockIpc() {
       case "get_wikilink_index": return wikilinkIndex;
       case "get_wiki_page": return wikiPageFixture(String(a.path));
       case "search_content": return [{ path: "knowledge/architecture.md", snippet: "Atlas API is a single Fastify service…" }];
-      case "get_harness_approval_status": return { state: "unconfigured", manifest_digest: null, approved_digest: null, approved_at: null, approved_by: null, workspace_fingerprint: "x" };
+      case "get_harness_approval_status": return harnessApprovalFixture();
       case "plan_harness_configuration": return { manifest_digest: "", hosts: [], has_conflicts: false };
-      case "get_harness_drift": return [];
-      case "mcp_tool_catalog": return MOCK_MCP_TOOL_CATALOG;
-      case "mcp_other_servers": return [
-        { name: "tokensave", host: "claude-code", file: ".mcp.json", command: "C:\\Tools\\tokensave.exe", args: ["serve", "--path", "C:\\Git\\atlas-api"], written_by: "app", purpose: "Code Index" },
-        { name: "github", host: "claude-code", file: ".mcp.json", command: "npx", args: ["-y", "@modelcontextprotocol/server-github"], written_by: "operator", purpose: null },
-        { name: "tokensave", host: "codex", file: ".codex/config.toml", command: "tokensave", args: ["serve"], written_by: "operator", purpose: null },
-      ];
-      case "mcp_status": {
-        const now = Math.floor(Date.now() / 1000);
-        return {
-          registration: "registered",
-          command: "C:\\Program Files\\LMBrain Lite\\lmbrain-lite-mcp.exe",
-          command_resolves: true,
-          hosts: [
-            { host: "claude-code", file: ".mcp.json", state: "written", detail: null },
-            { host: "codex", file: ".codex/config.toml", state: "written", detail: null },
-          ],
-          problems: [],
-          connections: [
-            { pid: 18244, host: "claude-code", client_name: "claude-code", client_version: "2.1.0", started: now - 1500, last_tool: "lite_context", last_call: now - 12 },
-            { pid: 20112, host: "codex", client_name: "codex-mcp-client", client_version: "0.144.1", started: now - 240, last_tool: null, last_call: null },
-          ],
-        };
-      }
+      case "get_harness_drift": return harnessDriftFixture();
+      case "mcp_tool_catalog": return mcpCatalogFixture();
+      case "mcp_other_servers": return mcpServersFixture();
+      case "mcp_status": return mcpStatusFixture();
       case "get_design_mockups": {
         const design = new URLSearchParams(window.location.search).get("design");
         if (design === "error") throw new Error("The design directory could not be read.");

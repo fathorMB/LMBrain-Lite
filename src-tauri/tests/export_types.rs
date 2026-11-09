@@ -26,7 +26,9 @@ use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
-use lmbrain_lib::commands::mcp_catalog::{McpServerEntry, McpServerWriter, McpToolEntry};
+use lmbrain_lib::commands::mcp_catalog::{
+    McpServerEntry, McpServerWriter, McpToolEntry, McpToolParameter,
+};
 use lmbrain_lib::commands::mcp_status::{
     McpConnection, McpHostFileState, McpHostRegistration, McpRegistrationState, McpStatus,
 };
@@ -135,6 +137,7 @@ fn generate_typescript() -> String {
         McpConnection::decl(),
         McpStatus::decl(),
         // MCP tool catalog and other servers (#34)
+        McpToolParameter::decl(),
         McpToolEntry::decl(),
         McpServerWriter::decl(),
         McpServerEntry::decl(),

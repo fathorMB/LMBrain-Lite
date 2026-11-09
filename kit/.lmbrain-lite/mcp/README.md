@@ -19,7 +19,7 @@ The app finds the command in this order: `LMBRAIN_MCP_BIN`, a binary in the dire
 
 Each host starts its own `lmbrain-lite-mcp` process. While a process runs, it keeps the file `.lmbrain-lite/runtime/sidecar-<pid>.json`. The file contains the process id, the start time, the name and the version of the client, and the last tool call. The process deletes the file when the host closes the connection.
 
-The app reads these files to show the **MCP** chip in the top bar and the **Live connections** card on the MCP page. The app deletes the file of a process that does not run. The `runtime/` folder is local: git ignores it. Do not edit these files.
+The app reads these files to show the **MCP** chip in the top bar and the live map on the MCP page. The app deletes the file of a process that does not run. The `runtime/` folder is local: git ignores it. Do not edit these files.
 
 ## The `tokensave` server (Code Index)
 

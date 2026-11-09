@@ -23,6 +23,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `templates/resume-milestone-prompt.md`, `dreaming-session-prompt.md`, `lead-bootstrap-prompt.md` and `takeover-prompt.md`: the agent records each problem of LMBrain Lite at once (#45).
 - `mcp/README.md`: the server instructions, the `kit_feedback_rule` of the digest, and the reminder at the end of a tool error (#45).
 - `design/README.md`: the operator or the lead adds the mockups. The manifest gets two optional keys: `group` for the variants of one decision, and `themes`. New sections tell how the Design page forces a light or dark theme, and give the rules for a mockup. `AGENT.md` and `README.md`: the `design/` line of the folder map (#46).
+- `OPERATOR.md`: a paragraph about the live map of the MCP page. `mcp/README.md`: the presence files feed the live map (#47).
 
 ## 0.2.3 — 2026-11-09
 

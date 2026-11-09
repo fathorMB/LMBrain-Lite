@@ -65,6 +65,8 @@ The app registers the `lite_*` tools for the two hosts each time you open the wo
 
 The **MCP** chip in the top bar shows the state of this registration and the hosts that are connected now. `MCP · 2 connected` means that two hosts use the tools. `MCP idle` means that no host is connected. `MCP degraded` or `MCP missing` means that the registration has a problem. Put the pointer on the chip to read the reason. Click the chip to open the MCP page.
 
+The MCP page shows a live map: one node for each host, linked to the `lmbrain-lite` sidecar. A link pulses while a sidecar of that host runs. A recent tool call moves along the link. An amber host has a problem, and the node gives the reason. Below the map, the page shows the tools that the agent sees, with their parameters. It also shows the other MCP servers of the workspace and the approval state of `HARNESSES.json`.
+
 **Settings → Harnesses** examines the Claude Code and the Codex that are installed on this machine. When you confirm, the app can run the updater of a host: `claude update` or `codex update`. The app does not install a host.
 
 ## Safety model
