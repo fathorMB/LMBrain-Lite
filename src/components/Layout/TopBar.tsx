@@ -5,7 +5,6 @@ import { Icon } from "../Shared/Icon";
 
 const TITLES: Record<AppView, [string, string]> = {
   pulse: ["Pulse", "Computed from .lmbrain-lite — nothing to keep in sync"],
-  sessions: ["Sessions", "Interactive agent terminals · you start every one"],
   wiki: ["Wiki", "knowledge/, milestones/, skills/ and root documents"],
   memory: ["Project Memory", "Evidence-backed facts about inspected external repositories · read-only"],
   graph: ["Graph", "Every project document and how they link · templates and generated files excluded"],
@@ -14,7 +13,6 @@ const TITLES: Record<AppView, [string, string]> = {
   dreams: ["Dream Journal", "Tentative observations from invited dreaming sessions"],
   feedback: ["Kit Feedback", "What the agent noticed about LMBrain Lite itself"],
   design: ["Design", "Operator-loaded HTML mockups"],
-  browser: ["Browser", "The agent's Chromium, mirrored live · read-only"],
   mcp: ["MCP", "lmbrain-lite-mcp registration and harness manifest"],
   repository: ["Repository", "Working tree, commits, GitHub"],
   environment: ["Environment", "Harness manifest, approval, and drift for this workspace"],
@@ -24,12 +22,11 @@ const TITLES: Record<AppView, [string, string]> = {
 };
 
 export function TopBar({ onViewReload }: { onViewReload: () => void }) {
-  const { state, toggleCmdk, refreshWorkspaceData, refreshSessions } = useWorkspace();
+  const { state, toggleCmdk, refreshWorkspaceData } = useWorkspace();
   const { gitInfo, watcherActive, dataRefreshing } = state;
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "refreshing" | "success" | "error">("idle");
   const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [title, subtitle] = TITLES[state.view] ?? TITLES.pulse;
-  const runningHosts = new Set(state.sessions.filter((s) => s.status === "running").map((s) => s.host));
 
   useEffect(
     () => () => {
@@ -44,11 +41,7 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
     setRefreshStatus("refreshing");
     try {
       await refreshWorkspaceData();
-      if (state.view === "sessions") {
-        await refreshSessions();
-      } else {
-        onViewReload();
-      }
+      onViewReload();
       setRefreshStatus("success");
       feedbackTimeoutRef.current = setTimeout(() => setRefreshStatus("idle"), 1800);
     } catch (error) {
@@ -98,10 +91,6 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
         <span className="lt-chip" title={watcherActive ? "File watcher active" : "File watcher inactive"}>
           <span className={`lt-dot${watcherActive ? " lt-dot--pulse" : " lt-dot--idle"}`} />
           {watcherActive ? "Watching" : "Not watching"}
-        </span>
-        <span className="lt-chip" title="Running sessions">
-          <span className={`lt-dot${runningHosts.size ? "" : " lt-dot--idle"}`} />
-          {runningHosts.size ? `${state.sessions.filter((s) => s.status === "running").length} running` : "No sessions"}
         </span>
         <button
           type="button"

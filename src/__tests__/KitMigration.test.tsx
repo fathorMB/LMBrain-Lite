@@ -72,6 +72,31 @@ describe("migration prompt", () => {
     expect(dirty).toContain("would discard");
   });
 
+  it("names the paths the kit retired, and stops on a blocked plan", () => {
+    const retiring = buildMigrationPrompt({
+      ...base,
+      status: "migration-available",
+      preview: {
+        ...preview,
+        items: [
+          ...preview.items,
+          { path: ".lmbrain-lite/subagents", action: "delete", classification: "kit-owned", description: "Delete it" },
+        ],
+      },
+    });
+    expect(retiring).toContain("retired `.lmbrain-lite/subagents`");
+    expect(buildMigrationPrompt({ ...base, status: "migration-available", preview })).not.toContain("retired");
+
+    const blocked = buildMigrationPrompt({
+      ...base,
+      status: "migration-available",
+      preview: { ...preview, items: [], can_migrate: false, blocker_reason: "the sub-agent request SA-02 (dispatched) is still active" },
+    });
+    expect(blocked).toContain("SA-02 (dispatched)");
+    expect(blocked).toContain("Write nothing");
+    expect(blocked).not.toContain("Realign");
+  });
+
   it("normalizes a Windows extended-length bundled path", () => {
     const prompt = buildMigrationPrompt({ ...base, status: "migration-available", preview });
     expect(prompt).toContain("C:/Program Files/LMBrain Lite/kit/.lmbrain-lite");
@@ -167,6 +192,20 @@ describe("Pulse kit migration card", () => {
     expect(screen.queryByText(/None carry local edits/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Migrate now" })).toBeNull();
     expect(screen.getByRole("button", { name: /Copy migration prompt/ })).toBeVisible();
+  });
+
+  it("says why a migration is blocked instead of offering it", async () => {
+    setWorkspace("migration-available");
+    vi.mocked(previewKitMigration).mockResolvedValue({
+      ...preview,
+      items: [],
+      can_migrate: false,
+      blocker_reason: "the sub-agent request SA-02 (dispatched) is still active",
+    });
+    render(<KitMigrationCard />);
+    expect(await screen.findByText(/cannot be migrated yet: the sub-agent request SA-02/)).toBeVisible();
+    expect(screen.queryByText(/would be realigned/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Migrate now" })).toBeNull();
   });
 
   it("copies a Lite migration prompt", async () => {

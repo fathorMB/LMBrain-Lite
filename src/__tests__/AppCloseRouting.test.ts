@@ -1,23 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { resolveOpenSessions, routeWindowCloseRequest } from "../lib/windowClose";
-import type { SessionInfo } from "../types";
+import { closeWindow } from "../lib/windowClose";
 
-const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({
-  id,
-  label: id,
-  host: "claude",
-  route: "native",
-  model: null,
-  status,
-  exit_code: null,
-  subagent_request: null,
-  host_session_id: null,
-  worktree: null,
-});
-
-describe("routeWindowCloseRequest", () => {
+describe("closeWindow", () => {
   it("has the Tauri capability required by the explicit close path", () => {
     const capabilities = JSON.parse(
       readFileSync(
@@ -29,53 +15,26 @@ describe("routeWindowCloseRequest", () => {
     expect(capabilities.permissions).toContain("core:window:allow-destroy");
   });
 
-  it("destroys the window immediately when no sessions are active", async () => {
-    const destroy = vi.fn().mockResolvedValue(undefined);
-    const showConfirmation = vi.fn();
-
-    await routeWindowCloseRequest({
-      openSessionCount: 0,
-      destroy,
-      showConfirmation,
+  it("stops the file watcher, then destroys the window, with no confirmation", async () => {
+    const order: string[] = [];
+    const stopWatcher = vi.fn(async () => {
+      order.push("stopWatcher");
     });
+    const destroy = vi.fn(async () => {
+      order.push("destroy");
+    });
+
+    await closeWindow({ stopWatcher, destroy });
+
+    expect(order).toEqual(["stopWatcher", "destroy"]);
+  });
+
+  it("still destroys the window when the watcher does not stop", async () => {
+    const stopWatcher = vi.fn().mockRejectedValue(new Error("no watcher"));
+    const destroy = vi.fn().mockResolvedValue(undefined);
+
+    await closeWindow({ stopWatcher, destroy });
 
     expect(destroy).toHaveBeenCalledTimes(1);
-    expect(showConfirmation).not.toHaveBeenCalled();
-  });
-
-  it("shows the in-app confirmation without destroying when session tabs are open", async () => {
-    const destroy = vi.fn().mockResolvedValue(undefined);
-    const showConfirmation = vi.fn();
-
-    await routeWindowCloseRequest({
-      openSessionCount: 2,
-      destroy,
-      showConfirmation,
-    });
-
-    expect(showConfirmation).toHaveBeenCalledTimes(1);
-    expect(destroy).not.toHaveBeenCalled();
-  });
-
-  it("uses the authoritative backend session list instead of stale local state", async () => {
-    const backendSessions = [session("running", "running")];
-
-    await expect(
-      resolveOpenSessions({
-        listSessions: vi.fn().mockResolvedValue(backendSessions),
-        fallbackSessions: [],
-      }),
-    ).resolves.toEqual(backendSessions);
-  });
-
-  it("fails safe to local open tabs when the backend list is unavailable", async () => {
-    const localSessions = [session("exited-tab", "exited")];
-
-    await expect(
-      resolveOpenSessions({
-        listSessions: vi.fn().mockRejectedValue(new Error("backend unavailable")),
-        fallbackSessions: localSessions,
-      }),
-    ).resolves.toEqual(localSessions);
   });
 });

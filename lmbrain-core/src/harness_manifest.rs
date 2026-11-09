@@ -25,18 +25,11 @@ pub struct HarnessManifest {
     pub hosts: BTreeMap<HarnessHost, HostConfiguration>,
 }
 
-/// The hosts LMBrain Lite configures. Order matters: `.mcp.json` is shared by
-/// both hosts and is planned and written once, under the first host that owns
-/// it, so `ClaudeCode` stays first (see `harness_environment::plan_native_file`).
+/// The hosts LMBrain Lite configures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum HarnessHost {
     ClaudeCode,
-    /// Diorama (#20), a headless harness for a local OpenAI-compatible engine.
-    /// It reads the workspace `.mcp.json` in the same shape Claude Code does,
-    /// so it takes the same sidecar entry and no capability of its own: the
-    /// browser capability stays claude-code-only, as phase 1 declares.
-    Diorama,
 }
 
 /// Hosts a previous LMBrain Lite release accepted in `HARNESSES.json` and a
@@ -60,7 +53,27 @@ pub const REMOVED_HARNESS_HOSTS: &[RemovedHarnessHost] = &[
         removed_in: "0.2.0",
         guidance: "LMBrain Lite no longer writes .pi/mcp.json or installs the Pi MCP extension.",
     },
+    RemovedHarnessHost {
+        key: "diorama",
+        removed_in: "1.0.0",
+        guidance: "LMBrain Lite no longer starts agent sessions, so it has no diorama host to configure. The lmbrain-lite entry in .mcp.json stays.",
+    },
 ];
+
+/// The `browser_mcp` mode a previous release accepted and 1.0.0 dropped
+/// together with the Browser page (#30). A manifest still declaring it fails
+/// with a named, actionable error, as a removed host does.
+pub const REMOVED_BROWSER_MCP_MODE: &str = "app-hosted";
+const REMOVED_BROWSER_MCP_MODE_IN: &str = "1.0.0";
+
+fn removed_browser_mode_issue(host: &str) -> HarnessValidationIssue {
+    HarnessValidationIssue {
+        path: format!("hosts.{host}.browser_mcp.mode"),
+        message: format!(
+            "browser_mcp mode '{REMOVED_BROWSER_MCP_MODE}' is no longer supported by LMBrain Lite (removed in {REMOVED_BROWSER_MCP_MODE_IN}). In .lmbrain-lite/HARNESSES.json, set `hosts.{host}.browser_mcp.mode` to \"isolated\" or delete the `hosts.{host}.browser_mcp` section; LMBrain Lite no longer starts a Chromium for the agent to attach to."
+        ),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemovedHarnessHost {
@@ -124,17 +137,12 @@ pub enum BrowserMcpProvider {
     Playwright,
 }
 
-/// `isolated` (the default since phase 1): the provider spawns its own
-/// throwaway Chromium. `app-hosted` (#16): LMBrain Lite launches and
-/// supervises the Chromium and the provider attaches to it over a loopback
-/// CDP endpoint the app hands to the session environment, so the operator
-/// can watch the agent browse in the Browser page. Attachment is an explicit,
-/// reviewable manifest change, never a loophole.
+/// `isolated`: the provider spawns its own throwaway Chromium. It is the only
+/// mode; `app-hosted` went in 1.0.0 with the Browser page (#30).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BrowserMcpMode {
     Isolated,
-    AppHosted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -381,18 +389,25 @@ fn issue(
 fn host_name(host: HarnessHost) -> &'static str {
     match host {
         HarnessHost::ClaudeCode => "claude-code",
-        HarnessHost::Diorama => "diorama",
     }
 }
 
 fn deserialize_harness_manifest(source: &str) -> Result<HarnessManifest, HarnessManifestError> {
     let value: serde_json::Value = serde_json::from_str(source)?;
     if let Some(hosts) = value.get("hosts").and_then(serde_json::Value::as_object) {
-        let removed: Vec<HarnessValidationIssue> = REMOVED_HARNESS_HOSTS
+        let mut removed: Vec<HarnessValidationIssue> = REMOVED_HARNESS_HOSTS
             .iter()
             .filter(|host| hosts.contains_key(host.key))
             .map(RemovedHarnessHost::issue)
             .collect();
+        for (key, host) in hosts {
+            let mode = host
+                .pointer("/browser_mcp/mode")
+                .and_then(serde_json::Value::as_str);
+            if mode == Some(REMOVED_BROWSER_MCP_MODE) {
+                removed.push(removed_browser_mode_issue(key));
+            }
+        }
         if !removed.is_empty() {
             return Err(HarnessManifestError::Validation(removed));
         }
@@ -642,14 +657,6 @@ mod tests {
         assert_eq!(capability.provider, BrowserMcpProvider::Playwright);
         assert_eq!(capability.mode, BrowserMcpMode::Isolated);
         assert!(capability.headed, "headed defaults to true");
-        let hosted = parse_harness_manifest(
-            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"app-hosted","headed":false}}}}"#,
-        )
-        .unwrap();
-        let hosted = hosted.hosts[&HarnessHost::ClaudeCode].browser_mcp.as_ref().unwrap();
-        assert_eq!(hosted.mode, BrowserMcpMode::AppHosted);
-        assert!(!hosted.headed);
-
         // Arbitrary providers, commands, and unknown fields are schema errors.
         for rejected in [
             r#"{"schema_version":1,"hosts":{"claude-code":{"browser_mcp":{"provider":"chrome-devtools","mode":"isolated"}}}}"#,
@@ -673,43 +680,33 @@ mod tests {
         ));
     }
 
+    /// #30: the diorama host and the app-hosted browser mode went in 1.0.0. A manifest
+    /// that still declares either is refused with the path to edit, the
+    /// version that dropped it, and what to do.
     #[test]
-    fn diorama_is_a_host_without_capabilities_of_its_own() {
-        // The host parses, with the plain configuration every host shares.
-        let plain = parse_harness_manifest(
-            r#"{"schema_version":1,"hosts":{"diorama":{"enabled":true,"required_tools":["git"]}}}"#,
-        )
-        .unwrap();
-        assert!(plain.hosts[&HarnessHost::Diorama].enabled);
+    fn diorama_and_the_app_hosted_mode_are_refused_by_name() {
+        let diorama = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true},"diorama":{"enabled":true}}}"#,
+        );
+        let Err(HarnessManifestError::Validation(issues)) = diorama else {
+            panic!("a diorama host must be refused with a validation issue");
+        };
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].path, "hosts.diorama");
+        assert!(issues[0].message.contains("removed in 1.0.0"), "{issues:?}");
+        assert!(issues[0].message.contains("Delete the `hosts.diorama` section"));
 
-        // The browser capability stays claude-code's through phase 1, and an
-        // LSP policy is not Diorama's to declare. Both are refused at parse,
-        // named with the reason, rather than accepted and ignored.
-        for (configuration, path, reason) in [
-            (
-                r#"{"browser_mcp":{"provider":"playwright","mode":"isolated"}}"#,
-                "hosts.diorama.browser_mcp",
-                "phase 1 supports only claude-code",
-            ),
-            (
-                r#"{"lsp":{"required":true}}"#,
-                "hosts.diorama.lsp",
-                "not supported by this host",
-            ),
-        ] {
-            let rejected = parse_harness_manifest(&format!(
-                r#"{{"schema_version":1,"hosts":{{"diorama":{configuration}}}}}"#
-            ));
-            let Err(HarnessManifestError::Validation(issues)) = rejected else {
-                panic!("{configuration} must be refused with a validation issue");
-            };
-            assert!(
-                issues
-                    .iter()
-                    .any(|issue| issue.path == path && issue.message.contains(reason)),
-                "{issues:?}"
-            );
-        }
+        let hosted = parse_harness_manifest(
+            r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"app-hosted","headed":false}}}}"#,
+        );
+        let Err(HarnessManifestError::Validation(issues)) = hosted else {
+            panic!("the app-hosted mode must be refused with a validation issue");
+        };
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].path, "hosts.claude-code.browser_mcp.mode");
+        assert!(issues[0].message.contains("'app-hosted' is no longer supported"));
+        assert!(issues[0].message.contains("removed in 1.0.0"));
+        assert!(issues[0].message.contains("\"isolated\""));
     }
 
     #[test]

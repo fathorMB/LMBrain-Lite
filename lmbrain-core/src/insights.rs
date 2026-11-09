@@ -15,7 +15,6 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::lite::{log_read, read_roadmap, LogEntry, Milestone};
-use crate::subagents::subagent_list;
 
 /// Fewer distinct days than this and the activity chart is not drawn.
 const ACTIVITY_MIN_DAYS: usize = 3;
@@ -134,31 +133,6 @@ pub struct Cadence {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct Count {
-    pub key: String,
-    pub count: usize,
-}
-
-/// Present only when at least one sub-agent request exists (#17).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct DelegationReport {
-    pub total: usize,
-    pub by_state: Vec<Count>,
-    pub by_tier: Vec<Count>,
-    pub by_host: Vec<Count>,
-    pub reworks: usize,
-    pub context_not_reused: usize,
-}
-
-/// Present only when at least one request was dispatched into a worktree (#18).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct WorktreeReport {
-    pub requests_in_worktrees: usize,
-    pub distinct_worktrees: usize,
-    pub requests_total: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 pub struct Reliability {
     pub log_lines_parsed: usize,
     pub unparseable_timestamps: usize,
@@ -178,8 +152,6 @@ pub struct InsightsData {
     pub stalled: StalledReport,
     pub actors: ActorSplit,
     pub cadence: Cadence,
-    pub delegation: Option<DelegationReport>,
-    pub worktrees: Option<WorktreeReport>,
     pub reliability: Reliability,
 }
 
@@ -244,16 +216,14 @@ pub fn build_insights(root: &Path, now: NaiveDateTime) -> InsightsData {
         newest_first
     };
     let roadmap = read_roadmap(root);
-    let requests = subagent_list(root);
-    derive_insights(&entries, &roadmap.milestones, &requests, now)
+    derive_insights(&entries, &roadmap.milestones, now)
 }
 
-/// The pure derivation: entries oldest first, plus the milestones and the
-/// sub-agent requests. Unit-tested without a workspace.
+/// The pure derivation: entries oldest first, plus the milestones.
+/// Unit-tested without a workspace.
 pub fn derive_insights(
     entries: &[LogEntry],
     milestones: &[Milestone],
-    requests: &[crate::subagents::SubagentRequest],
     now: NaiveDateTime,
 ) -> InsightsData {
     let mut unparseable = 0usize;
@@ -273,8 +243,6 @@ pub fn derive_insights(
     let stalled = derive_stalled(&parsed, milestones, now);
     let actors = derive_actors(&parsed);
     let cadence = derive_cadence(&parsed, now);
-    let delegation = derive_delegation(requests);
-    let worktrees = derive_worktrees(requests);
 
     let milestones_without_created = milestones
         .iter()
@@ -317,8 +285,6 @@ pub fn derive_insights(
         stalled,
         actors,
         cadence,
-        delegation,
-        worktrees,
         reliability: Reliability {
             log_lines_parsed: parsed.len(),
             unparseable_timestamps: unparseable,
@@ -541,53 +507,10 @@ fn derive_cadence(parsed: &[Parsed<'_>], now: NaiveDateTime) -> Cadence {
     }
 }
 
-fn counts<'a>(values: impl Iterator<Item = &'a str>) -> Vec<Count> {
-    let mut map: BTreeMap<&str, usize> = BTreeMap::new();
-    for value in values {
-        *map.entry(value).or_insert(0) += 1;
-    }
-    map.into_iter()
-        .map(|(key, count)| Count {
-            key: key.to_string(),
-            count,
-        })
-        .collect()
-}
-
-fn derive_delegation(requests: &[crate::subagents::SubagentRequest]) -> Option<DelegationReport> {
-    let requests: Vec<_> = requests.iter().filter(|r| !r.malformed).collect();
-    if requests.is_empty() {
-        return None;
-    }
-    Some(DelegationReport {
-        total: requests.len(),
-        by_state: counts(requests.iter().map(|r| r.state.as_str())),
-        by_tier: counts(requests.iter().map(|r| r.tier.as_str())),
-        by_host: counts(requests.iter().filter_map(|r| r.host.as_deref())),
-        reworks: requests.iter().filter(|r| r.rework_of.is_some()).count(),
-        context_not_reused: requests.iter().filter(|r| r.context_reused == Some(false)).count(),
-    })
-}
-
-fn derive_worktrees(requests: &[crate::subagents::SubagentRequest]) -> Option<WorktreeReport> {
-    let requests: Vec<_> = requests.iter().filter(|r| !r.malformed).collect();
-    let in_worktrees: Vec<&str> = requests.iter().filter_map(|r| r.worktree.as_deref()).collect();
-    if in_worktrees.is_empty() {
-        return None;
-    }
-    let distinct: std::collections::BTreeSet<&str> = in_worktrees.iter().copied().collect();
-    Some(WorktreeReport {
-        requests_in_worktrees: in_worktrees.len(),
-        distinct_worktrees: distinct.len(),
-        requests_total: requests.len(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::lite::{Task, TaskState};
-    use crate::subagents::{SubagentRequest, SubagentState, SubagentTier};
 
     fn at(value: &str) -> NaiveDateTime {
         parse_timestamp(value).unwrap()
@@ -622,41 +545,9 @@ mod tests {
         }
     }
 
-    fn request(id: &str, state: SubagentState, tier: SubagentTier, host: Option<&str>, worktree: Option<&str>) -> SubagentRequest {
-        SubagentRequest {
-            id: id.into(),
-            task: "M-01".into(),
-            title: id.into(),
-            name: id.to_lowercase(),
-            tier,
-            state,
-            created: "2026-09-01T09:00".into(),
-            updated: "2026-09-01T09:00".into(),
-            by: "lead".into(),
-            files: Vec::new(),
-            brief: String::new(),
-            done_when: String::new(),
-            queued: false,
-            session_id: host.map(|_| "s".into()),
-            host: host.map(str::to_string),
-            model: None,
-            declined_reason: None,
-            closed_reason: None,
-            host_session_id: None,
-            rework_of: None,
-            route: None,
-            context_reused: None,
-            awaiting_review: false,
-            worktree: worktree.map(str::to_string),
-            worktree_requested: false,
-            path: String::new(),
-            malformed: false,
-        }
-    }
-
     #[test]
     fn empty_log_renders_empty_states_and_no_hidden_sections() {
-        let data = derive_insights(&[], &[], &[], at("2026-09-05T12:00"));
+        let data = derive_insights(&[], &[], at("2026-09-05T12:00"));
         assert!(data.activity.buckets.is_empty());
         assert!(!data.activity.enough);
         assert_eq!(data.activity.denominator, 0);
@@ -666,8 +557,6 @@ mod tests {
         assert_eq!(data.actors.denominator, 0);
         assert_eq!(data.cadence.last_entry, None);
         assert!(!data.cadence.enough);
-        assert!(data.delegation.is_none());
-        assert!(data.worktrees.is_none());
         assert!(data.reliability.notes.is_empty());
     }
 
@@ -681,7 +570,7 @@ mod tests {
             entry("garbage", "lead", None, "note", "unparseable"),
             entry("2026-09-04T18:00", "lead", Some("M-01/T-02"), "task", "done"),
         ];
-        let data = derive_insights(&entries, &[], &[], at("2026-09-05T06:00"));
+        let data = derive_insights(&entries, &[], at("2026-09-05T06:00"));
         assert_eq!(data.activity.denominator, 5);
         assert_eq!(data.activity.buckets.len(), 3);
         assert!(data.activity.enough);
@@ -725,7 +614,7 @@ mod tests {
             milestone("M-04", "done", "2026-09-03", "not a date"),
             milestone("M-05", "active", "2026-09-04", "2026-09-04"),
         ];
-        let data = derive_insights(&entries, &milestones, &[], at("2026-09-15T00:00"));
+        let data = derive_insights(&entries, &milestones, at("2026-09-15T00:00"));
         let report = &data.lead_time;
         assert_eq!(report.denominator, 4);
         assert_eq!(report.milestones.len(), 2);
@@ -759,7 +648,7 @@ mod tests {
         idle.tasks.push(Task { id: "T-02".into(), title: "Blocked one".into(), state: TaskState::Blocked, reason: Some("waiting on key".into()), line: 0 });
         let fresh = milestone("M-02", "active", "2026-09-01", "2026-09-04");
         let never = milestone("M-03", "active", "2026-09-03", "2026-09-03");
-        let data = derive_insights(&entries, &[idle, fresh, never], &[], at("2026-09-05T09:00"));
+        let data = derive_insights(&entries, &[idle, fresh, never], at("2026-09-05T09:00"));
         assert_eq!(data.stalled.blocked_tasks.len(), 1);
         assert_eq!(data.stalled.blocked_tasks[0].reason.as_deref(), Some("waiting on key"));
         let ids: Vec<&str> = data.stalled.active.iter().map(|m| m.id.as_str()).collect();
@@ -769,35 +658,6 @@ mod tests {
         assert_eq!(data.stalled.active[1].last_entry, None);
         assert_eq!(data.stalled.active[1].days_idle, Some(2.4));
         assert!(!data.stalled.active[2].stalled);
-    }
-
-    #[test]
-    fn delegation_and_worktree_sections_exist_only_with_data() {
-        let none = derive_insights(&[], &[], &[], at("2026-09-05T09:00"));
-        assert!(none.delegation.is_none() && none.worktrees.is_none());
-
-        let mut rework = request("SA-03", SubagentState::Dispatched, SubagentTier::Mechanical, Some("claude"), None);
-        rework.rework_of = Some("SA-01".into());
-        rework.context_reused = Some(false);
-        let requests = vec![
-            request("SA-01", SubagentState::Closed, SubagentTier::Implementation, Some("claude"), Some("agent-m-01-t-01-x")),
-            request("SA-02", SubagentState::Declined, SubagentTier::Research, None, None),
-            rework,
-        ];
-        let data = derive_insights(&[], &[], &requests, at("2026-09-05T09:00"));
-        let delegation = data.delegation.unwrap();
-        assert_eq!(delegation.total, 3);
-        assert_eq!(delegation.by_state, vec![Count { key: "closed".into(), count: 1 }, Count { key: "declined".into(), count: 1 }, Count { key: "dispatched".into(), count: 1 }]);
-        assert_eq!(delegation.by_host, vec![Count { key: "claude".into(), count: 2 }]);
-        assert_eq!(delegation.reworks, 1);
-        assert_eq!(delegation.context_not_reused, 1);
-        let worktrees = data.worktrees.unwrap();
-        assert_eq!(worktrees.requests_in_worktrees, 1);
-        assert_eq!(worktrees.distinct_worktrees, 1);
-        assert_eq!(worktrees.requests_total, 3);
-
-        let no_worktree = vec![request("SA-01", SubagentState::Pending, SubagentTier::Research, None, None)];
-        assert!(derive_insights(&[], &[], &no_worktree, at("2026-09-05T09:00")).worktrees.is_none());
     }
 
     #[test]

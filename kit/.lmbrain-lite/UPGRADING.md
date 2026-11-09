@@ -16,7 +16,7 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
    - The app prepares the new kit before it replaces the live directory.
    - It keeps the old kit in `.lmbrain-lite-backup-<timestamp>` in the same directory.
    - After the upgrade, it updates `VERSION` and the baseline.
-4. In these conditions, select **Copy migration prompt** and paste it into an agent session:
+4. In these conditions, select **Copy migration prompt** and paste it into the agent in your terminal:
    - files have local changes;
    - files have no baseline;
    - the app cannot make the preview.
@@ -24,6 +24,19 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
    The agent compares the files and keeps your changes. Do not think that a file without a baseline is safe to replace.
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
+
+## Upgrade to 1.0.0
+
+Version 1.0.0 removes the sub-agent dispatch of the app. The migration deletes these paths from the kit of the project:
+
+- the directory `subagents/`, with the request files;
+- `templates/subagent-brief.md` and `templates/carve-out-prompt.md`.
+
+The migration adds a line to the log. Git and the backup keep the files.
+
+If a request in `subagents/` has the state `dispatched`, the migration stops and gives the ID of the request. Complete the review of that work. Then set `state: closed` in the file of the request, or close the request in the app version that dispatched it. Then migrate again.
+
+Version 1.0.0 also removes the Sessions page, the Browser page and the `diorama` host. If `HARNESSES.json` declares `diorama`, or `browser_mcp` with `mode: app-hosted`, the Environment page shows an error that names the section to delete. The app does not change `HARNESSES.json`. Edit the file.
 
 ## Manual procedure
 
@@ -36,7 +49,8 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
    The kit owns `memory/README.md`. The project owns each memory record in `memory/projects/`. Keep these records without changes.
 
 3. Do not replace these files: `PROJECT.md`, `milestones/M-*.md`, `LOG.md`, `NOTE.md`, the pages in `knowledge/`, the procedures in `skills/`, `reports/lmbrain-kit-feedback.md`, `HARNESSES.json`.
-4. Set `VERSION` to the version of the kit in the app.
-5. Open the workspace in the app. If a file is missing, Pulse shows a diagnostic.
+4. For 1.0.0 or later, delete `subagents/`, `templates/subagent-brief.md` and `templates/carve-out-prompt.md`. First read *Upgrade to 1.0.0*.
+5. Set `VERSION` to the version of the kit in the app.
+6. Open the workspace in the app. If a file is missing, Pulse shows a diagnostic.
 
 The kit of the app is in the installation directory of the app, in `kit/.lmbrain-lite/`. On Windows, for the installer for one user: `%LOCALAPPDATA%\Programs\LMBrain Lite\kit\.lmbrain-lite\`.

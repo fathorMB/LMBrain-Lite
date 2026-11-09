@@ -1,17 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  AgentHost,
-  BrowserStatus,
-  ClaudeModel,
   InsightsData,
-  SubagentDispatchOutcome,
-  SubagentRequest,
-  DispatchTarget,
-  HarnessSettings,
   CodeIndexSettings,
   CodeIndexStatus,
   TokensaveProbe,
-  SubagentSettings,
   TakeoverResult,
   DesignMockup,
   DesignMockupHtml,
@@ -39,13 +31,10 @@ import type {
   LogEntry,
   Milestone,
   MilestoneSummary,
-  ModelRoute,
-  OllamaModel,
   ParsedDocument,
   ProjectStatistics,
   PulseData,
   Roadmap,
-  SessionInfo,
   Skill,
   WikiPage,
   WikiTree,
@@ -251,100 +240,7 @@ export async function watcherStatus(): Promise<boolean> {
   return invoke("watcher_status");
 }
 
-// ─── Sessions ────────────────────────────────────────────────────
-
-export interface SessionStartRequest {
-  host: AgentHost;
-  route: ModelRoute;
-  model?: string;
-  claude_model?: ClaudeModel;
-  label?: string;
-  /** A linked worktree to run in, by the name git registers (#18). */
-  worktree?: string;
-}
-
-export async function sessionStart(request: SessionStartRequest): Promise<string> {
-  return invoke("session_start", { request });
-}
-
-export async function sessionWrite(id: string, data: string): Promise<void> {
-  return invoke("session_write", { id, data });
-}
-
-export async function sessionResize(id: string, cols: number, rows: number): Promise<void> {
-  return invoke("session_resize", { id, cols, rows });
-}
-
-export async function sessionKill(id: string): Promise<void> {
-  return invoke("session_kill", { id });
-}
-
-export async function sessionAttach(id: string): Promise<string> {
-  return invoke("session_attach", { id });
-}
-
-export async function sessionList(): Promise<SessionInfo[]> {
-  return invoke("session_list");
-}
-
-export async function sessionGetTranscript(id: string): Promise<string> {
-  return invoke("session_get_transcript", { id });
-}
-
-export async function listOllamaModels(): Promise<OllamaModel[]> {
-  return invoke("list_ollama_models");
-}
-
-// ─── App-hosted browser (#16) ────────────────────────────────────
-
-export async function browserStatus(): Promise<BrowserStatus> {
-  return invoke("browser_status");
-}
-
-export async function browserStart(): Promise<BrowserStatus> {
-  return invoke("browser_start");
-}
-
-export async function browserStop(): Promise<BrowserStatus> {
-  return invoke("browser_stop");
-}
-
-// ─── Sub-agents (#17) ────────────────────────────────────────────
-
-export async function subagentList(): Promise<SubagentRequest[]> {
-  return invoke("subagent_list");
-}
-
-export async function subagentDispatch(id: string, target: DispatchTarget, worktree = false): Promise<SubagentDispatchOutcome> {
-  return invoke("subagent_dispatch", { id, target, worktree });
-}
-
-export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {
-  return invoke("subagent_decline", { id, reason });
-}
-
-export async function subagentClose(id: string): Promise<SubagentRequest> {
-  return invoke("subagent_close", { id });
-}
-
-export async function getSubagentSettings(): Promise<SubagentSettings> {
-  return invoke("get_subagent_settings");
-}
-
-export async function setSubagentMaxConcurrent(value: number): Promise<SubagentSettings> {
-  return invoke("set_subagent_max_concurrent", { value });
-}
-
 // ─── Harnesses ───────────────────────────────────────────────────
-
-export async function getHarnessSettings(): Promise<HarnessSettings> {
-  return invoke("get_harness_settings");
-}
-
-/** An empty value clears the configured path, so Diorama is resolved on PATH again. */
-export async function setDioramaBin(path: string | null): Promise<HarnessSettings> {
-  return invoke("set_diorama_bin", { path });
-}
 
 export async function probeHarnesses(): Promise<HarnessStatus[]> {
   return invoke("probe_harnesses");

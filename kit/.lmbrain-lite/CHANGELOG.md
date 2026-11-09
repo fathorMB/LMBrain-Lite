@@ -2,6 +2,16 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.0.0 — 2026-11-09
+
+- `AGENT.md`: the **Sub-agents** section is replaced by a short **Delegation** section. The lead gives the simpler tasks of an approved milestone to a less powerful model of its own host, with the sub-agent mechanism of the host: Sonnet when the lead uses Opus on Claude Code, Terra when the lead uses Sol on Codex. The lead examines the result before it sets the task. The lead does not request sub-agents through the operator (#29).
+- `AGENT.md`: the **Worktrees** section describes only the worktrees that the operator makes on the Repository page (#29, #30).
+- `OPERATOR.md`: the app does not start agents. The operator starts the lead in a terminal with `claude`. The dispatch section, the Sessions page, the Browser page, Ollama and Diorama are removed. The operator keeps one control: the approval of milestones (#29, #30).
+- `mcp/README.md`: `lite_subagent_request` and `lite_subagent_list` are removed, with the `LMBRAIN_SUBAGENT` paragraph. Diorama is removed (#29, #30).
+- `templates/subagent-brief.md` and `templates/carve-out-prompt.md` are deleted (#29).
+- `UPGRADING.md`: a new **Upgrade to 1.0.0** section. The migration deletes `subagents/` and the two templates, and it logs the deletion. It stops and names a request that is still `dispatched`. A `HARNESSES.json` that declares `diorama` or the `app-hosted` browser mode gets a named error (#29, #30).
+- `WRITING.md`: the list of brain text has no sub-agent requests and briefs.
+
 ## 0.2.3 — 2026-11-09
 
 - `WRITING.md`: new kit-owned file with the writing rules. The agents talk to the operator in Italian or English. All other text is in ASD-STE100 Simplified Technical English.

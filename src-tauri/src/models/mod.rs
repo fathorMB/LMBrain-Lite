@@ -3,7 +3,6 @@ pub mod file;
 pub mod harness;
 pub mod pulse;
 pub mod roadmap;
-pub mod session;
 pub mod skill;
 pub mod statistics;
 pub mod wiki;

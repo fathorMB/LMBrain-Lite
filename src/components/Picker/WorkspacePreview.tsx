@@ -168,7 +168,7 @@ export function WorkspacePreview({ appVersion }: { appVersion: string | null }) 
       <div className="lt-warnbox">
         <Icon name="warning" size={15} style={{ marginTop: 1 }} />
         <span>
-          After initializing, start the lead agent from Sessions and give it <code>templates/lead-bootstrap-prompt.md</code>.
+          After initializing, start the lead agent in a terminal at the project root and give it <code>templates/lead-bootstrap-prompt.md</code>.
         </span>
       </div>
       {ws.diagnostics.length > 0 && (

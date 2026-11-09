@@ -36,28 +36,6 @@ const visualHarnesses = [
     install_command: "npm install -g @anthropic-ai/claude-code",
   },
 ];
-const visualSubagents = [
-  {
-    id: "SA-01", task: "M-02/T-03", title: "Refresh-token rotation", name: "refresh-token-rotation", tier: "implementation", state: "pending",
-    created: "2026-09-05T10:12", updated: "2026-09-05T10:12", by: "lead",
-    files: ["src/auth/refresh.ts", "src/auth/refresh.test.ts"],
-    brief: "Implement rotation of refresh tokens on every use. The contract is in knowledge/auth.md; keep the existing session cookie shape.",
-    done_when: "vitest passes and the new test covers a reused token.",
-    queued: false, session_id: null, host: null, model: null, declined_reason: null, closed_reason: null,
-    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
-    worktree: null, worktree_requested: false,
-    path: ".lmbrain-lite/subagents/SA-01.md", malformed: false,
-  },
-  {
-    id: "SA-02", task: "M-02", title: "Audit dependencies", name: "audit-dependencies", tier: "research", state: "declined",
-    created: "2026-09-04T16:40", updated: "2026-09-04T16:45", by: "lead", files: [],
-    brief: "List every dependency with a known advisory.", done_when: "A table in knowledge/deps.md.",
-    queued: false, session_id: null, host: null, model: null, declined_reason: "Not now: finish M-02 first", closed_reason: null,
-    host_session_id: null, rework_of: null, route: null, context_reused: null, awaiting_review: false,
-    worktree: null, worktree_requested: false,
-    path: ".lmbrain-lite/subagents/SA-02.md", malformed: false,
-  },
-];
 // Dev-only Tauri IPC mock so the UI can be exercised in a plain browser:
 // open http://localhost:5173/?mock . Sample data only; never bundled in
 // production builds (guarded by import.meta.env.DEV in main.tsx).
@@ -215,8 +193,6 @@ export function installMockIpc() {
       case "get_git_info": return { branch: "feat/login", is_clean: false, current_commit: "a41c9e2" };
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
-      case "session_list": return [{ id: "s1", label: "Lead · Claude Code", host: "claude", route: "native", model: null, status: "running", exit_code: null, subagent_request: null, host_session_id: null, worktree: null }];
-      case "subagent_list": return visualSubagents;
       case "get_insights": return {
         generated_at: "2026-09-05T12:00",
         activity: { buckets: [
@@ -228,14 +204,8 @@ export function installMockIpc() {
         stalled: { blocked_tasks: [], active: [{ id: "M-02", title: "Search", last_entry: "2026-09-04T18:00", days_idle: 0.7, stalled: false }], stalled_after_days: 21 },
         actors: { actors: [{ actor: "lead", kind: "lead", entries: 8, targets_touched: 5 }, { actor: "sub:tests", kind: "sub", entries: 1, targets_touched: 1 }, { actor: "operator", kind: "operator", entries: 1, targets_touched: 1 }], denominator: 10 },
         cadence: { last_entry: "2026-09-04T18:00", hours_since_last: 18, longest_gap_hours: 40, longest_gap_from: "2026-09-02T18:00", longest_gap_to: "2026-09-04T10:00", enough: true },
-        delegation: { total: 2, by_state: [{ key: "declined", count: 1 }, { key: "pending", count: 1 }], by_tier: [{ key: "implementation", count: 1 }, { key: "research", count: 1 }], by_host: [], reworks: 0, context_not_reused: 0 },
-        worktrees: null,
         reliability: { log_lines_parsed: 10, unparseable_timestamps: 0, milestones_total: 2, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
       };
-      case "browser_status": return { state: "not-started", reason: null, url: null, title: null, history: [], headed: true, workspace: null };
-      case "browser_start": return { state: "stopped", reason: "no Chromium in the mock", url: null, title: null, history: [], headed: true, workspace: null };
-      case "browser_stop": return { state: "stopped", reason: "stopped by the operator", url: null, title: null, history: [], headed: true, workspace: null };
-      case "get_subagent_settings": return { max_concurrent: 2 };
       case "get_code_index_status": return mockCodeIndexStatus();
       case "get_code_index_settings": case "set_tokensave_bin": return { enabled: true, tokensave_bin: (a.path as string | null) ?? null, disabled_workspaces: [] };
       case "set_code_index_enabled": return { enabled: a.scope === "global" ? Boolean(a.enabled) : true, tokensave_bin: null, disabled_workspaces: [] };

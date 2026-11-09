@@ -18,28 +18,12 @@ use lmbrain_core::{
     load_harness_manifest, log_append, log_read, milestone_create, milestone_set_status,
     milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
     read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, subagent_list, subagent_read, subagent_request, task_add, task_set,
+    set_harness_manifest, task_add, task_set,
     DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
-    SubagentRequestInput, SubagentState, SubagentTier, TaskState, MILESTONE_STATUSES,
+    TaskState, MILESTONE_STATUSES,
 };
 use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
-
-/// Set by the app on every session it dispatches for a sub-agent request
-/// (#17). The sidecar inherits it from the host and uses it to refuse a
-/// second level of dispatch: a sub-agent cannot ask for sub-agents.
-pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
-
-/// One level only. The app enforces it through the environment it gives the
-/// dispatched session; this is the check the tool makes against that value.
-pub fn refuse_nested_dispatch(subagent_session: Option<&str>) -> Result<(), String> {
-    match subagent_session.map(str::trim).filter(|value| !value.is_empty()) {
-        Some(request) => Err(format!(
-            "this session serves sub-agent request {request}; sub-agents cannot request sub-agents (one level only). Report to the lead instead."
-        )),
-        None => Ok(()),
-    }
-}
 
 pub struct ToolSpec {
     pub name: &'static str,
@@ -140,14 +124,14 @@ pub static TOOLS: &[ToolSpec] = &[
         category: "Memory",
         description: "Create or update evidence-backed memory about an external local Git repository. The repository is only read; sub-agents must report observations to the lead.",
         schema_fn: || json!({"type":"object","required":["repository_path","observation","evidence"],"properties":{"repository_path":{"type":"string"},"memory_id":{"type":["string","null"]},"relationship":{"enum":["dependency","consumer","integration","upstream","sibling","tooling","reference","other"]},"summary":{"type":"string"},"relevance":{"type":"string"},"observation":{"type":"string"},"evidence":{"type":"array","minItems":1,"items":{"type":"object","required":["path","note"],"properties":{"path":{"type":"string"},"note":{"type":"string"}},"additionalProperties":false}},"tags":{"type":"array","items":{"type":"string"}},"context":{"type":"string"},"trigger":{"enum":["explicit","autonomous"],"default":"explicit"},"by": by_property()},"additionalProperties":false}),
-        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; let evidence:Vec<MemoryEvidence>=serde_json::from_value(args.get("evidence").cloned().ok_or("evidence missing")?).map_err(|e|format!("evidence invalid: {e}"))?; let relationship=opt_str(args,"relationship").map(|v|match v {"dependency"=>Ok(MemoryRelationship::Dependency),"consumer"=>Ok(MemoryRelationship::Consumer),"integration"=>Ok(MemoryRelationship::Integration),"upstream"=>Ok(MemoryRelationship::Upstream),"sibling"=>Ok(MemoryRelationship::Sibling),"tooling"=>Ok(MemoryRelationship::Tooling),"reference"=>Ok(MemoryRelationship::Reference),"other"=>Ok(MemoryRelationship::Other),_=>Err("relationship invalid")}).transpose()?; let trigger=match opt_str(args,"trigger").unwrap_or("explicit") {"explicit"=>MemoryTrigger::Explicit,"autonomous"=>MemoryTrigger::Autonomous,_=>return Err("trigger invalid".into())}; let tags=args.get("tags").map(|_|req_str_vec(args,"tags")).transpose()?.unwrap_or_default(); remember_project(root,MemoryRememberInput{repository_path:req_str(args,"repository_path")?.into(),memory_id:args.get("memory_id").and_then(Value::as_str).map(str::to_string),relationship,summary:opt_str(args,"summary").map(str::to_string),relevance:opt_str(args,"relevance").map(str::to_string),observation:req_str(args,"observation")?.into(),evidence,tags,context:opt_str(args,"context").map(str::to_string),trigger,by:by(args).into()}).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
+        handler: |root,args| { let evidence:Vec<MemoryEvidence>=serde_json::from_value(args.get("evidence").cloned().ok_or("evidence missing")?).map_err(|e|format!("evidence invalid: {e}"))?; let relationship=opt_str(args,"relationship").map(|v|match v {"dependency"=>Ok(MemoryRelationship::Dependency),"consumer"=>Ok(MemoryRelationship::Consumer),"integration"=>Ok(MemoryRelationship::Integration),"upstream"=>Ok(MemoryRelationship::Upstream),"sibling"=>Ok(MemoryRelationship::Sibling),"tooling"=>Ok(MemoryRelationship::Tooling),"reference"=>Ok(MemoryRelationship::Reference),"other"=>Ok(MemoryRelationship::Other),_=>Err("relationship invalid")}).transpose()?; let trigger=match opt_str(args,"trigger").unwrap_or("explicit") {"explicit"=>MemoryTrigger::Explicit,"autonomous"=>MemoryTrigger::Autonomous,_=>return Err("trigger invalid".into())}; let tags=args.get("tags").map(|_|req_str_vec(args,"tags")).transpose()?.unwrap_or_default(); remember_project(root,MemoryRememberInput{repository_path:req_str(args,"repository_path")?.into(),memory_id:args.get("memory_id").and_then(Value::as_str).map(str::to_string),relationship,summary:opt_str(args,"summary").map(str::to_string),relevance:opt_str(args,"relevance").map(str::to_string),observation:req_str(args,"observation")?.into(),evidence,tags,context:opt_str(args,"context").map(str::to_string),trigger,by:by(args).into()}).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
     },
     ToolSpec {
         name: "lite_memory_archive",
         category: "Memory",
         description: "Archive a project memory while preserving its provenance. The external repository is never modified.",
         schema_fn: || json!({"type":"object","required":["memory_id","reason","actor"],"properties":{"memory_id":{"type":"string","pattern":"^MEM-[0-9]{3,}$"},"reason":{"type":"string"},"actor":{"type":"string"}},"additionalProperties":false}),
-        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; archive_memory(root,req_str(args,"memory_id")?,req_str(args,"reason")?,req_str(args,"actor")?).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
+        handler: |root,args| { archive_memory(root,req_str(args,"memory_id")?,req_str(args,"reason")?,req_str(args,"actor")?).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
     },
     ToolSpec {
         name: "lite_roadmap",
@@ -349,81 +333,6 @@ pub static TOOLS: &[ToolSpec] = &[
             note_set(root, text_value, by(args))
                 .map(|outcome| text(json!(outcome)))
                 .map_err(|error| error.to_string())
-        },
-    },
-    // Sub-agents (#17)
-    ToolSpec {
-        name: "lite_subagent_request",
-        category: "Lite",
-        description: "Ask the operator to dispatch a sub-agent for one bounded job. Writes a pending request under .lmbrain-lite/subagents/; the app shows it in Sessions with Dispatch and Decline, nothing starts on its own. State `tier` as the kind of work (implementation, mechanical, research): the app picks the model and never the expensive one. For rework, pass `rework_of` with the earlier request id and put only the review feedback in `brief`: the rework goes back to the sub-agent that did the work, and task, files, tier, done_when and the name are inherited. Sub-agents cannot call this.",
-        schema_fn: || json!({
-            "type":"object",
-            "required":["brief"],
-            "properties":{
-                "task":{"type":"string","description":"M-NN or M-NN/T-NN the job serves. Must exist. Required unless rework_of is given."},
-                "title":{"type":"string","description":"Short title; the session label is derived from it. Required unless rework_of is given."},
-                "brief":{"type":"string","description":"Self-contained: what to build, the contract to respect, what is already decided. The sub-agent sees nothing else. For a rework: only what changed, the review feedback."},
-                "files":{"type":"array","items":{"type":"string"},"description":"Workspace-relative paths the sub-agent may touch. Empty means: the scope the brief describes (or, for a rework, the original's files)."},
-                "done_when":{"type":"string","description":"How the sub-agent can tell it is done (tests, a command, an observable result). Required unless rework_of is given."},
-                "tier":{"enum": SubagentTier::ALL, "description":"Required unless rework_of is given."},
-                "rework_of":{"type":"string","description":"SA-NN of the earlier request this reworks. Read the outcome's `route` and `context_reused` back with lite_subagent_list: when context was not reused, restate what matters."},
-                "by": by_property()
-            },
-            "additionalProperties":false
-        }),
-        handler: |root, args| {
-            refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?;
-            let rework_of = opt_str(args, "rework_of").map(str::to_string);
-            let tier = match opt_str(args, "tier") {
-                Some(value) => SubagentTier::parse(value)
-                    .ok_or("tier must be implementation, mechanical, or research")?,
-                None => match &rework_of {
-                    Some(original) => subagent_read(root, original).map_err(|error| error.to_string())?.tier,
-                    None => return Err("tier missing".into()),
-                },
-            };
-            let required_unless_rework = |key: &str| -> Result<String, String> {
-                match opt_str(args, key) {
-                    Some(value) => Ok(value.to_string()),
-                    None if rework_of.is_some() => Ok(String::new()),
-                    None => Err(format!("{key} missing")),
-                }
-            };
-            let input = SubagentRequestInput {
-                task: required_unless_rework("task")?,
-                title: required_unless_rework("title")?,
-                brief: req_str(args, "brief")?.to_string(),
-                files: match args.get("files") {
-                    Some(_) => req_str_vec(args, "files")?,
-                    None if rework_of.is_some() => Vec::new(),
-                    None => return Err("files missing".into()),
-                },
-                done_when: required_unless_rework("done_when")?,
-                tier,
-                by: by(args).to_string(),
-                rework_of,
-            };
-            subagent_request(root, input)
-                .map(|request| text(json!(request)))
-                .map_err(|error| error.to_string())
-        },
-    },
-    ToolSpec {
-        name: "lite_subagent_list",
-        category: "Lite",
-        description: "Read every sub-agent request with its state (pending, dispatched, declined, closed), the session and model that served it, the reason when declined, whether it is awaiting review, and for a rework the route taken and `context_reused`. Read-only; use it to wait, retry, or replan.",
-        schema_fn: || json!({
-            "type":"object",
-            "properties":{"state":{"enum":["pending","dispatched","declined","closed"],"description":"Optional filter."}},
-            "additionalProperties":false
-        }),
-        handler: |root, args| {
-            let filter = opt_str(args, "state").and_then(SubagentState::parse);
-            let requests: Vec<_> = subagent_list(root)
-                .into_iter()
-                .filter(|request| filter.map_or(true, |state| request.state == state))
-                .collect();
-            Ok(text(json!(requests)))
         },
     },
     // Dream journal
@@ -665,7 +574,6 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
     ("lite_note_set", &[("text", TextKind::Descriptive)]),
     ("lite_memory_remember", &[("summary", TextKind::Descriptive), ("relevance", TextKind::Descriptive), ("observation", TextKind::Descriptive), ("context", TextKind::Descriptive), ("evidence[].note", TextKind::Descriptive)]),
     ("lite_memory_archive", &[("reason", TextKind::Descriptive)]),
-    ("lite_subagent_request", &[("title", TextKind::Procedural), ("brief", TextKind::Descriptive), ("done_when", TextKind::Procedural)]),
     ("dream_capture", &[("title", TextKind::Descriptive), ("rationale", TextKind::Descriptive), ("suggested_disposition", TextKind::Descriptive)]),
     ("lmbrain_feedback_record", &[("summary", TextKind::Descriptive), ("observed_behavior", TextKind::Descriptive), ("expected_behavior", TextKind::Descriptive), ("impact", TextKind::Descriptive), ("evidence", TextKind::Descriptive), ("workaround", TextKind::Descriptive), ("suggested_improvement", TextKind::Descriptive)]),
 ];
@@ -961,100 +869,6 @@ mod tests {
     }
 
     #[test]
-    fn subagent_requests_are_written_listed_and_never_nested() {
-        let dir = workspace();
-        call_tool(
-            dir.path(),
-            "lite_milestone_create",
-            json!({"title":"Login","outcome":"Users can log in","tasks":["Form","API"]}),
-        )
-        .unwrap();
-        let request = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_request",
-                json!({"task":"M-01/T-02","title":"API client","brief":"Write the client.","files":["src/api.ts"],"done_when":"vitest passes","tier":"mechanical"}),
-            )
-            .unwrap(),
-        );
-        assert_eq!(request["id"], "SA-01");
-        assert_eq!(request["state"], "pending");
-        assert_eq!(request["tier"], "mechanical");
-        assert!(
-            request["model"].is_null(),
-            "no model is chosen by the agent"
-        );
-
-        let bad_tier = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"opus"}),
-        )
-        .unwrap_err();
-        assert!(bad_tier.contains("tier"));
-        let from_sub = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"research","by":"sub:api"}),
-        )
-        .unwrap_err();
-        assert!(from_sub.contains("sub-agent"));
-
-        let listed = payload(&call_tool(dir.path(), "lite_subagent_list", json!({})).unwrap());
-        assert_eq!(listed.as_array().unwrap().len(), 1);
-        // A rework of work that was never dispatched is refused; one of
-        // dispatched work inherits the original's shape (#22).
-        let premature = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"rework_of":"SA-01","brief":"Handle 401s."}),
-        )
-        .unwrap_err();
-        assert!(premature.contains("never dispatched"), "{premature}");
-        lmbrain_core::subagent_mark_dispatched(
-            dir.path(),
-            "SA-01",
-            &lmbrain_core::SubagentDispatch {
-                session_id: "s".into(),
-                host: "claude".into(),
-                model: "haiku".into(),
-                host_session_id: Some("s".into()),
-                route: None,
-                worktree: None,
-            },
-        )
-        .unwrap();
-        let rework = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_request",
-                json!({"rework_of":"SA-01","brief":"Handle 401s."}),
-            )
-            .unwrap(),
-        );
-        assert_eq!(rework["id"], "SA-02");
-        assert_eq!(rework["rework_of"], "SA-01");
-        assert_eq!(rework["task"], "M-01/T-02");
-        assert_eq!(rework["tier"], "mechanical");
-        assert_eq!(rework["name"], "api-client");
-        assert_eq!(rework["files"], json!(["src/api.ts"]));
-        let none = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_list",
-                json!({"state":"declined"}),
-            )
-            .unwrap(),
-        );
-        assert!(none.as_array().unwrap().is_empty());
-
-        assert!(refuse_nested_dispatch(None).is_ok());
-        assert!(refuse_nested_dispatch(Some("  ")).is_ok());
-        let nested = refuse_nested_dispatch(Some("SA-01")).unwrap_err();
-        assert!(nested.contains("SA-01") && nested.contains("one level"));
-    }
-
-    #[test]
     fn writing_tools_warn_but_still_write() {
         let dir = workspace();
         let result = call_tool(
@@ -1112,7 +926,7 @@ mod tests {
                 );
             }
         }
-        for name in ["lite_log", "lite_note_set", "lite_task_add", "lite_subagent_request"] {
+        for name in ["lite_log", "lite_note_set", "lite_task_add"] {
             assert!(WRITING_FIELDS.iter().any(|(tool, _)| *tool == name));
         }
     }

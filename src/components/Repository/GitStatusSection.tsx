@@ -2,13 +2,11 @@ import "./GitStatusSection.css";
 import { useState } from "react";
 import { Icon } from "../Shared/Icon";
 import { createGitWorktree, pruneGitWorktrees, removeGitWorktree } from "../../lib/commands";
-import type { GitDetails, GitWorktree, SessionInfo } from "../../types";
+import type { GitDetails, GitWorktree } from "../../types";
 
 export interface GitStatusSectionProps {
   gitDetails: GitDetails | null;
   worktrees: GitWorktree[];
-  /** Open sessions, so a worktree with a live session is never offered for removal (#18). */
-  sessions?: SessionInfo[];
   /** Called after a worktree was created, removed or pruned. */
   onWorktreesChanged?: () => void;
 }
@@ -19,15 +17,13 @@ function errorMessage(value: unknown, fallback: string): string {
   return fallback;
 }
 
-/** A worktree the operator can remove now: no live session in it, and a clean tree. */
-function removalCandidate(worktree: GitWorktree, sessions: SessionInfo[]): boolean {
+/** A worktree the operator can remove now: a clean tree that is not locked. */
+function removalCandidate(worktree: GitWorktree): boolean {
   if (worktree.prunable || worktree.locked) return false;
-  const live = sessions.some((session) => session.status === "running" && session.worktree === worktree.name);
-  const clean = worktree.details !== null && worktree.details.files.length === 0;
-  return !live && clean;
+  return worktree.details !== null && worktree.details.files.length === 0;
 }
 
-export function GitStatusSection({ gitDetails, worktrees, sessions = [], onWorktreesChanged }: GitStatusSectionProps) {
+export function GitStatusSection({ gitDetails, worktrees, onWorktreesChanged }: GitStatusSectionProps) {
   const [branch, setBranch] = useState("");
   const [busy, setBusy] = useState(false);
   const [worktreeError, setWorktreeError] = useState<string | null>(null);
@@ -177,7 +173,7 @@ export function GitStatusSection({ gitDetails, worktrees, sessions = [], onWorkt
               )}
             </form>
             <div className="lt-git-status-section-25">
-              Created beside the repository; a session started in one keeps writing project state to this tree.
+              Created beside the repository; an agent started in one keeps writing project state to this tree.
             </div>
             {worktreeError && (
               <div role="alert" className="lt-worktree-error">
@@ -225,11 +221,8 @@ export function GitStatusSection({ gitDetails, worktrees, sessions = [], onWorkt
                           {worktree.details.files.length} changes
                         </span>
                       )}
-                      {sessions.some((session) => session.status === "running" && session.worktree === worktree.name) && (
-                        <span className="lt-git-status-section-23">LIVE SESSION</span>
-                      )}
-                      {removalCandidate(worktree, sessions) && (
-                        <span className="lt-worktree-candidate" title="No live session and a clean tree: safe to remove when its branch is landed">
+                      {removalCandidate(worktree) && (
+                        <span className="lt-worktree-candidate" title="A clean tree: safe to remove when its branch is landed">
                           REMOVABLE
                         </span>
                       )}

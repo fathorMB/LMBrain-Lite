@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use ts_rs::TS;
 
 use lmbrain_core::insights::{
-    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence, Count,
-    DelegationReport, Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime,
-    Reliability, StalledReport, WorktreeReport,
+    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence,
+    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime, Reliability,
+    StalledReport,
 };
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
@@ -12,28 +12,21 @@ use lmbrain_core::{
     KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
     Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary,
-    ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier, Task, TaskRef, TaskState,
+    Roadmap, Task, TaskRef, TaskState,
 };
 
-use lmbrain_lib::commands::browser::{
-    BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry,
-};
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
-use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
-use lmbrain_lib::commands::subagents::{DispatchTarget, SubagentDispatchOutcome, SubagentSettings};
 use lmbrain_lib::commands::takeover::{
     FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult,
 };
 use lmbrain_lib::models::{
     design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
     file::{DirEntry, FileContent, FileEvent, FileEventKind, GitInfo, ParsedDocument},
-    harness::{HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult},
-    session::{
-        AgentHost, ClaudeModel, ModelRoute, OllamaModel, SessionExitPayload, SessionInfo,
-        SessionOutputPayload, SessionStartRequest, SessionStatus,
+    harness::{
+        AgentHost, HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult,
     },
     skill::Skill,
     statistics::{ProjectStatistics, StatusCount},
@@ -93,11 +86,6 @@ fn generate_typescript() -> String {
         TokensaveSource::decl(),
         TokensaveProbe::decl(),
         CodeIndexStatus::decl(),
-        // Core sub-agents (#17)
-        SubagentTier::decl(),
-        SubagentState::decl(),
-        ReworkRoute::decl(),
-        SubagentRequest::decl(),
         // Core insights (#21)
         ActorCount::decl(),
         ActivityBucket::decl(),
@@ -111,9 +99,6 @@ fn generate_typescript() -> String {
         ActorStat::decl(),
         ActorSplit::decl(),
         Cadence::decl(),
-        Count::decl(),
-        DelegationReport::decl(),
-        WorktreeReport::decl(),
         Reliability::decl(),
         InsightsData::decl(),
         // Tauri models
@@ -128,21 +113,6 @@ fn generate_typescript() -> String {
         GitInfo::decl(),
         ParsedDocument::decl(),
         AgentHost::decl(),
-        ClaudeModel::decl(),
-        ModelRoute::decl(),
-        SessionStatus::decl(),
-        SessionStartRequest::decl(),
-        SessionInfo::decl(),
-        SessionOutputPayload::decl(),
-        SessionExitPayload::decl(),
-        OllamaModel::decl(),
-        DispatchTarget::decl(),
-        SubagentSettings::decl(),
-        SubagentDispatchOutcome::decl(),
-        BrowserState::decl(),
-        NavigationEntry::decl(),
-        BrowserStatus::decl(),
-        BrowserFramePayload::decl(),
         StatusCount::decl(),
         ProjectStatistics::decl(),
         WikiNodeKind::decl(),
@@ -160,8 +130,6 @@ fn generate_typescript() -> String {
         WorkspaceRegistry::decl(),
         WorkspaceSnapshot::decl(),
         HarnessProbeState::decl(),
-        BinarySource::decl(),
-        HarnessSettings::decl(),
         HarnessStatus::decl(),
         HarnessUpdateRequest::decl(),
         HarnessUpdateResult::decl(),

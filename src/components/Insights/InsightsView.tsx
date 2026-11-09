@@ -148,7 +148,7 @@ export function InsightsView() {
     );
   }
 
-  const { activity, lead_time, stalled, actors, cadence, delegation, worktrees, reliability } = data;
+  const { activity, lead_time, stalled, actors, cadence, reliability } = data;
 
   return (
     <PageShell archetype="dense">
@@ -282,39 +282,6 @@ export function InsightsView() {
             </dl>
           )}
         </Card>
-
-        {delegation && (
-          <Card flat>
-            <Eyebrow>Delegation · {delegation.total} request{delegation.total === 1 ? "" : "s"}</Eyebrow>
-            <dl className="lt-kv">
-              <dt>By state</dt>
-              <dd>{delegation.by_state.map((entry) => `${entry.key} ${entry.count}`).join(" · ")}</dd>
-              <dt>By tier</dt>
-              <dd>{delegation.by_tier.map((entry) => `${entry.key} ${entry.count}`).join(" · ")}</dd>
-              <dt>By host</dt>
-              <dd>{delegation.by_host.length ? delegation.by_host.map((entry) => `${entry.key} ${entry.count}`).join(" · ") : "none dispatched yet"}</dd>
-              <dt>Reworks</dt>
-              <dd>
-                {delegation.reworks} of {delegation.total}
-                {delegation.context_not_reused > 0 ? ` · ${delegation.context_not_reused} without reused context` : ""}
-              </dd>
-            </dl>
-          </Card>
-        )}
-
-        {worktrees && (
-          <Card flat>
-            <Eyebrow>Worktrees</Eyebrow>
-            <dl className="lt-kv">
-              <dt>Dispatched into one</dt>
-              <dd>
-                {worktrees.requests_in_worktrees} of {worktrees.requests_total} request{worktrees.requests_total === 1 ? "" : "s"}
-              </dd>
-              <dt>Distinct worktrees</dt>
-              <dd>{worktrees.distinct_worktrees}</dd>
-            </dl>
-          </Card>
-        )}
 
         <Card flat className="lt-insights-span lt-insights-reliability" role="note" aria-label="What these numbers rest on">
           <Eyebrow>What these numbers rest on</Eyebrow>

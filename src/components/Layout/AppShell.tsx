@@ -28,19 +28,11 @@ const EnvironmentView = lazy(() =>
 );
 const SkillsView = lazy(() => import("../Skills/SkillsView").then((m) => ({ default: m.SkillsView })));
 const DesignView = lazy(() => import("../Design/DesignView").then((m) => ({ default: m.DesignView })));
-const BrowserView = lazy(() => import("../Browser/BrowserView").then((m) => ({ default: m.BrowserView })));
 const InsightsView = lazy(() => import("../Insights/InsightsView").then((m) => ({ default: m.InsightsView })));
 const SettingsView = lazy(() => import("../Settings/SettingsView").then((m) => ({ default: m.SettingsView })));
-const SessionsView = lazy(() => import("../Sessions/SessionsView").then((m) => ({ default: m.SessionsView })));
 const CommandPalette = lazy(() => import("../CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const ArtifactDetailModal = lazy(() =>
   import("./ArtifactDetailModal").then((m) => ({ default: m.ArtifactDetailModal })),
-);
-const LeaveWorkspaceModal = lazy(() =>
-  import("./LeaveWorkspaceModal").then((m) => ({ default: m.LeaveWorkspaceModal })),
-);
-const WindowCloseConfirmModal = lazy(() =>
-  import("./WindowCloseConfirmModal").then((m) => ({ default: m.WindowCloseConfirmModal })),
 );
 
 /** Views that own their own scrolling and want the full content area. */
@@ -60,10 +52,6 @@ export function AppShell() {
       });
   }, []);
   const [viewRefreshRevision, setViewRefreshRevision] = useState(0);
-  const [sessionsLoaded, setSessionsLoaded] = useState(state.view === "sessions");
-  if (state.view === "sessions" && !sessionsLoaded) {
-    setSessionsLoaded(true);
-  }
 
   if (state.screen === "picker") {
     return (
@@ -84,8 +72,6 @@ export function AppShell() {
     switch (state.view) {
       case "pulse":
         return <ProjectPulse />;
-      case "sessions":
-        return null;
       case "wiki":
         return <WikiView />;
       case "memory":
@@ -110,8 +96,6 @@ export function AppShell() {
         return <SkillsView />;
       case "design":
         return <DesignView />;
-      case "browser":
-        return <BrowserView />;
       case "harnesses":
         return <SettingsView initialTab="harnesses" />;
       case "settings":
@@ -150,22 +134,8 @@ export function AppShell() {
             <div
               key={`${state.view}-${viewRefreshRevision}`}
               className={`lt-content lt-page${full ? " lt-content--full" : ""}`}
-              style={{ display: state.view === "sessions" ? "none" : undefined }}
             >
               <Suspense fallback={null}>{renderView()}</Suspense>
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: state.currentWorkspace && state.view === "sessions" ? "block" : "none",
-              }}
-            >
-              {sessionsLoaded && (
-                <Suspense fallback={null}>
-                  <SessionsView active={state.view === "sessions"} />
-                </Suspense>
-              )}
             </div>
           </div>
         </main>
@@ -178,16 +148,6 @@ export function AppShell() {
         {state.detailArtifact && (
           <Suspense fallback={null}>
             <ArtifactDetailModal key={state.detailArtifact.path} />
-          </Suspense>
-        )}
-        {state.showExitConfirm && (
-          <Suspense fallback={null}>
-            <LeaveWorkspaceModal />
-          </Suspense>
-        )}
-        {state.showWindowCloseConfirm && (
-          <Suspense fallback={null}>
-            <WindowCloseConfirmModal />
           </Suspense>
         )}
       </div>

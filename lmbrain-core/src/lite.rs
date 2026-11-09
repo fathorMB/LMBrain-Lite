@@ -706,7 +706,7 @@ fn single_line(value: &str) -> String {
         .replace('|', "/")
 }
 
-fn append_log_line(
+pub(crate) fn append_log_line(
     root: &Path,
     by: &str,
     target: Option<&str>,

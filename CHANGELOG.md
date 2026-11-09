@@ -2,6 +2,20 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.0.0 — unreleased
+
+### Removed
+- **The app-side sub-agent dispatch (#29).** The request cards, the Dispatch and Decline controls, the concurrency setting, the tools `lite_subagent_request` and `lite_subagent_list`, the `LMBRAIN_SUBAGENT` rule and the `subagents/` folder of the kit are removed. The lead delegates with the sub-agent mechanism of its own host. The log still records `by: sub:<name>`, and Insights still shows the split by actor.
+- **The agent sessions in the app (#30).** The Sessions page, the embedded terminal, the history search, the Ollama route, the Diorama host, and the Browser page with the `app-hosted` browser mode are removed. The app starts no agent: the operator runs `claude` in a terminal, and the app registers the sidecar in `.mcp.json`. **Settings → Harnesses** still examines Claude Code and can run `claude update`.
+
+### App
+- A `HARNESSES.json` that declares `diorama`, or `browser_mcp` with `mode: app-hosted`, gets a named error that says what to delete. The app does not rewrite the file.
+- The kit migration deletes `.lmbrain-lite/subagents/` and the templates `subagent-brief.md` and `carve-out-prompt.md`, and it adds a line to the log. It stops and names a request that is still `dispatched` or `awaiting_review`. The Pulse card shows the reason when a migration is blocked.
+- Worktrees stay on **Repository** as an operator tool. A worktree gets its own `.mcp.json`, pinned to the main tree.
+
+### Kit
+- `AGENT.md` has a short **Delegation** directive in place of the **Sub-agents** section: Opus delegates to Sonnet on Claude Code, Sol delegates to Terra on Codex. `OPERATOR.md` and `mcp/README.md` describe an app that starts no agent. See `kit/.lmbrain-lite/CHANGELOG.md`.
+
 ## 0.2.3 — 2026-11-09
 
 ### App

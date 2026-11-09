@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-pub use registry::{call, refuse_nested_dispatch, tools, ToolSpec, SUBAGENT_SESSION_ENV, TOOLS};
+pub use registry::{call, tools, ToolSpec, TOOLS};
 
 /// Resolve the workspace root: explicit `--root <path>`/`--root=<path>` wins, then
 /// `LMBRAIN_ROOT`, then the launch directory.
@@ -127,8 +127,6 @@ mod tests {
             "lite_log",
             "lite_log_read",
             "lite_note_set",
-            "lite_subagent_request",
-            "lite_subagent_list",
             "dream_capture",
             "lmbrain_feedback_record",
             "harness_config_get",
@@ -136,6 +134,8 @@ mod tests {
             assert!(names.contains(&expected), "missing {expected}");
         }
         assert!(!names.iter().any(|name| name.starts_with("spec_") || name.starts_with("review_")));
+        // The app-side sub-agent dispatch went in 1.0.0 (#29).
+        assert!(!names.iter().any(|name| name.contains("subagent")));
 
         let unknown = handle(dir.path(), &json!({"method":"nope"}));
         assert_eq!(unknown, Err("method not found".into()));

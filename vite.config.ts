@@ -19,9 +19,6 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/@xterm/")) {
-            return "vendor-xterm";
-          }
           if (
             id.includes("node_modules/react-markdown/") ||
             id.includes("node_modules/remark-") ||

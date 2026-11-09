@@ -18,14 +18,12 @@ function Brand() {
 }
 
 export function Sidebar() {
-  const { state, unreadCounts, navigateTo, triggerLeaveWorkspace } = useWorkspace();
-  const runningSessions = state.sessions.filter((s) => s.status === "running").length;
+  const { state, unreadCounts, navigateTo, goToPicker } = useWorkspace();
   const ws = state.currentWorkspace;
 
   const renderItem = (item: NavItem) => {
     const active = state.view === item.key || (item.key === "settings" && state.view === "harnesses");
     const unread = isUnreadPage(item.key) ? (unreadCounts[item.key] ?? 0) : 0;
-    const badge = item.key === "sessions" ? runningSessions : unread;
     return (
       <button
         key={item.key}
@@ -37,9 +35,9 @@ export function Sidebar() {
       >
         <Icon name={item.icon} size={17} />
         <span>{item.label}</span>
-        {badge > 0 && (
-          <span className={`lt-nav-badge${item.key === "sessions" ? " lt-nav-badge--live" : ""}`} aria-hidden="true">
-            {badge}
+        {unread > 0 && (
+          <span className="lt-nav-badge" aria-hidden="true">
+            {unread}
           </span>
         )}
       </button>
@@ -55,7 +53,7 @@ export function Sidebar() {
       </nav>
       <nav className="lt-nav lt-nav--bottom" aria-label="Application">
         {renderItem({ key: "settings", icon: "settings", label: "Settings" })}
-        <button type="button" className="lt-nav-item lt-nav-item--leave" onClick={triggerLeaveWorkspace}>
+        <button type="button" className="lt-nav-item lt-nav-item--leave" onClick={() => void goToPicker()}>
           <Icon name="leave" size={17} />
           <span>Leave workspace</span>
         </button>
@@ -72,7 +70,7 @@ export function Sidebar() {
           className="lt-btn lt-btn--ghost lt-btn--icon"
           title="Switch workspace"
           aria-label="Switch workspace"
-          onClick={triggerLeaveWorkspace}
+          onClick={() => void goToPicker()}
         >
           <Icon name="switch" size={14} />
         </button>
