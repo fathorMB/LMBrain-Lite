@@ -527,6 +527,40 @@ export type KitMigrationStatus = "up-to-date" | "migration-available" | "project
 
 export type WorkspaceSummary = { path: string, name: string, health: KitHealth, last_opened: string, branch: string | null, is_clean: boolean | null, };
 
+export type WorkspaceCard = { path: string, 
+/**
+ * False when the folder does not exist any more.
+ */
+exists: boolean, 
+/**
+ * True when the folder has a `.lmbrain-lite/` directory.
+ */
+has_kit: boolean, 
+/**
+ * The app fills the git fields; the core does not run git.
+ */
+branch: string | null, is_clean: boolean | null, active_milestone: Milestone | null, 
+/**
+ * The log lines of each day, oldest first. The last item is `today`.
+ */
+activity: Array<number>, 
+/**
+ * The newest log lines, newest first.
+ */
+recent_log: Array<LogEntry>, 
+/**
+ * The diagnostics with severity warning or error.
+ */
+diagnostics: Array<Diagnostic>, 
+/**
+ * The newest milestone snapshot of the code, when there is one.
+ */
+code: CodeSnapshotHead | null, 
+/**
+ * The production lines that the newest snapshot added to the snapshot before it.
+ */
+code_lines_added: number | null, };
+
 export type FamilyCount = { family: string, count: number, 
 /**
  * Where it goes in Lite, or why it goes nowhere.
