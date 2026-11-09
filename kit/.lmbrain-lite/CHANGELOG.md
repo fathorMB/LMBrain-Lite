@@ -25,6 +25,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `design/README.md`: the operator or the lead adds the mockups. The manifest gets two optional keys: `group` for the variants of one decision, and `themes`. New sections tell how the Design page forces a light or dark theme, and give the rules for a mockup. `AGENT.md` and `README.md`: the `design/` line of the folder map (#46).
 - `OPERATOR.md`: a paragraph about the live map of the MCP page. `mcp/README.md`: the presence files feed the live map (#47).
 - `OPERATOR.md`: the Environment page shows a tile for each tool of the toolchain. The Code Index is turned off on the **tokensave** tile (#49).
+- `skills/README.md`: write the id of a skill in the log line when you use it. The Skills page shows the log lines that name each skill (#50).
 
 ## 0.2.3 — 2026-11-09
 
