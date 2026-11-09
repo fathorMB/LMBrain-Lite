@@ -106,10 +106,11 @@ pub fn check_text(field: &str, text: &str, kind: TextKind) -> Vec<WritingWarning
     };
     for paragraph in paragraphs(&prose) {
         let sentences = sentences(&paragraph);
-        let prose_sentences = sentences
-            .iter()
-            .filter(|sentence| !is_list_item(sentence))
-            .count();
+        // The paragraph rule is for descriptive paragraphs. A list or a
+        // table is the form that the rule asks for, so it is not counted.
+        let first_line = paragraph.lines().next().unwrap_or_default().trim_start();
+        let is_list_or_table = is_list_item(first_line) || first_line.starts_with('|');
+        let prose_sentences = if is_list_or_table { 0 } else { sentences.len() };
         if prose_sentences > MAX_PARAGRAPH_SENTENCES {
             out.push(WritingWarning {
                 rule: WritingRule::LongParagraph,
@@ -231,18 +232,30 @@ fn sentences(paragraph: &str) -> Vec<String> {
     let mut current = String::new();
     for line in paragraph.lines() {
         let trimmed = line.trim();
-        let starts_item = is_list_item(trimmed) || trimmed.starts_with('#');
+        let starts_item =
+            is_list_item(trimmed) || trimmed.starts_with('#') || trimmed.starts_with('|');
         if starts_item && !current.trim().is_empty() {
             out.push(std::mem::take(&mut current));
         }
         let chars: Vec<char> = trimmed.chars().collect();
-        for (index, c) in chars.iter().enumerate() {
-            current.push(*c);
-            let at_end = index + 1 == chars.len();
-            let next_is_space = chars.get(index + 1).is_some_and(|n| n.is_whitespace());
-            if matches!(c, '.' | '!' | '?') && (at_end || next_is_space) {
-                out.push(std::mem::take(&mut current));
+        let mut index = 0;
+        while index < chars.len() {
+            let c = chars[index];
+            current.push(c);
+            if matches!(c, '.' | '!' | '?') {
+                // Closing marks after the stop stay with the sentence: `**Bold.**`.
+                let mut end = index + 1;
+                while end < chars.len() && matches!(chars[end], '*' | '_' | ')' | '"' | '\'' | '`') {
+                    current.push(chars[end]);
+                    end += 1;
+                }
+                if end == chars.len() || chars[end].is_whitespace() {
+                    out.push(std::mem::take(&mut current));
+                }
+                index = end;
+                continue;
             }
+            index += 1;
         }
         current.push(' ');
         if starts_item && !current.trim().is_empty() {
