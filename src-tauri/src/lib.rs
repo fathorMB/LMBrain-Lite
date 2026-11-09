@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use commands::browser::{BrowserStatus, BrowserSupervisor};
 use commands::claude_eli5::{ClaudeEli5Preference, ClaudeEli5Service};
+use commands::code_index::{CodeIndexService, CodeIndexSettings, CodeIndexStatus, TokensaveProbe};
 use commands::design;
 use commands::filesystem::PathGuard;
 use commands::git;
@@ -44,6 +45,7 @@ pub struct AppState {
     pub updates: UpdateService,
     pub subagents: SubagentService,
     pub browser: BrowserSupervisor,
+    pub code_index: CodeIndexService,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -86,6 +88,9 @@ fn open_workspace(
     state.path_guard.set_root(root);
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(root);
+    // The Code Index builds or syncs in the background; the open never
+    // waits for it (0.2.3).
+    state.code_index.ensure(Some(app.clone()), root.to_path_buf());
     // Requests left `dispatched` by a previous run have no session any more;
     // say so in the file rather than leaving them stuck. Nothing is opened.
     commands::subagents::reconcile(&app, &state, root, false);
@@ -798,6 +803,74 @@ fn set_diorama_bin(
     state.harnesses.set_diorama_bin(path)
 }
 
+// ─── Code Index (0.2.3) ───────────────────────────────────────────
+
+#[tauri::command(async)]
+fn get_code_index_status(state: State<'_, AppState>) -> CodeIndexStatus {
+    let root = state.path_guard.get_root();
+    state.code_index.status(root.as_deref())
+}
+
+#[tauri::command]
+fn get_code_index_settings(state: State<'_, AppState>) -> CodeIndexSettings {
+    state.code_index.settings()
+}
+
+/// Probe tokensave again and, when it resolves, start the index of the open
+/// workspace at once. The setup guide calls this after an install.
+#[tauri::command(async)]
+fn code_index_check_again(app: AppHandle, state: State<'_, AppState>) -> TokensaveProbe {
+    let probe = state.code_index.reprobe();
+    if let Some(root) = state.path_guard.get_root() {
+        state.code_index.ensure(Some(app), root);
+    }
+    probe
+}
+
+#[tauri::command(async)]
+fn code_index_sync(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.code_index.ensure(Some(app), workspace_root(&state)?);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn code_index_rebuild(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.code_index.rebuild(Some(app), workspace_root(&state)?);
+    Ok(())
+}
+
+/// `scope` is `global` or `workspace`. Off removes the LMBrain-owned
+/// `tokensave` entry and leaves `.tokensave/` as it is.
+#[tauri::command(async)]
+fn set_code_index_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: String,
+    enabled: bool,
+) -> Result<CodeIndexSettings, String> {
+    let root = state.path_guard.get_root();
+    let settings = match scope.as_str() {
+        "global" => state.code_index.set_enabled_globally(enabled)?,
+        "workspace" => state.code_index.set_enabled_for(
+            root.as_deref().ok_or_else(|| "No workspace open".to_string())?,
+            enabled,
+        )?,
+        other => return Err(format!("Unknown scope `{other}`: use global or workspace")),
+    };
+    if let Some(root) = root {
+        state.code_index.ensure(Some(app), root);
+    }
+    Ok(settings)
+}
+
+#[tauri::command]
+fn set_tokensave_bin(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<CodeIndexSettings, String> {
+    state.code_index.set_tokensave_bin(path)
+}
+
 #[tauri::command]
 async fn update_harness(
     state: State<'_, AppState>,
@@ -895,6 +968,8 @@ pub fn run() {
             let subagents = SubagentService::initialize(&app_data_dir)
                 .expect("Failed to initialize sub-agent preferences");
             let browser = BrowserSupervisor::new(&app_data_dir);
+            let code_index = CodeIndexService::initialize(&app_data_dir)
+                .expect("Failed to initialize Code Index preferences");
 
             app.manage(AppState {
                 path_guard: PathGuard::new(),
@@ -908,6 +983,7 @@ pub fn run() {
                 updates,
                 subagents,
                 browser,
+                code_index,
             });
 
             // A sub-agent session that exits frees a slot: close its request
@@ -1014,6 +1090,13 @@ pub fn run() {
             list_ollama_models,
             probe_harnesses,
             update_harness,
+            get_code_index_status,
+            get_code_index_settings,
+            code_index_check_again,
+            code_index_sync,
+            code_index_rebuild,
+            set_code_index_enabled,
+            set_tokensave_bin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

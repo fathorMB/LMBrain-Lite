@@ -350,7 +350,7 @@ pub(crate) fn run_process_in(
     })
 }
 
-fn spawn_bounded_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
+pub(crate) fn spawn_bounded_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut captured = Vec::new();
@@ -369,7 +369,7 @@ fn spawn_bounded_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiv
     receiver
 }
 
-fn join_reader(reader: Option<mpsc::Receiver<Vec<u8>>>) -> String {
+pub(crate) fn join_reader(reader: Option<mpsc::Receiver<Vec<u8>>>) -> String {
     let bytes = reader
         .and_then(|receiver| receiver.recv_timeout(Duration::from_secs(2)).ok())
         .unwrap_or_default();
@@ -381,13 +381,13 @@ fn join_reader(reader: Option<mpsc::Receiver<Vec<u8>>>) -> String {
 }
 
 #[cfg(unix)]
-fn configure_process_group(command: &mut Command) {
+pub(crate) fn configure_process_group(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     command.process_group(0);
 }
 
 #[cfg(windows)]
-fn configure_process_group(command: &mut Command) {
+pub(crate) fn configure_process_group(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -395,10 +395,10 @@ fn configure_process_group(command: &mut Command) {
 }
 
 #[cfg(all(not(unix), not(windows)))]
-fn configure_process_group(_command: &mut Command) {}
+pub(crate) fn configure_process_group(_command: &mut Command) {}
 
 #[cfg(windows)]
-fn terminate_process_tree(child: &mut std::process::Child) {
+pub(crate) fn terminate_process_tree(child: &mut std::process::Child) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new("taskkill.exe");
@@ -413,7 +413,7 @@ fn terminate_process_tree(child: &mut std::process::Child) {
 }
 
 #[cfg(unix)]
-fn terminate_process_tree(child: &mut std::process::Child) {
+pub(crate) fn terminate_process_tree(child: &mut std::process::Child) {
     let pgid = child.id() as libc::pid_t;
     unsafe {
         libc::kill(-pgid, libc::SIGTERM);
@@ -428,7 +428,7 @@ fn terminate_process_tree(child: &mut std::process::Child) {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn terminate_process_tree(child: &mut std::process::Child) {
+pub(crate) fn terminate_process_tree(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
@@ -556,7 +556,7 @@ fn error_status(
     }
 }
 
-fn parse_version(output: &str) -> Option<String> {
+pub(crate) fn parse_version(output: &str) -> Option<String> {
     output
         .split_whitespace()
         .map(|token| {

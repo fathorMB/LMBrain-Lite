@@ -87,7 +87,67 @@ export type Note = { text: string, by: string | null, updated: string | null, };
 
 export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
 
-export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest, };
+export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest, 
+/**
+ * The language contract (0.2.3). Every session reads it first.
+ */
+writing_rules: string, };
+
+export type EntryOwnership = "absent" | "owned" | "foreign";
+
+export type IndexFacts = { 
+/**
+ * `.tokensave/tokensave.db` exists.
+ */
+present: boolean, 
+/**
+ * The default branch from `branch-meta.json`, when it is there.
+ */
+default_branch: string | null, 
+/**
+ * The number of tracked branches in `branch-meta.json`.
+ */
+tracked_branches: number, 
+/**
+ * The size of the main index database in bytes.
+ */
+db_bytes: number | null, 
+/**
+ * The last change of the main index database, RFC 3339.
+ */
+db_modified: string | null, };
+
+export type CodeIndexSettings = { 
+/**
+ * The Code Index is on by default for every workspace.
+ */
+enabled: boolean, 
+/**
+ * An absolute path to the tokensave executable. `None` means: look on
+ * `PATH`, then in the usual install locations.
+ */
+tokensave_bin: string | null, 
+/**
+ * Canonical roots of the workspaces where the operator turned the Code
+ * Index off.
+ */
+disabled_workspaces: Array<string>, };
+
+export type CodeIndexState = "disabled" | "binary-missing" | "binary-outdated" | "not-indexed" | "indexing" | "syncing" | "ready" | "failed";
+
+export type TokensaveSource = "configured" | "path" | "well-known";
+
+export type TokensaveProbe = { found: boolean, executable: string | null, source: TokensaveSource | null, version: string | null, outdated: boolean, min_version: string, 
+/**
+ * Why the binary is missing or bad, with the path that the app tried.
+ */
+detail: string | null, };
+
+export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null, enabled_globally: boolean, enabled_for_workspace: boolean, binary: TokensaveProbe, index: IndexFacts, 
+/**
+ * The ownership of the `tokensave` entry in the workspace `.mcp.json`.
+ */
+entry: EntryOwnership, last_sync: string | null, last_error: string | null, job_started: string | null, };
 
 export type SubagentTier = "implementation" | "mechanical" | "research";
 
