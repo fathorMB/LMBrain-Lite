@@ -79,6 +79,21 @@ fn mcp_status(state: State<'_, AppState>) -> Result<McpStatus, String> {
     ))
 }
 
+/// The tools of the sidecar, from its registry (#34).
+#[tauri::command]
+fn mcp_tool_catalog() -> Vec<commands::mcp_catalog::McpToolEntry> {
+    commands::mcp_catalog::tool_catalog()
+}
+
+/// The other MCP servers in the registration files of the workspace (#34).
+#[tauri::command(async)]
+fn mcp_other_servers(
+    state: State<'_, AppState>,
+) -> Result<Vec<commands::mcp_catalog::McpServerEntry>, String> {
+    let root = workspace_root(&state)?;
+    Ok(commands::mcp_catalog::other_servers(&root))
+}
+
 // ─── Workspace ────────────────────────────────────────────────────
 
 #[tauri::command(async)]
@@ -805,6 +820,8 @@ pub fn run() {
             plan_harness_configuration,
             get_harness_drift,
             mcp_status,
+            mcp_tool_catalog,
+            mcp_other_servers,
             get_pulse_data,
             get_workspace_snapshot,
             get_roadmap,

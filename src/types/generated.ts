@@ -196,6 +196,29 @@ command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>,
  */
 problems: Array<string>, connections: Array<McpConnection>, };
 
+export type McpToolEntry = { name: string, category: string, description: string, };
+
+export type McpServerWriter = "app" | "operator";
+
+export type McpServerEntry = { name: string, 
+/**
+ * `claude-code` or `codex`: the host that reads `file`.
+ */
+host: string, 
+/**
+ * The registration file, relative to the root of the workspace.
+ */
+file: string, 
+/**
+ * The command, or the URL of a remote server. Empty when the entry has
+ * neither.
+ */
+command: string, args: Array<string>, written_by: McpServerWriter, 
+/**
+ * Why the app wrote the entry. `None` for an entry of the operator.
+ */
+purpose: string | null, };
+
 export type ActorCount = { 
 /**
  * `lead`, `sub`, `operator`, or `other`.

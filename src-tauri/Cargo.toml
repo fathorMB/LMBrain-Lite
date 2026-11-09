@@ -17,6 +17,7 @@ tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
 lmbrain-core.workspace = true
+lmbrain-lite-mcp.workspace = true
 chrono.workspace = true
 glob.workspace = true
 libc.workspace = true

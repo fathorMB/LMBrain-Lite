@@ -85,6 +85,11 @@ The **MCP** chip of the top bar shows two layers.
 - **Registration.** The app keeps the result of the registration that it did at open. `mcp_status` compares it with the disk: `registered` when the two files have the entry that the app wrote and the command resolves to an executable, `degraded` when one file was not written or its entry changed, `missing` when no file has the entry or the command does not resolve.
 - **Presence.** Each `lmbrain-lite-mcp` process writes `.lmbrain-lite/runtime/sidecar-<pid>.json`: `pid`, `started`, `client` (the `clientInfo` of `initialize`) and `last_call` (the tool and the time, in Unix seconds). The process writes `last_call` at most one time in 5 seconds, and deletes the file when stdin closes. The file watcher sends `mcp-presence-changed` for this folder, not `file-changed`, thus a tool call does not reload the brain. The app deletes the file of a process id that does not run.
 
+The MCP page reads its two lists from the sources of truth (#34).
+
+- **Tools.** `mcp_tool_catalog` returns the registry of the sidecar (`lmbrain-mcp/src/registry.rs`), which is compiled into the app: the name, the category and the description of each tool, in registry order. The frontend keeps no tool list. For the `?mock` UI, `cargo test -p lmbrain --test export_types -- --ignored` writes `src/dev/mcpToolCatalog.generated.ts` together with `src/types/generated.ts`, and the test `mock_tool_catalog_is_in_sync` fails when the file is out of date.
+- **Other servers.** `mcp_other_servers` reads `mcpServers` of `.mcp.json` and `mcp_servers` of `.codex/config.toml`, without `lmbrain-lite`. An entry is marked as written by the app when it is the owned `tokensave` entry or has the reserved key `lmbrain-browser`. Each other entry, and each entry of the Codex file, is of the operator. The app does not start these servers and does not ask them for their tools. The list is read again each time the MCP status changes.
+
 The chip does not start or stop a sidecar, and it keeps no log of the tool calls.
 
 ## Worktrees

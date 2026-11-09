@@ -812,6 +812,23 @@ select.app-select {
 .lt-tw {
   overflow-x: auto;
 }
+.lt-table tr.lt-table-group td {
+  padding: 14px 10px 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--muted);
+  background: none;
+}
+/* A long cell text: three lines, the full text in the tooltip. */
+.lt-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 
 /* tabs */
 .lt-tabs {

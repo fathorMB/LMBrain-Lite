@@ -1,3 +1,4 @@
+import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -246,6 +247,12 @@ export function installMockIpc() {
       case "get_harness_approval_status": return { state: "unconfigured", manifest_digest: null, approved_digest: null, approved_at: null, approved_by: null, workspace_fingerprint: "x" };
       case "plan_harness_configuration": return { manifest_digest: "", hosts: [], has_conflicts: false };
       case "get_harness_drift": return [];
+      case "mcp_tool_catalog": return MOCK_MCP_TOOL_CATALOG;
+      case "mcp_other_servers": return [
+        { name: "tokensave", host: "claude-code", file: ".mcp.json", command: "C:\\Tools\\tokensave.exe", args: ["serve", "--path", "C:\\Git\\atlas-api"], written_by: "app", purpose: "Code Index" },
+        { name: "github", host: "claude-code", file: ".mcp.json", command: "npx", args: ["-y", "@modelcontextprotocol/server-github"], written_by: "operator", purpose: null },
+        { name: "tokensave", host: "codex", file: ".codex/config.toml", command: "tokensave", args: ["serve"], written_by: "operator", purpose: null },
+      ];
       case "mcp_status": {
         const now = Math.floor(Date.now() / 1000);
         return {
