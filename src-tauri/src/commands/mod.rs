@@ -20,5 +20,6 @@ pub mod snapshot;
 pub mod takeover;
 pub mod updates;
 pub mod watcher;
+pub mod wiki_overview;
 pub mod workspace;
 pub mod worktrees;

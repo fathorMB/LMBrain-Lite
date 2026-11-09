@@ -536,6 +536,13 @@ fn get_wikilink_index(
     Ok(snapshot::build_wikilink_index(&root))
 }
 
+/// Every document of the wiki with its excerpt, its last change and its backlinks (#41).
+#[tauri::command(async)]
+fn get_wiki_overview(state: State<'_, AppState>) -> Result<models::wiki::WikiOverview, String> {
+    let root = workspace_root(&state)?;
+    Ok(commands::wiki_overview::build_wiki_overview(&root))
+}
+
 #[tauri::command(async)]
 fn search_content(
     state: State<'_, AppState>,
@@ -933,6 +940,7 @@ pub fn run() {
             read_design_mockup_html,
             read_design_mockup_preview_html,
             get_wikilink_index,
+            get_wiki_overview,
             search_content,
             get_wiki_tree,
             get_wiki_page,

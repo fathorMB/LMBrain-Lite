@@ -43,6 +43,7 @@ import type {
   Roadmap,
   Skill,
   WikiPage,
+  WikiOverview,
   WikiTree,
   WorkspaceInfo,
   WorkspaceCard,
@@ -198,6 +199,11 @@ export interface SearchResult {
 
 export async function searchContent(query: string): Promise<SearchResult[]> {
   return invoke("search_content", { query });
+}
+
+/** Every document of the wiki with its excerpt, last change and backlinks (#41). */
+export async function getWikiOverview(): Promise<WikiOverview> {
+  return invoke("get_wiki_overview");
 }
 
 export async function getWikiTree(): Promise<WikiTree> {
