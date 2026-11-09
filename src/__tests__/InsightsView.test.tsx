@@ -79,7 +79,7 @@ const busy: InsightsData = {
 };
 
 const LOG = [
-  { timestamp: `${dayOf(2)}T10:00`, by: "lead", target: "M-04/T-02", kind: "task", message: "blocked: waiting on key — Deploy" },
+  { timestamp: `${dayOf(2)}T00:00`, by: "lead", target: "M-04/T-02", kind: "task", message: "blocked: waiting on key — Deploy" },
   { timestamp: `${dayOf(2)}T09:00`, by: "sub:tests", target: null, kind: "test", message: "41 passed" },
 ];
 
