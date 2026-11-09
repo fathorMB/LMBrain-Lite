@@ -18,6 +18,10 @@ use lmbrain_core::{
 use lmbrain_lib::commands::browser::{
     BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry,
 };
+use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
+use lmbrain_lib::commands::code_index::{
+    CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
+};
 use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
 use lmbrain_lib::commands::subagents::{DispatchTarget, SubagentDispatchOutcome, SubagentSettings};
 use lmbrain_lib::commands::takeover::{
@@ -81,6 +85,14 @@ fn generate_typescript() -> String {
         Note::decl(),
         TaskRef::decl(),
         ProjectDigest::decl(),
+        // Code Index (0.2.3)
+        EntryOwnership::decl(),
+        IndexFacts::decl(),
+        CodeIndexSettings::decl(),
+        CodeIndexState::decl(),
+        TokensaveSource::decl(),
+        TokensaveProbe::decl(),
+        CodeIndexStatus::decl(),
         // Core sub-agents (#17)
         SubagentTier::decl(),
         SubagentState::decl(),

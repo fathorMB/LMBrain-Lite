@@ -50,7 +50,8 @@ pub fn scaffold_agents_md(root: &Path) -> Result<PathBuf, AppError> {
 
 fn managed_agents_block() -> String {
     format!(
-        "{AGENTS_BEGIN}\n# LMBrain Lite Agent Instructions\n\nRead `.lmbrain-lite/AGENT.md` first: it is the operating contract for the lead agent in this workspace. Start every session with the `lite_digest` MCP tool. Track work with `lite_task_set` and `lite_log`. Never edit `.lmbrain-lite/ROADMAP.md` by hand: it is generated from `.lmbrain-lite/milestones/`.\n{AGENTS_END}"
+        "{AGENTS_BEGIN}\n# LMBrain Lite Agent Instructions\n\nRead `.lmbrain-lite/AGENT.md` first. It is the operating contract for the lead agent in this workspace. Start each session with the `lite_digest` MCP tool. Record the work with `lite_task_set` and `lite_log`. Do not edit `.lmbrain-lite/ROADMAP.md`: the app makes it from `.lmbrain-lite/milestones/`.\n\nLanguage (mandatory): {}\n{AGENTS_END}",
+        lmbrain_core::writing::WRITING_RULES
     )
 }
 

@@ -1,8 +1,8 @@
 # Milestones
 
-One file per milestone, named by its id: `M-01.md`, `M-02.md`, ... These files are the source of truth for the roadmap. `../ROADMAP.md` is generated from them.
+Each milestone has one file. The ID of the milestone is the name of the file: `M-01.md`, `M-02.md`, and so on. These files are the source of truth for the roadmap. The app makes `../ROADMAP.md` from them.
 
-Create milestones with the `lite_milestone_create` tool, or copy `../templates/milestone.md`.
+Make milestones with the `lite_milestone_create` tool, or copy `../templates/milestone.md`.
 
 ## Frontmatter
 
@@ -15,16 +15,16 @@ created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ```
 
-Only the operator moves `proposed -> approved` (from the app). The agent moves `approved -> active -> done`.
+Only the operator changes `proposed -> approved`, in the app. The agent changes `approved -> active -> done`.
 
 ## Tasks
 
-Under the `## Tasks` heading, one line per task:
+Below the `## Tasks` heading, write one line for each task:
 
 ```
 - [ ] T-01 Open task
 - [x] T-02 Done task
-- [!] T-03 Blocked task — why it is blocked
+- [!] T-03 Blocked task — the reason
 ```
 
-Progress shown in the app is `done / total`. A blocked task counts as open and is highlighted on the Pulse page.
+The app shows the progress as `done / total`. A blocked task counts as open. The Pulse page shows it with a highlight.

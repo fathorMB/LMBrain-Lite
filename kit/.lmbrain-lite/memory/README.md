@@ -1,7 +1,7 @@
 # Project Memory
 
-Project Memory stores concise, evidence-backed facts about other local Git repositories that are useful to this project. Records are created by the lead through `lite_memory_remember`; the Project Memory page is read-only.
+Project Memory keeps short facts, with evidence, about other local Git repositories that are useful to this project. The lead makes the records with `lite_memory_remember`. The Project Memory page is read-only.
 
-`README.md` is kit-owned. Everything else below `memory/`, including `projects/MEM-NNN-*.md`, is project-owned state and is never replaced by kit migration. A record is portable with the project, but its local path is only a machine-specific hint; the normalized remote identifies a repository when one is available.
+The kit owns `README.md`. The project owns all other files in `memory/`, and `projects/MEM-NNN-*.md` too. A kit migration never replaces them. A record moves with the project. Its local path is only a hint for one machine. When a remote is available, the normalized remote identifies the repository.
 
-The lead may remember an inspected repository when authorized work reaches it and produces a durable, relevant observation with an evidence path. It must not scan disks, guess, copy secrets, or modify the external checkout. Sub-agents report observations to the lead rather than writing memory.
+The lead can remember an examined repository only in one condition. Approved work must take the lead to the repository, and the lead must find an important fact that stays valid, with an evidence path. The lead must not search disks, guess, copy secrets, or change the external checkout. Sub-agents report observations to the lead. They do not write memory.

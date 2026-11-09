@@ -115,6 +115,18 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
         }
     }
 
+    if !crate::code_index::index_present(root) {
+        out.push(diagnostic(
+            "code-index-missing",
+            DiagnosticSeverity::Info,
+            None,
+            Some(crate::code_index::INDEX_DB.into()),
+            "The project has no code index. The tokensave tools can be absent.",
+            "Read files directly. The LMBrain Lite app builds the index; do not run tokensave init.",
+            DiagnosticFixability::Manual,
+        ));
+    }
+
     let roadmap = lite::read_roadmap(root);
     out.extend(roadmap.diagnostics.iter().cloned());
 
@@ -195,4 +207,29 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
 
     out.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| a.id.cmp(&b.id)));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_index_missing_follows_the_index_database() {
+        let root = std::env::temp_dir().join(format!(
+            "lmbrain-diagnostics-code-index-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(KIT_DIR)).unwrap();
+        let has = |root: &Path| {
+            build_diagnostics(root)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "code-index-missing")
+        };
+        assert!(has(&root));
+        std::fs::create_dir_all(root.join(crate::code_index::INDEX_DIR)).unwrap();
+        std::fs::write(root.join(crate::code_index::INDEX_DB), b"db").unwrap();
+        assert!(!has(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

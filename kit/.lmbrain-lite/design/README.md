@@ -1,6 +1,6 @@
 # Design Mockups
 
-Operator-loaded HTML mockups that support milestones. They are plain files, not managed artifacts.
+The operator adds HTML mockups here to support milestones. They are usual files. The app does not manage them.
 
 ## Package convention
 
@@ -13,6 +13,6 @@ design/
     assets/
 ```
 
-Self-contained single `.html` files directly in this folder are also supported.
+You can also put one complete `.html` file directly in this folder.
 
-Reference a mockup from a milestone's Notes section so the agent finds it.
+Write the name of the mockup in the Notes section of a milestone. Then the agent can find it.

@@ -75,6 +75,36 @@ Two rules hold from the start:
 
 The engine is Diorama's own configuration (`engine_base_url`, `model`, `api_key`, through its flag/environment/file precedence chain), not LMBrain's. That is why Diorama does not participate in the Ollama route, and why nothing in LMBrain Lite talks to the engine or to the console that manages it.
 
+## tokensave (Code Index, 0.2.3)
+
+tokensave is not a host. It is a second MCP server that the app registers for Claude Code and Diorama, in the same `.mcp.json`. The app uses the tokensave binary that is installed on the machine. It does not bundle, download, upgrade or configure tokensave globally, and it never runs `tokensave install`.
+
+**Where the binary is.** The app looks in this order: the machine-local *tokensave path on this machine* (Settings → General, or the Code Index card), the `PATH` of the app, then the usual install locations (`~/.cargo/bin`, the Scoop shims, `/opt/homebrew/bin`, `/usr/local/bin`). The probe runs `tokensave --version`. A version below 7.16.0 is *outdated*. When the binary is missing or outdated, the card shows the install or upgrade commands for the platform, the path field, and **Check again**.
+
+**The index.** On workspace open, in the background:
+
+1. `tokensave init --no-git-hook` when `.tokensave/tokensave.db` does not exist. stdin is null, so init does not ask questions. It writes `.tokensave/` into `.git/info/exclude`.
+2. A merge of the brain scope into `.tokensave/config.json`. The merge only appends to `force_include` and `exclude`. It keeps all other values. An invalid file stays untouched, and the state is *failed*.
+3. `tokensave sync`.
+
+Each process gets `TOKENSAVE_UPDATE_CHECK=off`. **Rebuild index** runs `sync --force`. After that, the server keeps the index current: it syncs when it starts and before tool calls. The app never deletes `.tokensave/`.
+
+**The entry.**
+
+```json
+"tokensave": {
+  "command": "<absolute tokensave path>",
+  "args": ["serve", "--path", "<absolute main-tree root>"],
+  "env": { "TOKENSAVE_UPDATE_CHECK": "off" }
+}
+```
+
+The app owns an entry only when it has this exact form. It writes the entry when the index exists, in the main tree and in each worktree, with `--path` on the main tree. It removes its entry when the Code Index is off or the index is missing. It never changes or removes an entry of a different form, for example one from `tokensave install`. The harness planner keeps the entry, because it rewrites only its own keys.
+
+**Telemetry.** tokensave uploads an anonymous daily counter by default. The switch (`upload_enabled`) is in the global tokensave configuration of the user. The app does not change it. The setup guide gives `tokensave disable-upload-counter`.
+
+**Antigravity** does not get the entry in this release.
+
 ## Antigravity
 
 Antigravity discovers MCP servers only through a user-global `mcp_config.json`;

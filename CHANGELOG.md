@@ -2,6 +2,23 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 0.2.3 — 2026-11-09
+
+### App
+- **Code Index.** The app indexes each workspace with the tokensave that is installed on the machine, and registers the `tokensave` MCP server for the agents. It is on by default. You can turn it off for one workspace (the Code Index card on **Environment**) or for all workspaces (**Settings → General**).
+- The app finds tokensave in this order: the machine-local path, `PATH`, then the usual install locations. When tokensave is missing or older than 7.16.0, the card shows the install or upgrade commands for the platform (Windows first on Windows), a path field, and **Check again**. The app never installs, upgrades or configures tokensave globally, and it never runs `tokensave install`.
+- On workspace open, the app runs `tokensave init --no-git-hook` (no TTY, so no prompt and no git hooks), merges the brain scope into `.tokensave/config.json`, and runs `tokensave sync`. **Sync now** and **Rebuild index** (`sync --force`) are on the card. Pulse shows a chip with the state.
+- The index includes `knowledge/`, `milestones/`, `memory/`, `skills/`, `design/` and `PROJECT.md`. It excludes the log, the roadmap, the note, sessions, sub-agent requests, templates, reports, dreams and audit files.
+- Each `.mcp.json` that the app writes gets the owned `tokensave` entry: `serve --path <main tree>` with `TOKENSAVE_UPDATE_CHECK=off`. A worktree gets the same entry, pinned to the main tree. The app never changes a `tokensave` entry of a different form. Off removes only the owned entry; `.tokensave/` stays.
+
+### Core and MCP
+- **Writing contract.** The agents talk to the operator in Italian or English. All brain text, code, comments, documentation, commits and pull requests are in ASD-STE100 Simplified Technical English. `lite_digest` carries the contract as `writing_rules`, each free-text parameter of a writing tool says it, and the seeded sub-agent brief and the `AGENTS.md` block repeat it.
+- `lmbrain-core::writing` checks the mechanical STE rules: sentence length, paragraph length, a passive-voice hint, and text that is not English. Writing tools return `writing_warnings` after the write. The check never stops a write.
+- `lmbrain-core::code_index`: the brain scope, the owned `.mcp.json` entry and its ownership rule, and the index facts. New diagnostic `code-index-missing`.
+
+### Kit
+- New kit-owned `WRITING.md`. `AGENT.md` gets rule 0 (the writing rules) and a **Code navigation** section. All kit-owned documents and the bootstrap and sub-agent templates are rewritten in STE. See `kit/.lmbrain-lite/CHANGELOG.md`.
+
 ## 0.2.2 — 2026-09-18
 
 ### App

@@ -875,6 +875,7 @@ pub fn subagent_seed_text(request: &SubagentRequest) -> String {
         request.name, request.task, request.id
     ));
     text.push_str("Rules:\n");
+    text.push_str(&format!("- Language (mandatory): {}\n", crate::writing::WRITING_RULES));
     text.push_str(&format!(
         "- Log with `lite_log` and `by: sub:{}` when you finish, and when you make a decision the lead must know about.\n",
         request.name
@@ -885,6 +886,7 @@ pub fn subagent_seed_text(request: &SubagentRequest) -> String {
         text.push_str(&format!(
             "- You are in the git worktree `{worktree}`, on its own branch. The `.lmbrain-lite/` directory checked out here is a STALE COPY: the `lite_*` tools write to the main tree's project state, so never read or edit those files directly. Commit on this branch; do not merge or rebase.\n"
         ));
+        text.push_str("- Code navigation: when the `tokensave` tools are present, they answer from the main tree's index, not from this worktree. For files that you change here, read them directly.\n");
     }
     if request.files.is_empty() {
         text.push_str("- Stay inside the scope the brief describes.\n");
@@ -1112,6 +1114,13 @@ mod tests {
         assert!(seed.contains("Validate the login form fields."));
         assert!(seed.contains("## Done when"));
         assert!(seed.contains("never by editing files under `.lmbrain-lite/`"));
+        assert!(seed.contains("Language (mandatory)"));
+        assert!(seed.contains("ASD-STE100"));
+        assert!(!seed.contains("Code navigation"), "the worktree line needs a worktree");
+
+        let mut in_worktree = request.clone();
+        in_worktree.worktree = Some("../repo-worktrees/login".into());
+        assert!(subagent_seed_text(&in_worktree).contains("main tree's index"));
     }
 
     #[test]
