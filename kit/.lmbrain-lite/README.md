@@ -19,7 +19,7 @@ This directory keeps the state of a project with one lead coding agent. The stat
   knowledge/          project knowledge, with wikilinks
   memory/             facts with evidence about external repositories
   skills/             Markdown procedures (the app shows them, it does not run them)
-  design/             HTML mockups that the operator adds
+  design/             HTML mockups of the operator or the lead
   reports/            kit feedback report
   codebase/           code analysis: the area map, the snapshots and the notes of the lead
   templates/          templates for milestones, skills and prompts

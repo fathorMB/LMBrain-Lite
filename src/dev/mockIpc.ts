@@ -6,6 +6,7 @@ import { memoriesFixture } from "./memoryFixture";
 import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
+import { designDetailsFixture, designMockupsFixture } from "./designFixture";
 const visualHarnesses = [
   {
     host: "claude",
@@ -219,6 +220,8 @@ const recent: WorkspaceSummary[] = [
 
 export function installMockIpc() {
   mockWindows("main");
+  // The sample mockups come from the Vite dev server, not from the preview protocol.
+  window.__LMBRAIN_DESIGN_BASE__ = "/__mock-design/";
   let callbackId = 0;
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -291,7 +294,12 @@ export function installMockIpc() {
           ],
         };
       }
-      case "get_design_mockups": return [];
+      case "get_design_mockups": {
+        const design = new URLSearchParams(window.location.search).get("design");
+        if (design === "error") throw new Error("The design directory could not be read.");
+        return design === "empty" ? [] : designMockupsFixture();
+      }
+      case "get_design_mockup_details": return designDetailsFixture(String(a.path));
       case "get_git_details": return { branch: "feat/login", current_commit: "a41c9e2", ahead: 2, behind: 0, remote_url: null, owner: null, repo: null, files: [] };
       case "get_git_worktrees": return [];
       case "get_github_pat_configured": return false;

@@ -172,7 +172,7 @@ Use `dream_capture` only when the operator invites you to a rest session or a dr
   ROADMAP.md          made by the app, do not edit
   knowledge/          knowledge about the project
   skills/             procedures
-  design/             HTML mockups that the operator adds
+  design/             HTML mockups of the operator or the lead
   reports/            kit feedback report
   codebase/           the code analysis: you edit areas.json, the tools write the other files
   WRITING.md          the writing rules (kit file, do not edit)
