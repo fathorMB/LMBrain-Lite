@@ -6,10 +6,10 @@ When the LMBrain Lite app opens a workspace, it registers two MCP servers **auto
 
 The `lmbrain-lite-mcp` server operates on this repository only.
 
-- **Claude Code** and **Diorama**: the app writes a `lmbrain-lite` entry in the `.mcp.json` at the root of the workspace. The entry points to the binary with `--root <workspace>`. Both hosts read the same file with the same format, so the app writes it one time.
+- **Claude Code**: the app writes a `lmbrain-lite` entry in the `.mcp.json` at the root of the workspace. The entry points to the binary with `--root <workspace>`. Claude Code reads this file when you start it in the workspace.
 - **Antigravity**: when the app finds an installation, it adds the same entry to the global `mcp_config.json` of the user.
 
-A session in a git worktree gets its own `.mcp.json` in the worktree. The `--root` in that file points to the main tree. For a sub-agent, the entry also declares `LMBRAIN_SUBAGENT`. Some hosts give an MCP server only the values in its entry. With this variable, the rule of one level of dispatch also applies on those hosts. The file of the main tree never has this variable.
+A git worktree that the app makes gets its own `.mcp.json`. The `--root` in that file points to the main tree.
 
 The app finds the command in this order: `LMBRAIN_MCP_BIN`, a binary in the directory of the app, then `PATH`.
 
@@ -46,8 +46,6 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 | `lite_task_set` | Set a task to open, done, or blocked (with a reason). |
 | `lite_log` | Add one log line. |
 | `lite_note_set` | Replace the note on Pulse. |
-| `lite_subagent_request` | Ask the operator to dispatch a sub-agent for one job with clear limits. Give the task, the brief, the files, the exit criterion and the tier. The app selects the model from the tier. With `rework_of`, the rework goes to the sub-agent that did the work. |
-| `lite_subagent_list` | All sub-agent requests. For each request: the state, the session, the host and the model. Also the reason of a decline, the review state, and for a rework the route and `context_reused`. |
 | `dream_capture` | Record a dream during a session that the operator started for dreams. |
 | `lmbrain_feedback_record` / `_report` / `_resolve` | The kit feedback report. |
 | `harness_*` | The harness manifest: intent, approval, plan, apply, drift. |

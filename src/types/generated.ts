@@ -17,7 +17,8 @@ export type KitFeedbackReport = { schema_version: string, path: string, updated:
 
 export type KitMigrationItem = { path: string, 
 /**
- * `add` when the project does not have the file, `update` when it differs.
+ * `add` when the project does not have the file, `update` when it differs,
+ * `delete` when the kit retired the path.
  */
 action: string, classification: string, description: string, };
 
@@ -149,75 +150,6 @@ export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null,
  */
 entry: EntryOwnership, last_sync: string | null, last_error: string | null, job_started: string | null, };
 
-export type SubagentTier = "implementation" | "mechanical" | "research";
-
-export type SubagentState = "pending" | "dispatched" | "declined" | "closed";
-
-export type ReworkRoute = "live" | "resumed" | "fresh";
-
-export type SubagentRequest = { id: string, 
-/**
- * `M-NN` or `M-NN/T-NN`.
- */
-task: string, title: string, 
-/**
- * The `sub:<name>` the session is labelled with and the sub-agent logs as.
- */
-name: string, tier: SubagentTier, state: SubagentState, created: string, updated: string, by: string, 
-/**
- * Workspace-relative paths the sub-agent may touch.
- */
-files: Array<string>, brief: string, done_when: string, 
-/**
- * The operator confirmed the dispatch while every slot was taken; the app
- * opens the session on its own once one frees.
- */
-queued: boolean, 
-/**
- * LMBrain session id that served the request, once dispatched.
- */
-session_id: string | null, host: string | null, 
-/**
- * The model the tier resolved to (or the operator chose), once dispatched
- * or queued. Informational for the lead; never a string it supplied.
- */
-model: string | null, declined_reason: string | null, closed_reason: string | null, 
-/**
- * The host's own session id, assigned by the app at launch (#22). Route 2
- * of a rework resumes it after the LMBrain session is gone.
- */
-host_session_id: string | null, 
-/**
- * The earlier request this one reworks (#22). Rework goes back to the
- * sub-agent that did the work.
- */
-rework_of: string | null, 
-/**
- * How a rework reached its sub-agent: `live` (into the running session),
- * `resumed` (the host reopened its own session), or `fresh` (a new
- * session that had to be told everything).
- */
-route: ReworkRoute | null, 
-/**
- * Set on every dispatched rework: `false` means the sub-agent does not
- * remember the previous attempt and the lead must restate what matters.
- */
-context_reused: boolean | null, 
-/**
- * The sub-agent logged a `report`; the session stays open for review.
- */
-awaiting_review: boolean, 
-/**
- * The git worktree the sub-agent was given (#18), by the name git
- * registers; `None` when it works in the main tree. A rework goes back
- * into the same worktree.
- */
-worktree: string | null, 
-/**
- * The operator asked for a dedicated worktree while the request queued.
- */
-worktree_requested: boolean, path: string, malformed: boolean, };
-
 export type ActorCount = { 
 /**
  * `lead`, `sub`, `operator`, or `other`.
@@ -301,19 +233,13 @@ export type Cadence = { last_entry: string | null, hours_since_last: number | nu
  */
 enough: boolean, };
 
-export type Count = { key: string, count: number, };
-
-export type DelegationReport = { total: number, by_state: Array<Count>, by_tier: Array<Count>, by_host: Array<Count>, reworks: number, context_not_reused: number, };
-
-export type WorktreeReport = { requests_in_worktrees: number, distinct_worktrees: number, requests_total: number, };
-
 export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number, 
 /**
  * One line per exclusion, naming the metric and the count.
  */
 notes: Array<string>, };
 
-export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, delegation: DelegationReport | null, worktrees: WorktreeReport | null, reliability: Reliability, };
+export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
 
 export type Skill = { id: string, title: string, 
 /**
@@ -339,81 +265,7 @@ export type GitInfo = { branch: string | null, is_clean: boolean | null, current
 
 export type ParsedDocument = { path: string, frontmatter: Record<string, unknown>, body: string, wikilinks: Array<string>, diagnostics: Array<string>, malformed: boolean, };
 
-export type AgentHost = "claude" | "diorama";
-
-export type ClaudeModel = "opus" | "sonnet" | "haiku";
-
-export type ModelRoute = "native" | "ollama";
-
-export type SessionStatus = "running" | "exited";
-
-export type SessionStartRequest = { host: AgentHost, route: ModelRoute, 
-/**
- * The Ollama model on the Ollama route.
- */
-model: string | null, 
-/**
- * The Claude model on the native route; `None` leaves the host's default.
- */
-claude_model: ClaudeModel | null, label: string | null, 
-/**
- * A linked git worktree to run in, by the name git registers (#18). The
- * path is resolved through git's registry, never taken from the client.
- */
-worktree: string | null, };
-
-export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, 
-/**
- * The model the session runs on, for display: the Ollama model or the
- * Claude alias. `None` when the host's default is in use.
- */
-model: string | null, status: SessionStatus, exit_code: number | null, 
-/**
- * The sub-agent request (`SA-NN`) this session was dispatched for, if any.
- */
-subagent_request: string | null, 
-/**
- * The host's own session id, assigned by the app at launch (#22). Claude
- * Code stores its sessions itself, so this survives the LMBrain session.
- */
-host_session_id: string | null, 
-/**
- * The worktree the session runs in (#18); `None` for the main tree. A
- * session on another tree must never look like one on the main tree.
- */
-worktree: string | null, };
-
-export type SessionOutputPayload = { id: string, data: string, };
-
-export type SessionExitPayload = { id: string, code: number | null, };
-
-export type OllamaModel = { name: string, cloud: boolean, capabilities: Array<string>, };
-
-export type DispatchTarget = { "host": "claude", model: ClaudeModel, } | { "host": "diorama" };
-
-export type SubagentSettings = { max_concurrent: number, };
-
-export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };
-
-export type BrowserState = "not-started" | "starting" | "running" | "stopped";
-
-export type NavigationEntry = { at: string, url: string, title: string, };
-
-export type BrowserStatus = { state: BrowserState, 
-/**
- * Why it is in that state, when that is worth saying.
- */
-reason: string | null, url: string | null, title: string | null, history: Array<NavigationEntry>, headed: boolean, 
-/**
- * The workspace the browser belongs to, when running.
- */
-workspace: string | null, };
-
-export type BrowserFramePayload = { 
-/**
- * Base64 JPEG, straight from CDP.
- */
-data: string, width: number, height: number, };
+export type AgentHost = "claude";
 
 export type StatusCount = { status: string, count: number, };
 
@@ -472,28 +324,12 @@ export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams
 
 export type HarnessProbeState = "installed" | "missing" | "error";
 
-export type BinarySource = "path" | "configured";
-
-export type HarnessSettings = { 
-/**
- * An absolute path to the Diorama executable. `None` means "resolve it
- * on `PATH`", which is the fallback whenever it resolves there.
- */
-diorama_bin: string | null, };
-
 export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, 
 /**
  * Whether the app can run the harness's own updater. Claude Code has
- * `claude update`; Diorama is a wheel `pip` owns, so the app probes and
- * reports it but never updates it, and says so instead of offering a
- * button that cannot work (#20).
+ * `claude update`.
  */
-self_updatable: boolean, 
-/**
- * How the executable was resolved: the path the operator configured for
- * this machine, or `PATH`. `None` when nothing resolved (#20).
- */
-binary_source: BinarySource | null, };
+self_updatable: boolean, };
 
 export type HarnessUpdateRequest = { host: AgentHost, };
 

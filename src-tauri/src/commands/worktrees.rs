@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::commands::git_details::{get_git_worktrees, resolve_worktree_path, run_git_raw, GitWorktree};
-use crate::models::session::{SessionInfo, SessionStatus};
 
 /// `<parent>/<repo name>-worktrees/`, beside the repository. Outside the
 /// working tree, so nothing in it is ever untracked in the main checkout.
@@ -45,12 +44,6 @@ pub fn branch_slug(branch: &str) -> String {
     } else {
         slug
     }
-}
-
-/// The branch a dispatched sub-agent gets: `agent/<task-id>-<slug>` (#18).
-pub fn agent_branch(task: &str, name: &str) -> String {
-    let task = task.to_ascii_lowercase().replace('/', "-");
-    format!("agent/{}-{}", task, branch_slug(name))
 }
 
 /// Refuse anything git would not accept as a branch name, before spawning it.
@@ -99,8 +92,8 @@ pub fn create_worktree(repo_root: &Path, branch: &str) -> Result<GitWorktree, St
 }
 
 /// The reasons a worktree cannot be removed, named. Pure so the rule is
-/// testable: a dirty tree and a live session are both refusals.
-pub fn removal_blockers(worktree: &GitWorktree, sessions: &[SessionInfo]) -> Vec<String> {
+/// testable: a dirty tree is the one refusal.
+pub fn removal_blockers(worktree: &GitWorktree) -> Vec<String> {
     let mut blockers = Vec::new();
     if let Some(details) = &worktree.details {
         if !details.files.is_empty() {
@@ -112,29 +105,19 @@ pub fn removal_blockers(worktree: &GitWorktree, sessions: &[SessionInfo]) -> Vec
             ));
         }
     }
-    let live: Vec<&str> = sessions
-        .iter()
-        .filter(|session| {
-            session.status == SessionStatus::Running && session.worktree.as_deref() == Some(worktree.name.as_str())
-        })
-        .map(|session| session.label.as_str())
-        .collect();
-    if !live.is_empty() {
-        blockers.push(format!("{} has a live session: {}", worktree.name, live.join(", ")));
-    }
     blockers
 }
 
-/// `git worktree remove`, refused when the tree is dirty or a session lives in
-/// it. Forcing past either is a terminal decision, not an app button.
-pub fn remove_worktree(repo_root: &Path, name: &str, sessions: &[SessionInfo]) -> Result<Vec<GitWorktree>, String> {
+/// `git worktree remove`, refused when the tree is dirty. Forcing past that is
+/// a terminal decision, not an app button.
+pub fn remove_worktree(repo_root: &Path, name: &str) -> Result<Vec<GitWorktree>, String> {
     let repo = repo_root.to_string_lossy().into_owned();
     let path = resolve_worktree_path(&repo, name)?;
     let worktree = get_git_worktrees(&repo)?
         .into_iter()
         .find(|worktree| worktree.name == name)
         .ok_or_else(|| "Unknown git worktree".to_string())?;
-    let blockers = removal_blockers(&worktree, sessions);
+    let blockers = removal_blockers(&worktree);
     if !blockers.is_empty() {
         return Err(format!("refusing to remove: {}", blockers.join("; ")));
     }
@@ -149,19 +132,9 @@ pub fn prune_worktrees(repo_root: &Path) -> Result<Vec<GitWorktree>, String> {
     get_git_worktrees(&repo)
 }
 
-/// Where a session for `worktree` runs: the registered path, resolved through
-/// git, never a client path.
-pub fn session_cwd(repo_root: &Path, worktree: Option<&str>) -> Result<PathBuf, String> {
-    match worktree.map(str::trim).filter(|name| !name.is_empty()) {
-        Some(name) => resolve_worktree_path(&repo_root.to_string_lossy(), name).map(PathBuf::from),
-        None => Ok(repo_root.to_path_buf()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::session::{AgentHost, ModelRoute};
     use std::process::Command;
 
     fn git(repo: &Path, args: &[&str]) {
@@ -184,27 +157,10 @@ mod tests {
         (holder, repo)
     }
 
-    fn session(worktree: Option<&str>, status: SessionStatus) -> SessionInfo {
-        SessionInfo {
-            id: "s".into(),
-            label: "sub:x".into(),
-            host: AgentHost::Claude,
-            route: ModelRoute::Native,
-            model: None,
-            status,
-            exit_code: None,
-            subagent_request: None,
-            host_session_id: None,
-            worktree: worktree.map(str::to_string),
-        }
-    }
-
     #[test]
-    fn slugs_and_agent_branches_are_derived_predictably() {
+    fn slugs_and_the_worktrees_directory_are_derived_predictably() {
         assert_eq!(branch_slug("agent/M-02-T-03 Refresh tokens!"), "agent-m-02-t-03-refresh-tokens");
         assert_eq!(branch_slug("///"), "worktree");
-        assert_eq!(agent_branch("M-02/T-03", "refresh-token-rotation"), "agent/m-02-t-03-refresh-token-rotation");
-        assert_eq!(agent_branch("M-01", "Audit deps"), "agent/m-01-audit-deps");
         assert_eq!(worktrees_dir(Path::new("/srv/repos/lite")), PathBuf::from("/srv/repos/lite-worktrees"));
     }
 
@@ -231,29 +187,21 @@ mod tests {
         assert!(create_worktree(&repo, "bad name").is_err());
         assert!(create_worktree(&repo, "-flag").is_err());
         assert!(create_worktree(&repo, "a..b").is_err());
-        assert_eq!(session_cwd(&repo, Some("agent-m-01-t-01-form")).unwrap(), PathBuf::from(&created.path));
-        assert_eq!(session_cwd(&repo, None).unwrap(), repo);
-        assert!(session_cwd(&repo, Some("nope")).is_err());
     }
 
     #[test]
-    fn removal_refuses_dirty_trees_and_live_sessions_by_name_and_prune_clears_stale_entries() {
+    fn removal_refuses_dirty_trees_by_name_and_prune_clears_stale_entries() {
         let (_holder, repo) = repository();
         let created = create_worktree(&repo, "agent/m-01-t-02-api").unwrap();
         std::fs::write(Path::new(&created.path).join("tracked.txt"), "dirty\n").unwrap();
-        let error = remove_worktree(&repo, &created.name, &[]).unwrap_err();
+        let error = remove_worktree(&repo, &created.name).unwrap_err();
         assert!(error.contains("1 uncommitted change"), "{error}");
         git(Path::new(&created.path), &["checkout", "--", "tracked.txt"]);
 
-        let live = session(Some("agent-m-01-t-02-api"), SessionStatus::Running);
-        let error = remove_worktree(&repo, &created.name, std::slice::from_ref(&live)).unwrap_err();
-        assert!(error.contains("live session: sub:x"), "{error}");
-        let exited = session(Some("agent-m-01-t-02-api"), SessionStatus::Exited);
-        let elsewhere = session(None, SessionStatus::Running);
-        let remaining = remove_worktree(&repo, &created.name, &[exited, elsewhere]).unwrap();
+        let remaining = remove_worktree(&repo, &created.name).unwrap();
         assert!(remaining.is_empty());
         assert!(!Path::new(&created.path).exists());
-        assert!(remove_worktree(&repo, "..", &[]).is_err());
+        assert!(remove_worktree(&repo, "..").is_err());
 
         // A directory deleted behind git's back is prunable, and prune clears it.
         let stale = create_worktree(&repo, "agent/m-01-t-03-stale").unwrap();
@@ -262,22 +210,5 @@ mod tests {
         assert!(listed.iter().any(|worktree| worktree.prunable));
         let pruned = prune_worktrees(&repo).unwrap();
         assert!(pruned.is_empty());
-    }
-
-    #[test]
-    fn blockers_are_named_not_boolean() {
-        let worktree = GitWorktree {
-            name: "agent-x".into(),
-            path: "/tmp/agent-x".into(),
-            branch: Some("agent/x".into()),
-            head: None,
-            prunable: false,
-            locked: false,
-            details: None,
-        };
-        assert!(removal_blockers(&worktree, &[session(None, SessionStatus::Running)]).is_empty());
-        let blockers = removal_blockers(&worktree, &[session(Some("agent-x"), SessionStatus::Running)]);
-        assert_eq!(blockers.len(), 1);
-        assert!(blockers[0].contains("live session"));
     }
 }

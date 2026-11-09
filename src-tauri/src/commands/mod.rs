@@ -1,10 +1,8 @@
 pub mod agents_md;
 pub mod antigravity_registration;
-pub mod browser;
 pub mod claude_eli5;
 pub mod code_index;
 pub mod snapshot;
-pub mod subagents;
 pub mod takeover;
 pub mod design;
 pub mod filesystem;
@@ -18,7 +16,6 @@ pub mod harnesses;
 pub mod mcp_registration;
 pub mod parser;
 pub mod process;
-pub mod sessions;
 pub mod updates;
 pub mod watcher;
 pub mod workspace;

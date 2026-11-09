@@ -109,16 +109,6 @@
   line-height: 1.45;
 }
 
-.lt-harnesses-view-18 {
-  margin-top: 10px;
-  padding: 7px 8px;
-  border-radius: var(--r-s);
-  background: rgba(224,162,58,.08);
-  color: var(--warn);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-}
-
 .lt-harnesses-view-19 {
   margin-top: 10px;
   color: var(--crit);
@@ -312,27 +302,4 @@
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.45;
-}
-
-/* The machine's Diorama path, beside the probe that reports it (#20). */
-.lt-harness-path {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.lt-harness-path label {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.lt-harness-path-row {
-  display: flex;
-  gap: 7px;
-  min-width: 0;
-}
-.lt-harness-path-row .lt-input {
-  flex: 1;
-  min-width: 0;
-  width: 0;
 }

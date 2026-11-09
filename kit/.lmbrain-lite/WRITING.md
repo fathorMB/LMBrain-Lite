@@ -12,7 +12,7 @@ These rules are mandatory. They apply to the lead agent and to all sub-agents.
 | Project documentation: `README`, `docs/`, changelogs | ASD-STE100 Simplified Technical English. |
 | Commit messages and pull request descriptions | ASD-STE100 Simplified Technical English. |
 
-Text in `.lmbrain-lite/` includes milestones, tasks, log lines, the note, knowledge pages, memory records, skills, design notes, dreams, sub-agent requests and briefs, and kit feedback.
+Text in `.lmbrain-lite/` includes milestones, tasks, log lines, the note, knowledge pages, memory records, skills, design notes, dreams, and kit feedback.
 
 These rules do not apply to:
 

@@ -104,8 +104,6 @@ const mockGitHubDashboard: GitHubDashboard = {
   ],
 };
 
-vi.mock("../hooks/useWorkspace", () => ({ useWorkspace: () => ({ state: { sessions: [] } }) }));
-
 vi.mock("../lib/commands", () => ({
   getGitDetails: vi.fn(async () => mockGitDetails),
   getGitWorktrees: vi.fn(async () => []),

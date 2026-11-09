@@ -8,7 +8,7 @@ import "./titlebar.css";
 /**
  * Custom window chrome: the native decorations are off in tauri.conf.json.
  * The bar is a drag region; the three controls call the window API. Close goes
- * through `onCloseRequested`, so the running-session confirmation still applies.
+ * through `onCloseRequested`, so the watcher stops before the window goes.
  */
 export function TitleBar() {
   const { state } = useWorkspace();

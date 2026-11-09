@@ -92,8 +92,19 @@ ${context}
 3. Do not downgrade \`.lmbrain-lite/\` to match the app. Write nothing.`;
   }
 
+  if (preview && !preview.can_migrate && preview.blocker_reason) {
+    return `You are the Project Lead. This project's kit is older than the kit the installed LMBrain Lite bundles, but the app cannot migrate it yet: ${preview.blocker_reason}.
+
+${context}
+
+1. Call \`lite_digest\` and report the project state.
+2. Tell the operator what blocks the migration and what resolves it.
+3. Write nothing in \`.lmbrain-lite/\` until the operator has resolved it and asks again.`;
+  }
+
   const planned = preview?.items.length ?? 0;
   const modified = preview?.locally_modified ?? [];
+  const retired = preview?.items.filter((item) => item.action === "delete").map((item) => item.path) ?? [];
   const plan = preview
     ? [
         "",
@@ -103,7 +114,14 @@ ${context}
               .map((path) => `\`${path}\``)
               .join(", ")}. Treat those as decisions for the operator, not as files to overwrite.`
           : "None of them carry local edits, so realigning them is lossless.",
-      ].join("\n")
+        retired.length > 0
+          ? `The bundled kit retired ${retired
+              .map((path) => `\`${path}\``)
+              .join(", ")}. Delete ${retired.length === 1 ? "it" : "them"} as part of the migration; git keeps the history.`
+          : "",
+      ]
+        .filter((line, index) => index === 0 || line !== "")
+        .join("\n")
     : "";
 
   return `You are the Project Lead. This project's kit is older than the kit the installed LMBrain Lite bundles, and it should be brought up to ${bundledVersion || "the bundled version"}.

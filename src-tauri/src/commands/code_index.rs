@@ -23,7 +23,7 @@ use crate::commands::harnesses::{
     configure_process_group, join_reader, parse_version, spawn_bounded_reader,
     terminate_process_tree,
 };
-use crate::commands::sessions::command_on_path;
+use crate::commands::process::command_on_path;
 
 /// The tokensave version that this release was verified against.
 pub const MIN_TOKENSAVE_VERSION: &str = "7.16.0";

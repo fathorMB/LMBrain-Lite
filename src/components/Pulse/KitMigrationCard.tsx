@@ -55,6 +55,9 @@ export function KitMigrationCard() {
   const unverified =
     plan?.items.filter((item) => item.classification === "kit-owned-unverified").length ?? 0;
   const lossless = Boolean(plan?.can_migrate) && modified === 0 && unverified === 0;
+  // A plan the core refuses to build carries the reason, such as a sub-agent
+  // request that is still active. Say it instead of "0 files would be realigned".
+  const blocked = plan && !plan.can_migrate ? plan.blocker_reason : null;
 
   const copyPrompt = async () => {
     const prompt = buildMigrationPrompt({
@@ -67,7 +70,7 @@ export function KitMigrationCard() {
     });
     try {
       await navigator.clipboard.writeText(prompt);
-      showToast("Migration prompt copied. Paste it into an agent session.");
+      showToast("Migration prompt copied. Paste it into the agent in your terminal.");
     } catch {
       showToast("Could not copy to the clipboard.");
     }
@@ -97,7 +100,11 @@ export function KitMigrationCard() {
         <span className="lt-mono lt-kitmig-target">{workspace.bundled_kit_version || "unknown"}</span>
       </div>
 
-      {behind ? (
+      {behind && blocked ? (
+        <p className="lt-kitmig-summary">
+          <span className="lt-kitmig-warn">The kit cannot be migrated yet: {blocked}.</span>
+        </p>
+      ) : behind ? (
         <p className="lt-kitmig-summary">
           {plan
             ? `${plan.items.length} kit file${plan.items.length === 1 ? "" : "s"} would be realigned. `

@@ -25,7 +25,6 @@ const PATHS: Record<string, string> = {
   maximize: '<rect x="4" y="4" width="16" height="16"/>',
   restore: '<path d="M8 3h13v13M3 8h13v13H3z"/>',
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-  sessions: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   wiki: '<path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
   memory: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m16 16 1.5 1.5L21 14"/>',
   graph: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="17" r="2.2"/><circle cx="12" cy="13" r="2.2"/><path d="M12 7.2v3.6M10.3 14.5 6.7 15.7M13.7 14.5l3.6 1.2"/>',
@@ -56,7 +55,6 @@ const PATHS: Record<string, string> = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hex: '<path d="M12 3 21 8v8l-9 5-9-5V8z"/>',
   insights: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
-  browser: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/><circle cx="12" cy="14.5" r="3"/><path d="M9 14.5h6M12 11.5c1.2 1 1.2 5 0 6M12 11.5c-1.2 1-1.2 5 0 6"/>',
 };
 
 PATHS.hourglass_top = PATHS.hourglass_bottom!;

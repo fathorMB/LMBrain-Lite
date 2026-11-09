@@ -18,7 +18,6 @@ pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
-pub mod subagents;
 pub mod writing;
 
 use std::path::PathBuf;
@@ -69,13 +68,5 @@ pub use lite::{
     MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
 pub use memory::{archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest, MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger, ProjectMemory, ProjectMemorySummary, MEMORY_DIR};
-pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
 pub use insights::{build_insights, InsightsData};
 pub use path::{read_artifact, ArtifactReadError};
-pub use subagents::{
-    subagent_close, subagent_decline, subagent_list, subagent_log_entries,
-    subagent_mark_awaiting_review, subagent_mark_dispatched, subagent_queue, subagent_read,
-    subagent_reported, subagent_request, subagent_rework_message, subagent_rework_seed_text,
-    subagent_seed_text, subagent_unqueue, ReworkRoute, SubagentDispatch, SubagentRequest,
-    SubagentRequestInput, SubagentState, SubagentTier, SUBAGENTS_DIR,
-};

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { HarnessesView } from "../Harnesses/HarnessesView";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { deleteGitHubPat, getGitHubPatConfigured, getSubagentSettings, saveGitHubPat, setSubagentMaxConcurrent } from "../../lib/commands";
+import { deleteGitHubPat, getGitHubPatConfigured, saveGitHubPat } from "../../lib/commands";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
 import { UpdatesPanel } from "../Updates/UpdatesPanel";
 import { CodeIndexSettingsSection } from "../CodeIndex/CodeIndexCard";
@@ -78,7 +78,6 @@ function GeneralPanel() {
   const [patConfigured, setPatConfigured] = useState<boolean | null>(null);
   const [patDraft, setPatDraft] = useState("");
   const [motion, setMotion] = useState(() => localStorage.getItem("lmbrain-lite.motion") !== "off");
-  const [maxConcurrent, setMaxConcurrent] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,11 +98,6 @@ function GeneralPanel() {
       .catch(() => {
         if (!cancelled) setPatConfigured(false);
       });
-    getSubagentSettings()
-      .then((settings) => {
-        if (!cancelled) setMaxConcurrent(settings.max_concurrent);
-      })
-      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -143,16 +137,6 @@ function GeneralPanel() {
       setError(String(reason));
     }
   };
-  const changeMaxConcurrent = async (value: number) => {
-    setError(null);
-    try {
-      const settings = await setSubagentMaxConcurrent(value);
-      setMaxConcurrent(settings.max_concurrent);
-      showToast(`At most ${settings.max_concurrent} sub-agent session${settings.max_concurrent === 1 ? "" : "s"} at once.`);
-    } catch (reason) {
-      setError(String(reason));
-    }
-  };
   const toggleMotion = (next: boolean) => {
     setMotion(next);
     localStorage.setItem("lmbrain-lite.motion", next ? "on" : "off");
@@ -171,30 +155,6 @@ function GeneralPanel() {
           </div>
         </div>
         <Switch checked={enabled} disabled={loading} onChange={(next) => void change(next)} label="Enable ELI5 for Claude Code" />
-      </div>
-
-      <Eyebrow style={{ marginTop: 18 }}>Sub-agents</Eyebrow>
-      <div className="lt-setting">
-        <div>
-          <div className="lt-setting-t">Concurrent sub-agent sessions</div>
-          <div className="lt-setting-s">
-            The most sessions the app will have open for the lead&apos;s sub-agent requests at once. A dispatch above the cap waits for a slot; the lead is told so.
-          </div>
-        </div>
-        <select
-          className="app-select lt-input"
-          aria-label="Concurrent sub-agent sessions"
-          value={maxConcurrent ?? ""}
-          disabled={maxConcurrent === null}
-          onChange={(event) => void changeMaxConcurrent(Number(event.target.value))}
-        >
-          {maxConcurrent === null && <option value="">…</option>}
-          {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
       </div>
 
       <Eyebrow style={{ marginTop: 18 }}>Code Index</Eyebrow>

@@ -21,7 +21,7 @@ export function TakeoverCard() {
     const prompt = buildTakeoverPrompt({ projectPath: workspace.path, inventory });
     try {
       await navigator.clipboard.writeText(prompt);
-      showToast("Take-over prompt copied. Paste it into the lead's session.");
+      showToast("Take-over prompt copied. Paste it into the lead agent in your terminal.");
     } catch {
       showToast("Could not copy to the clipboard.");
     }

@@ -1,13 +1,11 @@
 import "./HarnessesView.css";
 import { Icon } from "../Shared/Icon";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useWorkspace } from "../../hooks/useWorkspace";
-import { getHarnessSettings, probeHarnesses, setDioramaBin, updateHarness } from "../../lib/commands";
+import { useCallback, useEffect, useState } from "react";
+import { probeHarnesses, updateHarness } from "../../lib/commands";
 import { CardGrid, PageHeader, PageShell } from "../Shared/PageLayout";
-import type { AgentHost, HarnessSettings, HarnessStatus, HarnessUpdateResult } from "../../types";
+import type { AgentHost, HarnessStatus, HarnessUpdateResult } from "../../types";
 
 export function HarnessesView() {
-  const { state } = useWorkspace();
   const [statuses, setStatuses] = useState<HarnessStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -16,22 +14,6 @@ export function HarnessesView() {
   const [results, setResults] = useState<Partial<Record<AgentHost, HarnessUpdateResult>>>({});
   const [updateErrors, setUpdateErrors] = useState<Partial<Record<AgentHost, string>>>({});
   const [copiedHost, setCopiedHost] = useState<AgentHost | null>(null);
-  const [settings, setSettings] = useState<HarnessSettings | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getHarnessSettings()
-      .then((value) => {
-        if (!cancelled) setSettings(value);
-      })
-      .catch(() => {
-        if (!cancelled) setSettings({ diorama_bin: null });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const loadStatuses = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -47,15 +29,6 @@ export function HarnessesView() {
   useEffect(() => {
     void loadStatuses();
   }, [loadStatuses]);
-
-  const runningByHost = useMemo(() => {
-    const running: Partial<Record<AgentHost, string[]>> = {};
-    for (const session of state.sessions) {
-      if (session.status !== "running") continue;
-      (running[session.host] ??= []).push(session.label);
-    }
-    return running;
-  }, [state.sessions]);
 
   const runUpdate = async (status: HarnessStatus) => {
     setConfirming(null);
@@ -100,7 +73,7 @@ export function HarnessesView() {
 
         <div role="note" className="lt-harnesses-view-1">
           <Icon name="shield" size={16} className="lt-harnesses-view-2"  />
-          LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile. Matching running sessions must be closed first.
+          LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile.
         </div>
 
         {loadError && <div role="alert" className="lt-harnesses-view-error-banner-style">{loadError}</div>}
@@ -115,7 +88,6 @@ export function HarnessesView() {
               <HarnessCard
                 key={status.host}
                 status={status}
-                runningSessions={runningByHost[status.host] ?? []}
                 updating={updating === status.host}
                 anotherUpdateRunning={updating !== null && updating !== status.host}
                 result={results[status.host]}
@@ -123,11 +95,6 @@ export function HarnessesView() {
                 copied={copiedHost === status.host}
                 onUpdate={() => setConfirming(status)}
                 onCopyInstall={() => void copyInstallCommand(status)}
-                settings={settings}
-                onSettingsChange={(next) => {
-                  setSettings(next);
-                  void loadStatuses();
-                }}
               />
             ))}
           </CardGrid>
@@ -146,7 +113,6 @@ export function HarnessesView() {
 
 function HarnessCard({
   status,
-  runningSessions,
   updating,
   anotherUpdateRunning,
   result,
@@ -154,11 +120,8 @@ function HarnessCard({
   copied,
   onUpdate,
   onCopyInstall,
-  settings,
-  onSettingsChange,
 }: {
   status: HarnessStatus;
-  runningSessions: string[];
   updating: boolean;
   anotherUpdateRunning: boolean;
   result?: HarnessUpdateResult;
@@ -166,11 +129,8 @@ function HarnessCard({
   copied: boolean;
   onUpdate: () => void;
   onCopyInstall: () => void;
-  settings: HarnessSettings | null;
-  onSettingsChange: (settings: HarnessSettings) => void;
 }) {
   const presentation = statusPresentation(status.state);
-  const blocked = runningSessions.length > 0;
   return (
     <section className="lt-card lt-card--flat lt-harnesses-view-8" data-state={status.state}>
       <div className="lt-harnesses-view-9">
@@ -185,23 +145,11 @@ function HarnessCard({
       </div>
 
       <div className="lt-harnesses-view-14">
-        <Detail
-          label={status.binary_source === "configured" ? "Executable (configured)" : "Executable (on PATH)"}
-          value={status.executable ?? "Not found"}
-          mono
-        />
+        <Detail label="Executable (on PATH)" value={status.executable ?? "Not found"} mono />
         <Detail label="Last checked" value={formatProbeTime(status.probed_at)} />
         {status.detail && <div role={status.state === "error" ? "alert" : undefined} className={["lt-harnesses-view-17", (status.state === "error" ? "lt-harnesses-view-15" : "lt-harnesses-view-16")].filter(Boolean).join(" ")} >{status.detail}</div>}
-        {blocked && (
-          <div role="alert" className="lt-harnesses-view-18">
-            Close running session{runningSessions.length === 1 ? "" : "s"}: {runningSessions.join(", ")}
-          </div>
-        )}
         {error && <div role="alert" className="lt-harnesses-view-19">{error}</div>}
         {result && <UpdateResultDetails result={result} />}
-        {status.host === "diorama" && (
-          <DioramaPath settings={settings} onSaved={onSettingsChange} />
-        )}
       </div>
 
       {status.state === "installed" && !status.self_updatable ? (
@@ -211,9 +159,9 @@ function HarnessCard({
           <span className="lt-harnesses-view-34">{status.install_command}</span>
         </div>
       ) : status.state === "installed" ? (
-        <button type="button" disabled={blocked || updating || anotherUpdateRunning} onClick={onUpdate} className={["lt-btn lt-btn--primary lt-harnesses-view-22", (blocked || anotherUpdateRunning ? "lt-harnesses-view-20" : "lt-harnesses-view-21")].filter(Boolean).join(" ")} >
+        <button type="button" disabled={updating || anotherUpdateRunning} onClick={onUpdate} className={["lt-btn lt-btn--primary lt-harnesses-view-22", (anotherUpdateRunning ? "lt-harnesses-view-20" : "lt-harnesses-view-21")].filter(Boolean).join(" ")} >
           <Icon name={updating ? "progress_activity" : "system_update_alt"} size={15} className={`${updating ? " lmbrain-loading-spinner" : ""}`} />
-          {updating ? "Updating..." : blocked ? "Close sessions first" : "Check & update"}
+          {updating ? "Updating..." : "Check & update"}
         </button>
       ) : (
         <div className="lt-harnesses-view-23">
@@ -227,57 +175,6 @@ function HarnessCard({
         </div>
       )}
     </section>
-  );
-}
-
-// Diorama lives in a virtual environment and is frequently not on PATH, so
-// the machine can name it once. An empty value clears the path and PATH is
-// the fallback again (#20).
-function DioramaPath({
-  settings,
-  onSaved,
-}: {
-  settings: HarnessSettings | null;
-  onSaved: (settings: HarnessSettings) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const value = draft ?? settings?.diorama_bin ?? "";
-
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      onSaved(await setDioramaBin(value.trim() ? value.trim() : null));
-      setDraft(null);
-    } catch (reason) {
-      setError(errorMessage(reason, "Could not save the Diorama path."));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="lt-harness-path">
-      <label htmlFor="diorama-bin">Diorama path on this machine</label>
-      <div className="lt-harness-path-row">
-        <input
-          id="diorama-bin"
-          className="lt-input lt-input--mono"
-          type="text"
-          spellCheck={false}
-          placeholder="Leave empty to resolve `diorama` on PATH"
-          value={value}
-          disabled={settings === null || saving}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-        <button type="button" className="lt-btn" disabled={settings === null || saving} onClick={() => void save()}>
-          {saving ? "Saving…" : "Save"}
-        </button>
-      </div>
-      {error && <div role="alert" className="lt-harnesses-view-19">{error}</div>}
-    </div>
   );
 }
 

@@ -19,24 +19,11 @@ pub fn build_mcp_config(
     command: &str,
     root: &str,
 ) -> Result<String, AppError> {
-    build_mcp_config_for(existing, command, root, None)
-}
-
-/// The same, for a session that serves a sub-agent request: the sidecar entry
-/// declares `LMBRAIN_SUBAGENT` so the one-level dispatch rule survives a host
-/// that hands its MCP servers only what the entry says (#20).
-fn build_mcp_config_for(
-    existing: Option<&str>,
-    command: &str,
-    root: &str,
-    subagent: Option<&str>,
-) -> Result<String, AppError> {
     lmbrain_core::harness_environment::build_claude_mcp_config(
         existing,
         command,
         root,
         BrowserEntry::Untouched,
-        subagent,
     )
     .map_err(AppError::Serialization)
 }
@@ -48,49 +35,13 @@ pub fn register_mcp_server(root: &Path, command: &str) -> Result<PathBuf, AppErr
 }
 
 /// Write `.mcp.json` into `dir` with the sidecar's `--root` pinned to `root`
-/// (#18). A session in a git worktree gets its `.mcp.json` in the worktree,
+/// (#18). An agent started in a git worktree reads the worktree's `.mcp.json`,
 /// but every `lite_*` call lands in the main tree's `.lmbrain-lite/`: the
 /// checked-out copy inside the worktree is a decoy the tools never write.
 pub fn register_mcp_server_in(dir: &Path, command: &str, root: &Path) -> Result<PathBuf, AppError> {
-    write_mcp_config(dir, command, root, None)
-}
-
-/// Register the sidecar for a session that serves a sub-agent request, with
-/// the request declared in the entry's `env` (#20).
-///
-/// This is only ever written into a **worktree**'s `.mcp.json`, never the main
-/// tree's: that file is the lead's too, and a lead carrying the sub-agent flag
-/// could not dispatch at all. The caller enforces that; here the rule is that
-/// the flag and the directory travel together.
-pub fn register_subagent_mcp_server_in(
-    dir: &Path,
-    command: &str,
-    root: &Path,
-    request: &str,
-) -> Result<PathBuf, AppError> {
-    if dir == root {
-        return Err(AppError::Session(
-            "the sub-agent flag never goes in the main tree's .mcp.json, which the lead reads too"
-                .into(),
-        ));
-    }
-    write_mcp_config(dir, command, root, Some(request))
-}
-
-fn write_mcp_config(
-    dir: &Path,
-    command: &str,
-    root: &Path,
-    subagent: Option<&str>,
-) -> Result<PathBuf, AppError> {
     let config_path = dir.join(".mcp.json");
     let existing = std::fs::read_to_string(&config_path).ok();
-    let mut content = build_mcp_config_for(
-        existing.as_deref(),
-        command,
-        &root.to_string_lossy(),
-        subagent,
-    )?;
+    let mut content = build_mcp_config(existing.as_deref(), command, &root.to_string_lossy())?;
     // The tokensave entry (0.2.3) follows the Code Index of the main tree,
     // also in a worktree: its `--path` is the main tree's root.
     if let Some(definition) = crate::commands::code_index::entry_decision(root) {
@@ -237,8 +188,7 @@ fn concrete_command_exists(command: &str) -> bool {
 mod tests {
     use super::{
         build_mcp_config, concrete_command_exists, is_mcp_sidecar_name, mcp_binary_name,
-        register_mcp_server_in, register_subagent_mcp_server_in, resolve_mcp_command_for_root_from,
-        resolve_mcp_command_from,
+        register_mcp_server_in, resolve_mcp_command_for_root_from, resolve_mcp_command_from,
     };
     use serde_json::Value;
 
@@ -252,47 +202,6 @@ mod tests {
         );
         assert_eq!(value["mcpServers"]["lmbrain-lite"]["args"][0], "--root");
         assert_eq!(value["mcpServers"]["lmbrain-lite"]["args"][1], "/ws");
-    }
-
-    /// #20: Diorama hands its MCP servers only the environment the entry
-    /// declares, so the one-level dispatch rule has to be in the file. It goes
-    /// in the worktree's file and never in the main tree's, which the lead
-    /// reads too, and a later session in that worktree clears it.
-    #[test]
-    fn the_sub_agent_rule_travels_in_the_worktree_file_and_never_in_the_main_tree() {
-        let root = tempfile::tempdir().unwrap();
-        let worktree = tempfile::tempdir().unwrap();
-
-        let refused = register_subagent_mcp_server_in(
-            root.path(),
-            "lmbrain-lite-mcp",
-            root.path(),
-            "SA-01",
-        )
-        .unwrap_err();
-        assert!(refused.to_string().contains("main tree"), "{refused}");
-
-        let path = register_subagent_mcp_server_in(
-            worktree.path(),
-            "lmbrain-lite-mcp",
-            root.path(),
-            "SA-01",
-        )
-        .unwrap();
-        let value: Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let entry = &value["mcpServers"]["lmbrain-lite"];
-        assert_eq!(entry["env"]["LMBRAIN_SUBAGENT"], "SA-01");
-        // The --root still points at the main tree: every lite_* call lands
-        // in the one project state (#18).
-        assert_eq!(entry["args"][1], root.path().to_string_lossy().as_ref());
-
-        // A lead session started in the same worktree clears the flag rather
-        // than inheriting a sub-agent's.
-        register_mcp_server_in(worktree.path(), "lmbrain-lite-mcp", root.path()).unwrap();
-        let value: Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert!(value["mcpServers"]["lmbrain-lite"]["env"].is_null());
     }
 
     /// 0.2.3: a worktree gets the tokensave entry of the main tree, with

@@ -1,7 +1,6 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import type { SessionInfo } from "../types";
 import App from "../App";
 
 type CloseEvent = { preventDefault: () => void };
@@ -10,9 +9,7 @@ type CloseHandler = (event: CloseEvent) => void | Promise<void>;
 const mocks = vi.hoisted(() => ({
   closeHandler: undefined as CloseHandler | undefined,
   destroy: vi.fn().mockResolvedValue(undefined),
-  setSessions: vi.fn(),
-  setShowWindowCloseConfirm: vi.fn(),
-  sessionList: vi.fn<() => Promise<SessionInfo[]>>(),
+  stopWatcher: vi.fn<() => Promise<void>>(),
   unlisten: vi.fn(),
 }));
 
@@ -27,7 +24,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 vi.mock("../lib/commands", () => ({
-  sessionList: mocks.sessionList,
+  stopWatcher: mocks.stopWatcher,
 }));
 
 vi.mock("../context/WorkspaceContext", () => ({
@@ -38,28 +35,12 @@ vi.mock("../hooks/useWorkspace", () => ({
   useWorkspace: () => ({
     toggleCmdk: vi.fn(),
     closeCmdk: vi.fn(),
-    setSessions: mocks.setSessions,
-    setShowWindowCloseConfirm: mocks.setShowWindowCloseConfirm,
-    state: { sessions: [] },
   }),
 }));
 
 vi.mock("../components/Layout/AppShell", () => ({
   AppShell: () => null,
 }));
-
-const runningSession: SessionInfo = {
-  id: "running-1",
-  label: "Running session",
-  host: "claude",
-  route: "native",
-  model: null,
-  status: "running",
-  exit_code: null,
-  subagent_request: null,
-  host_session_id: null,
-  worktree: null,
-};
 
 describe("App window close integration", () => {
   beforeEach(() => {
@@ -71,11 +52,11 @@ describe("App window close integration", () => {
     cleanup();
   });
 
-  it("prevents native destruction before awaiting the backend session list", async () => {
-    let resolveSessions: (sessions: SessionInfo[]) => void = () => {};
-    mocks.sessionList.mockReturnValue(
+  it("prevents native destruction until the file watcher has stopped", async () => {
+    let watcherStopped: () => void = () => {};
+    mocks.stopWatcher.mockReturnValue(
       new Promise((resolve) => {
-        resolveSessions = resolve;
+        watcherStopped = resolve;
       }),
     );
     render(<App />);
@@ -85,26 +66,26 @@ describe("App window close integration", () => {
     const request = mocks.closeHandler?.({ preventDefault });
 
     expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(mocks.stopWatcher).toHaveBeenCalledTimes(1);
     expect(mocks.destroy).not.toHaveBeenCalled();
 
-    resolveSessions([runningSession]);
+    watcherStopped();
     await request;
 
-    expect(mocks.setSessions).toHaveBeenCalledWith([runningSession]);
-    expect(mocks.setShowWindowCloseConfirm).toHaveBeenCalledWith(true);
-    expect(mocks.destroy).not.toHaveBeenCalled();
+    expect(mocks.destroy).toHaveBeenCalledTimes(1);
   });
 
-  it("explicitly destroys only after confirming the backend has no sessions", async () => {
-    mocks.sessionList.mockResolvedValue([]);
+  it("closes directly, and ignores a second request while the first is in flight", async () => {
+    mocks.stopWatcher.mockResolvedValue(undefined);
     render(<App />);
     await waitFor(() => expect(mocks.closeHandler).toBeDefined());
 
     const preventDefault = vi.fn();
-    await mocks.closeHandler?.({ preventDefault });
+    const first = mocks.closeHandler?.({ preventDefault });
+    const second = mocks.closeHandler?.({ preventDefault });
+    await Promise.all([first, second]);
 
-    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(2);
     expect(mocks.destroy).toHaveBeenCalledTimes(1);
-    expect(mocks.setShowWindowCloseConfirm).not.toHaveBeenCalledWith(true);
   });
 });

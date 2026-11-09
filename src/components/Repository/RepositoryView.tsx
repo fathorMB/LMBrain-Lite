@@ -8,7 +8,6 @@ import { GitStatusSection } from "./GitStatusSection";
 import { GitFilesSection } from "./GitFilesSection";
 import { GitHubSection } from "./GitHubSection";
 import { RefreshButton } from "../RefreshButton";
-import { useWorkspace } from "../../hooks/useWorkspace";
 
 interface RepositoryData {
   gitDetails: GitDetails;
@@ -41,7 +40,6 @@ async function fetchRepositoryData(): Promise<RepositoryData> {
 }
 
 export function RepositoryView() {
-  const { state } = useWorkspace();
   const [gitDetails, setGitDetails] = useState<GitDetails | null>(null);
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
   const [fileScope, setFileScope] = useState<string>("");
@@ -112,7 +110,7 @@ export function RepositoryView() {
         <div className="repository-grid">
           {/* Left Column: Local Git details */}
           <div className={["repository-column", "lt-repository-view-4"].filter(Boolean).join(" ")} >
-            <GitStatusSection gitDetails={gitDetails} worktrees={worktrees} sessions={state.sessions} onWorktreesChanged={() => void loadData()} />
+            <GitStatusSection gitDetails={gitDetails} worktrees={worktrees} onWorktreesChanged={() => void loadData()} />
             <GitFilesSection
               gitDetails={gitDetails}
               worktrees={worktrees}

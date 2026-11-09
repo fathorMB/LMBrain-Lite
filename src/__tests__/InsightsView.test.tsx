@@ -14,8 +14,6 @@ const empty: InsightsData = {
   stalled: { blocked_tasks: [], active: [], stalled_after_days: 21 },
   actors: { actors: [], denominator: 0 },
   cadence: { last_entry: null, hours_since_last: null, longest_gap_hours: null, longest_gap_from: null, longest_gap_to: null, enough: false },
-  delegation: null,
-  worktrees: null,
   reliability: { log_lines_parsed: 0, unparseable_timestamps: 0, milestones_total: 0, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
 };
 
@@ -55,8 +53,6 @@ const busy: InsightsData = {
     denominator: 6,
   },
   cadence: { last_entry: "2026-09-04T18:00", hours_since_last: 12, longest_gap_hours: 56.9, longest_gap_from: "2026-09-02T09:05", longest_gap_to: "2026-09-04T18:00", enough: true },
-  delegation: null,
-  worktrees: null,
   reliability: { log_lines_parsed: 6, unparseable_timestamps: 1, milestones_total: 4, milestones_without_created: 1, done_without_logged_transition: 1, malformed_milestones: 0, notes: ["1 log line(s) with an unparseable timestamp are excluded from activity, actor split and cadence."] },
 };
 
@@ -97,20 +93,6 @@ describe("InsightsView", () => {
     expect(screen.getByText(/2.4 days · 2026-09-02T09:05 → 2026-09-04T18:00/)).toBeDefined();
     expect(screen.getByText(/1 with an unparseable timestamp, excluded/)).toBeDefined();
     expect(screen.getByText(/1 done without a logged transition/)).toBeDefined();
-  });
-
-  it("shows the delegation and worktree sections only once they have data", async () => {
-    vi.mocked(getInsights).mockResolvedValue({
-      ...busy,
-      delegation: { total: 3, by_state: [{ key: "closed", count: 1 }, { key: "declined", count: 2 }], by_tier: [{ key: "research", count: 3 }], by_host: [{ key: "claude", count: 1 }], reworks: 1, context_not_reused: 1 },
-      worktrees: { requests_in_worktrees: 1, distinct_worktrees: 1, requests_total: 3 },
-    });
-    renderWithWorkspace(<InsightsView />);
-    await screen.findByText("Delegation · 3 requests");
-    expect(screen.getByText("closed 1 · declined 2")).toBeDefined();
-    expect(screen.getByText(/1 of 3 · 1 without reused context/)).toBeDefined();
-    expect(screen.getByText("Worktrees")).toBeDefined();
-    expect(screen.getByText("1 of 3 requests")).toBeDefined();
   });
 
   it("surfaces a failed computation instead of an empty page", async () => {

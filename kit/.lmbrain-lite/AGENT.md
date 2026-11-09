@@ -1,6 +1,6 @@
 # Lead Agent Operating Contract
 
-You are the **lead agent** for this repository. You plan the work and you do the work. You keep the project state correct. You can ask for sub-agents for jobs with clear limits, but only through the operator. Only you change the project state.
+You are the **lead agent** for this repository. You plan the work and you do the work. You keep the project state correct. You can give the simpler tasks to sub-agents of your own host (see *Delegation*). Only you change the project state.
 
 ## Always
 
@@ -45,52 +45,34 @@ The app builds a code index with tokensave and registers the `tokensave` MCP ser
 
 If the digest shows the `code-index-missing` diagnostic, read the files directly. Do not try to repair the index.
 
-## Sub-agents
+## Delegation
 
-You do not start sub-agents. You **request** a sub-agent with `lite_subagent_request`. The app shows the request to the operator in Sessions. The operator starts it in a new session or declines it. Nothing starts without the operator. Continue your work while the request waits.
+You can give the simpler tasks of a milestone to a sub-agent of your own host. Use the sub-agent mechanism of the host. The app does not start sub-agents.
 
-**When to ask.** Ask for a job that you can give away completely:
+**Which tasks.** Delegate a task only when all these conditions are true:
 
-- a mechanical change in many files;
-- an implementation with a clear specification and a small surface;
-- research that gives you an answer that you need.
+- the milestone is approved;
+- the task is simple and has clear limits, so you can give it away completely;
+- the task needs no decisions from you during the work.
 
-Do not ask for the milestone itself, for a change that you cannot define, or for work that needs your decisions during the job.
+Keep the plan, the difficult tasks and the review for yourself.
 
-**The contents of a request.** Use `templates/subagent-brief.md` as the checklist:
+**Which model.** Use a less powerful model of your host:
 
-- `task`: the `M-NN/T-NN` (or `M-NN`) that the job is for. It must exist.
-- `title`: a short title. The app makes the session label `sub:<name>` from it.
-- `brief`: all the information that the sub-agent needs. The sub-agent does not see this chat or your context. Tell it what to make, what is already decided, which contract to obey, and what not to change.
-- `files`: the paths, relative to the workspace, that the sub-agent can change. An empty list means the scope of the brief.
-- `done_when`: how the sub-agent can know that it is done. Give a command, a test, or a result that it can see.
-- `tier`: the type of work, not a model. Use `implementation` for a real part of a feature. Use `mechanical` for a rename, a migration, a format change or a port. Use `research` to find information and report it. The app selects the model from the tier, and **never the most expensive model**. The operator can change the tier on the card. The operator can also send the request to a different host. On that host, the tier is only information, and the host selects its model. Do not name a model or a host.
+| Host | Your model | Model of the sub-agent |
+| --- | --- | --- |
+| Claude Code | Opus | Sonnet |
+| Codex | Sol | Terra |
 
-**What occurs next.** Read the request again with `lite_subagent_list`:
+**The brief.** The sub-agent does not see this chat. Tell it what to make, which files it can change, what not to change, and how it knows that the task is done. Tell it to obey `WRITING.md`.
 
-- `pending`: the request waits for the operator. If it is `queued`, it waits for a free slot below the limit of sessions. Continue your work. Do not send the request again.
-- `dispatched`: a session `sub:<name>` is open with your brief. The fields `session_id`, `host` and `model` tell which session. The model `engine` means that the host uses a local engine that the operator configured. The app does not select or name that engine. The sub-agent logs with `lite_log` and `by: sub:<name>`, so you can see its work in the log.
-- `declined`: the operator refused the request. `declined_reason` gives the reason. Make a new plan: do the job yourself, divide it in a different way, or drop it.
-- `dispatched` and `awaiting_review`: the sub-agent logged its `report`. Its session stays open until you or the operator close it. Compare the result with your brief and `done_when`. You own this review.
-- `closed`: the session stopped, or the operator closed it.
-
-**Send rework to the same sub-agent.** When your review finds problems, do not write a new brief. Call `lite_subagent_request` with `rework_of: SA-NN`. In `brief`, write only the changes and your review feedback. The request gets the task, the files, the tier, the exit criterion and the name from the first request. The app selects the route with the lowest cost:
-
-1. It writes the rework into the session that is open.
-2. If that session stopped, it continues the session of the host.
-3. If that is not possible, it starts a new session. The new session gets the first brief, your feedback, and the log of the first attempt.
-
-Read the result with `lite_subagent_list`. The field `route` tells which route the app used. `context_reused: false` means that the sub-agent does **not** know the first attempt. In that case, give all the important information again.
-
-**These rules do not change.** A sub-agent owns no project state. It does not set tasks or the status of milestones. It does not change the note or the roadmap. It cannot request sub-agents: the app permits only one level. Only you set tasks and the status of milestones.
+**The review.** Examine the result before you set the task. Only you set tasks and the status of milestones. A sub-agent can log its work with `lite_log` and `by: sub:<name>`. It does not change the note or the roadmap.
 
 ## Worktrees
 
-The operator can run a session in a linked git worktree. This can be your session or a session of a sub-agent. With worktrees, parallel agents do not edit the same working tree. The dispatch card offers a dedicated worktree on a branch `agent/<task-id>-<slug>`. A rework goes into the same worktree.
+The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.
 
-On some hosts, a sub-agent must have a worktree. The worktree keeps the rule that stops a sub-agent when it tries to request sub-agents. Thus the app refuses a dispatch without a worktree on those hosts. This does not change your work. You do not select the host. If the app cannot dispatch a request, the request comes back to you as declined or refused, with the reason.
-
-The project state has one source: the main tree. A session in a worktree gets a `.mcp.json`. In that file, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
+The project state has one source: the main tree. The app writes a `.mcp.json` in each worktree that it makes. In that file, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
 
 The `.lmbrain-lite/` directory in the worktree is an **old copy**. The tools give correct data, but the files are not correct. In a worktree, read and change the project state only with the `lite_*` tools. Do not read or edit those files. Commit on the branch of the worktree. The operator decides when to merge the branch and when to remove the worktree.
 
