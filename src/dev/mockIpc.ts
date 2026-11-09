@@ -82,6 +82,7 @@ const milestones: Milestone[] = [
   milestone("M-01", "Project skeleton", "done", 1, "Fastify service boots, CI runs tests, Postgres migrations in place.", [["T-01", "Fastify app + health route", "done"], ["T-02", "Postgres + Kysely setup", "done"], ["T-03", "CI workflow with tests", "done"], ["T-04", "Migration runner", "done"]]),
   milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY"], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"]]),
   milestone("M-03", "Admin dashboard", "approved", 3, "Operators see users, sessions, and can revoke access.", [["T-01", "Admin role + policy", "open"], ["T-02", "Users list + search", "open"], ["T-03", "Session revoke action", "open"], ["T-04", "Audit log view", "open"]]),
+  milestone("M-06", "SSO with SAML", "dropped", 6, "Enterprise sign-in through SAML.", [["T-01", "SAML metadata endpoint", "open"], ["T-02", "Assertion parser", "open"]]),
   milestone("M-05", "Audit trail", "approved", 5, "Every admin action is recorded and can be searched.", [["T-01", "Audit event table", "open"], ["T-02", "Write events from the admin API", "open"]]),
   milestone("M-04", "Export to CSV", "proposed", 4, "Any list can be exported; large exports run in the background.", [["T-01", "Export job table", "open"], ["T-02", "CSV streamer", "open"], ["T-03", "S3 upload + signed link", "open"], ["T-04", "Email when ready", "open"]]),
 ];
@@ -95,7 +96,10 @@ const ago = (minutes: number) => {
 const DAY = 24 * 60;
 
 /** `?mock&pulse=empty` shows Pulse for a new project: no milestone, no log, no note, no diagnostics. */
-const emptyPulse = () => new URLSearchParams(window.location.search).get("pulse") === "empty";
+const emptyPulse = () => {
+  const query = new URLSearchParams(window.location.search);
+  return query.get("pulse") === "empty" || query.get("roadmap") === "empty";
+};
 
 const log = ([
   [12, "lead", "M-02/T-06", "task", "blocked: needs ATLAS_STAGING_KEY — Deploy to staging"],
@@ -110,7 +114,18 @@ const log = ([
   [DAY + 200, "lead", "M-02/T-04", "task", "done — Session table + repo"],
   [2 * DAY + 90, "lead", "M-02/T-03", "task", "done — Access token issue"],
   [3 * DAY + 30, "lead", "M-01", "release", "v0.1.0 tagged"],
+  [3 * DAY + 60, "lead", "M-02/T-08", "task", "added 'Rate limit login attempts'"],
+  [3 * DAY + 61, "lead", "M-02/T-07", "task", "added 'Logout everywhere'"],
   [4 * DAY, "operator", "M-02", "status", "approved -> active"],
+  [4 * DAY + 300, "lead", "M-02/T-02", "task", "done — Password hashing (argon2)"],
+  [5 * DAY, "lead", "M-02/T-01", "task", "done — Login form + validation"],
+  [5 * DAY + 60, "lead", "M-01", "status", "active -> done"],
+  [5 * DAY + 90, "lead", "M-01/T-04", "task", "done — Migration runner"],
+  [6 * DAY, "lead", "M-02", "milestone", "created 'Login flow' with 6 tasks (proposed)"],
+  [6 * DAY + 200, "lead", "M-01/T-03", "task", "done — CI workflow with tests"],
+  [7 * DAY, "lead", "M-01/T-02", "task", "done — Postgres + Kysely setup"],
+  [8 * DAY, "lead", "M-01/T-01", "task", "done — Fastify app + health route"],
+  [9 * DAY, "lead", "M-01", "milestone", "created 'Project skeleton' with 4 tasks (proposed)"],
 ] as Array<[number, string, string | null, string, string]>).map(([minutes, by, target, kind, message]) => ({ timestamp: ago(minutes), by, target, kind, message }));
 
 /** The log lines per day of the last 14 days, for Insights and the Pulse sparkline. */
@@ -193,7 +208,7 @@ function mockCodeIndexStatus(): CodeIndexStatus {
   };
 }
 
-const roadmap = (): Roadmap => ({ title: "Roadmap", milestones: [...milestones].sort((a, b) => a.priority - b.priority), diagnostics: [] });
+const roadmap = (): Roadmap => ({ title: "Roadmap", milestones: emptyPulse() ? [] : [...milestones].sort((a, b) => a.priority - b.priority), diagnostics: [] });
 
 const wikiTree: WikiTree = {
   root: {

@@ -1,24 +1,36 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Milestone } from "../../types";
-import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
-import { TaskList } from "../Shared/ProjectBits";
+import { AnimatedNumber, CHIP_ALL, ChipFilter, EmptyState, SegmentBar, Skeleton, statusColor } from "../Viz";
 import { Icon } from "../Shared/Icon";
-import { MilestoneCodeLine } from "../CodeAnalysis/CodeLinks";
 import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
 import { useCodeHistory } from "../CodeAnalysis/useCodeAnalysis";
+import { JourneyLane, MilestoneCard } from "./RoadmapParts";
+import { ROADMAP_STATUSES, journeyOrder, moveId, statusCounts } from "./model";
 import { takeRoadmapTarget } from "./target";
+import { useFlip } from "./useFlip";
+import { useRoadmapHistory } from "./useRoadmapHistory";
 import "./roadmap.css";
 
+/** How long a card glows after its approval. */
+const GLOW_MS = 1800;
+
 export function RoadmapView() {
-  const { state, approveMilestone, reorderMilestones, navigateTo } = useWorkspace();
+  const { state, approveMilestone, reorderMilestones, navigateTo, showToast } = useWorkspace();
   const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
+  const history = useRoadmapHistory(roadmap);
   // A link from Pulse opens a milestone and shows one of its tasks.
   const [target] = useState(() => takeRoadmapTarget());
   const [open, setOpen] = useState<Set<string>>(() => new Set(target ? [target.milestone] : []));
   const [busy, setBusy] = useState<string | null>(null);
   const [focusTask, setFocusTask] = useState<string | null>(() => (target?.task ? `${target.milestone}/${target.task}` : null));
+  const [filter, setFilter] = useState<string>(CHIP_ALL);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [glow, setGlow] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ id: string; over: number | null } | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useFlip(listRef);
 
   useEffect(() => {
     if (!focusTask) return;
@@ -33,13 +45,31 @@ export function RoadmapView() {
     return () => window.clearTimeout(timer);
   }, [focusTask, roadmap]);
 
-  if (!roadmap) return <Empty>Loading the roadmap…</Empty>;
+  useEffect(() => {
+    if (!glow) return;
+    const timer = window.setTimeout(() => setGlow(null), GLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [glow]);
+
+  if (!roadmap) {
+    return (
+      <div className="lt-stack">
+        <Skeleton variant="block" height={90} label="Loading the roadmap" />
+        <Skeleton variant="block" height={70} />
+        <Skeleton variant="block" height={70} />
+      </div>
+    );
+  }
 
   const milestones = roadmap.milestones;
   const counted = milestones.filter((m) => m.status !== "dropped");
   const total = counted.reduce((a, m) => a + m.total, 0);
   const done = counted.reduce((a, m) => a + m.done, 0);
+  const blocked = counted.reduce((a, m) => a + m.blocked, 0);
   const proposed = milestones.filter((m) => m.status === "proposed").length;
+  const counts = statusCounts(milestones);
+  const shown = filter === CHIP_ALL ? milestones : milestones.filter((m) => m.status === filter);
+  const canReorder = filter === CHIP_ALL;
 
   const isOpen = (m: Milestone) => (open.size === 0 ? m.status === "active" : open.has(m.id));
   const toggle = (id: string) =>
@@ -50,13 +80,8 @@ export function RoadmapView() {
       return next;
     });
 
-  const move = async (index: number, dir: -1 | 1) => {
-    const target = index + dir;
-    if (target < 0 || target >= milestones.length) return;
-    const ids = milestones.map((m) => m.id);
-    const a = ids[index]!;
-    ids[index] = ids[target]!;
-    ids[target] = a;
+  const reorder = async (ids: string[]) => {
+    if (ids.join() === milestones.map((m) => m.id).join()) return;
     setBusy("reorder");
     try {
       await reorderMilestones(ids);
@@ -65,126 +90,147 @@ export function RoadmapView() {
     }
   };
 
+  const move = (index: number, dir: -1 | 1) => {
+    const id = milestones[index]?.id;
+    if (id) void reorder(moveId(milestones.map((m) => m.id), id, index + dir));
+  };
+
   const approve = async (id: string) => {
     setBusy(id);
     try {
       await approveMilestone(id);
+      setConfirming(null);
+      setGlow(id);
+      showToast(`${id} approved. The lead can start it.`);
     } finally {
       setBusy(null);
     }
   };
 
+  const showCard = (id: string) => {
+    setFilter(CHIP_ALL);
+    setOpen((prev) => new Set(prev.size === 0 ? [...milestones.filter((m) => m.status === "active").map((m) => m.id), id] : [...prev, id]));
+    requestAnimationFrame(() => document.getElementById(`milestone-${id}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
+  };
+
+  /** The place before which the dragged card goes: the upper half of a card is before it, the lower half after it. */
+  const dropPlace = (event: DragEvent<HTMLElement>, index: number) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientY < box.top + box.height / 2 ? index : index + 1;
+  };
+
+  const onDragOver = (event: DragEvent<HTMLElement>, index: number) => {
+    if (!drag) return;
+    event.preventDefault();
+    const over = dropPlace(event, index);
+    if (drag.over !== over) setDrag({ ...drag, over });
+  };
+
+  const onDrop = (event: DragEvent<HTMLElement>, index: number) => {
+    event.preventDefault();
+    if (!drag) return;
+    const place = dropPlace(event, index);
+    const ids = milestones.map((m) => m.id);
+    const from = ids.indexOf(drag.id);
+    // Removing the card first moves the later places up by one.
+    const at = place > from ? place - 1 : place;
+    setDrag(null);
+    void reorder(moveId(ids, drag.id, at));
+  };
+
+  const overall = [
+    { label: "done", value: done, color: statusColor("done") },
+    { label: "open", value: total - done - blocked, color: statusColor("active") },
+    { label: "blocked", value: blocked, color: statusColor("blocked") },
+  ];
+
   return (
-    <div className="lt-stack">
-      <Card flat style={{ display: "flex", alignItems: "center", gap: 20, padding: "14px 20px" }}>
-        <div>
-          <Eyebrow style={{ margin: "0 0 2px" }}>Overall</Eyebrow>
-          <div className="lt-big">
-            {Math.round(total ? (done / total) * 100 : 0)}
+    <div className="lt-stack lt-roadmap">
+      <section className="lt-roadmap-head" aria-label="Overall progress">
+        <div className="lt-roadmap-overall">
+          <div className="lt-eyebrow">Overall</div>
+          <div className="lt-roadmap-big">
+            <AnimatedNumber value={Math.round(total ? (done / total) * 100 : 0)} initial={0} />
             <small>%</small>
           </div>
         </div>
-        <div style={{ flex: 1 }}>
-          <ProgressBar value={total ? done / total : 0} />
-          <div className="lt-dim lt-mono" style={{ fontSize: 11.5, marginTop: 6 }}>
+        <div className="lt-roadmap-overall-bar">
+          <SegmentBar segments={overall} ariaLabel="Tasks of all milestones" legend height={8} />
+          <div className="lt-dim lt-mono lt-roadmap-meta">
             {done}/{total} tasks · {milestones.length} milestone{milestones.length === 1 ? "" : "s"} · {proposed} waiting for approval
           </div>
         </div>
-        <div className="lt-dim" style={{ fontSize: 12.5, maxWidth: 300 }}>
-          You approve milestones and set their order. Everything else, ask the agent in chat.
-        </div>
-      </Card>
+        <div className="lt-dim lt-roadmap-hint">You approve milestones and set their order. Everything else, ask the agent in chat.</div>
+      </section>
 
-      {milestones.length === 0 && (
-        <Card dashed flat>
-          <Empty>No milestones yet. Ask the agent to propose the first one. It appears here as proposed, and you approve it.</Empty>
-        </Card>
-      )}
+      {milestones.length === 0 ? (
+        <EmptyState
+          illustration={<Icon name="roadmap" size={26} />}
+          title="No milestones yet"
+          hint="Ask the agent to propose the first one. It appears here as proposed, and you approve it."
+        />
+      ) : (
+        <>
+          <JourneyLane milestones={journeyOrder(milestones)} onSelect={showCard} />
 
-      {milestones.map((m, index) => {
-        const expanded = isOpen(m);
-        return (
-          <Card key={m.id} active={m.status === "active"} className={`lt-ms${expanded ? " lt-ms--open" : ""}`} style={{ padding: 0, overflow: "hidden" }} flat>
-            <div
-              className="lt-ms-head"
-              role="button"
-              tabIndex={0}
-              aria-expanded={expanded}
-              onClick={() => toggle(m.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggle(m.id);
-                }
-              }}
-            >
-              <span className="lt-ms-chev">
-                <Icon name="right" size={14} />
-              </span>
-              <span className="lt-id">{m.id}</span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                  <span className="lt-ms-title">{m.title}</span>
-                  <Pill kind={m.status}>{m.status}</Pill>
-                  {m.malformed && <Pill kind="crit">malformed</Pill>}
-                </div>
-                {m.outcome && <div className="lt-ms-outcome">{m.outcome}</div>}
-              </div>
-              <div className="lt-ms-prog">
-                <span className="lt-ms-n">
-                  {m.done}/{m.total}
-                  {m.blocked ? ` · ${m.blocked} blocked` : ""}
-                </span>
-                <ProgressBar value={m.progress} thin good={m.status === "done"} />
-              </div>
-              <div className="lt-ms-actions" role="presentation" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                {m.status === "proposed" && (
-                  <button type="button" className="lt-btn lt-btn--primary" disabled={busy !== null} onClick={() => void approve(m.id)}>
-                    Approve
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="lt-btn lt-btn--ghost lt-btn--icon"
-                  title="Move up"
-                  aria-label={`Move ${m.id} up`}
-                  disabled={index === 0 || busy !== null}
-                  onClick={() => void move(index, -1)}
-                >
-                  <Icon name="up" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="lt-btn lt-btn--ghost lt-btn--icon"
-                  title="Move down"
-                  aria-label={`Move ${m.id} down`}
-                  disabled={index === milestones.length - 1 || busy !== null}
-                  onClick={() => void move(index, 1)}
-                >
-                  <Icon name="down" size={14} />
-                </button>
-              </div>
-            </div>
-            {expanded && (
-              <div className="lt-ms-body">
-                <TaskList tasks={m.tasks} milestoneId={m.id} empty="This milestone has no tasks." />
-                <MilestoneCodeLine
-                  milestone={m.id}
-                  heads={codeHeads}
-                  onOpen={(milestone) => {
+          <div className="lt-roadmap-tools">
+            <ChipFilter
+              label="Status"
+              hideLabel
+              value={filter}
+              onChange={setFilter}
+              allLabel="All"
+              allCount={milestones.length}
+              options={ROADMAP_STATUSES.filter((status) => counts[status]).map((status) => ({ value: status, count: counts[status], color: statusColor(status) }))}
+            />
+            {!canReorder && <span className="lt-dim lt-roadmap-note">Show all milestones to change the order.</span>}
+          </div>
+
+          <div ref={listRef} className="lt-roadmap-list">
+            {shown.map((m) => {
+              const index = milestones.indexOf(m);
+              return (
+                <MilestoneCard
+                  key={m.id}
+                  milestone={m}
+                  index={index}
+                  count={milestones.length}
+                  expanded={isOpen(m)}
+                  log={history.log}
+                  leadTime={history.leadTimes.get(m.id)}
+                  codeHeads={codeHeads}
+                  busy={busy !== null}
+                  canReorder={canReorder}
+                  confirming={confirming === m.id}
+                  glowing={glow === m.id}
+                  dragging={drag?.id === m.id}
+                  dropBefore={drag !== null && drag.over === index && drag.id !== m.id}
+                  onToggle={() => toggle(m.id)}
+                  onMove={(dir) => move(index, dir)}
+                  onAskApprove={() => setConfirming(m.id)}
+                  onConfirmApprove={() => void approve(m.id)}
+                  onCancelApprove={() => setConfirming(null)}
+                  onOpenCode={(milestone) => {
                     setCodeAnalysisTarget(milestone);
                     navigateTo("code-analysis");
                   }}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", m.id);
+                    const card = event.currentTarget.closest(".lt-mscard");
+                    if (card) event.dataTransfer.setDragImage(card, 24, 24);
+                    setDrag({ id: m.id, over: null });
+                  }}
+                  onDragOver={(event) => onDragOver(event, index)}
+                  onDrop={(event) => onDrop(event, index)}
+                  onDragEnd={() => setDrag(null)}
                 />
-                <div className="lt-dim lt-mono" style={{ fontSize: 11, marginTop: 10 }}>
-                  {m.path}
-                  {m.updated ? ` · updated ${m.updated}` : ""}
-                </div>
-              </div>
-            )}
-          </Card>
-        );
-      })}
+              );
+            })}
+            {drag && drag.over === milestones.length && <div className="lt-roadmap-dropend" aria-hidden="true" />}
+          </div>
+        </>
+      )}
     </div>
   );
 }
