@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } from "../../lib/commands";
 import { LMBRAIN_MCP_TOOLS } from "../../lib/mcpCatalog";
+import { connectionHostLabel, describeLastCall, formatStartTime } from "../../lib/mcpStatus";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
 
@@ -16,6 +18,7 @@ const HOST_FILES: Record<string, string> = {
 
 export function McpView() {
   const { navigateTo } = useWorkspace();
+  const { status: mcpStatus, now: mcpNow } = useMcpStatus();
   const [plan, setPlan] = useState<HarnessConfigurationPlan | null>(null);
   const [approval, setApproval] = useState<HarnessApprovalStatus | null>(null);
   const [drift, setDrift] = useState<HarnessDriftEntry[]>([]);
@@ -53,26 +56,72 @@ export function McpView() {
               {REGISTERED_HOSTS.map((name) => {
                 const host = { host: name };
                 const ready = plan?.hosts.find((planned) => planned.host === name)?.ready ?? null;
+                // The file on disk, compared with what the app wrote at open (#32).
+                const file = mcpStatus?.hosts.find((registered) => registered.host === name) ?? null;
+                const problem = file && file.state !== "written" ? file : null;
                 return (
                   <div className="lt-item" key={host.host}>
                     <span className="lt-chip">
-                      <span className={`lt-dot${ready === false ? " lt-dot--warn" : ready === null ? " lt-dot--idle" : ""}`} />
+                      <span className={`lt-dot${problem || ready === false ? " lt-dot--warn" : file === null && ready === null ? " lt-dot--idle" : ""}`} />
                     </span>
                     <div className="lt-item-grow">
                       <div className="lt-item-t">{HOST_LABELS[host.host] ?? host.host}</div>
                       <div className="lt-item-s lt-mono">{HOST_FILES[host.host] ?? ""}</div>
+                      {problem?.detail && (
+                        <div className="lt-item-s" style={{ color: "var(--warn)" }}>
+                          {problem.detail}
+                        </div>
+                      )}
                     </div>
                     <span className="lt-dim lt-mono" style={{ fontSize: 11.5 }}>
-                      {ready === null ? "written on open" : ready ? "ready" : "prerequisites missing"}
+                      {problem ? problem.state : ready === false ? "prerequisites missing" : ready ? "ready" : "written on open"}
                     </span>
                   </div>
                 );
               })}
             </div>
+            {mcpStatus && !mcpStatus.command_resolves && (
+              <div className="lt-critbox" role="alert" style={{ marginTop: 10 }}>
+                The command <code>{mcpStatus.command}</code> does not resolve to an executable.
+              </div>
+            )}
             {error && (
               <div className="lt-critbox" role="alert" style={{ marginTop: 10 }}>
                 {error}
               </div>
+            )}
+          </Card>
+          <Card>
+            <Eyebrow>Live connections</Eyebrow>
+            <p className="lt-muted" style={{ fontSize: 12.5, margin: "0 0 8px" }}>
+              Each agent host starts its own sidecar. The list follows the hosts that run now.
+            </p>
+            {mcpStatus && mcpStatus.connections.length > 0 ? (
+              <div className="lt-list">
+                {mcpStatus.connections.map((connection) => (
+                  <div className="lt-item" key={connection.pid}>
+                    <span className="lt-chip">
+                      <span className="lt-dot" />
+                    </span>
+                    <div className="lt-item-grow">
+                      <div className="lt-item-t">
+                        {connectionHostLabel(connection)}
+                        {connection.client_version && <span className="lt-dim"> {connection.client_version}</span>}
+                      </div>
+                      <div className="lt-item-s lt-mono">
+                        pid {connection.pid} · started {formatStartTime(connection.started)}
+                      </div>
+                    </div>
+                    <span className="lt-dim lt-mono" style={{ fontSize: 11.5 }}>
+                      {describeLastCall(connection, mcpNow)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty>
+                No agent host is connected. Start <code>claude</code> or <code>codex</code> in this repository.
+              </Empty>
             )}
           </Card>
           <Card className="lt-tw">

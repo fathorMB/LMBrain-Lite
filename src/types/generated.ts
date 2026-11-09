@@ -150,6 +150,52 @@ export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null,
  */
 entry: EntryOwnership, last_sync: string | null, last_error: string | null, job_started: string | null, };
 
+export type McpRegistrationState = "registered" | "degraded" | "missing";
+
+export type McpHostFileState = "written" | "failed" | "drifted";
+
+export type McpHostRegistration = { 
+/**
+ * `claude-code` or `codex`.
+ */
+host: string, 
+/**
+ * The registration file, relative to the workspace root.
+ */
+file: string, state: McpHostFileState, 
+/**
+ * Why the state is not `written`.
+ */
+detail: string | null, };
+
+export type McpConnection = { pid: number, 
+/**
+ * `claude-code`, `codex`, or `unknown`.
+ */
+host: string, 
+/**
+ * The name and version that the client gave in `initialize`.
+ */
+client_name: string | null, client_version: string | null, 
+/**
+ * Start of the sidecar, in seconds since the Unix epoch.
+ */
+started: number, last_tool: string | null, 
+/**
+ * Time of the last recorded tool call, in seconds since the Unix epoch.
+ */
+last_call: number | null, };
+
+export type McpStatus = { registration: McpRegistrationState, 
+/**
+ * The command in the two registration files.
+ */
+command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>, 
+/**
+ * Each registration problem as one sentence, for the tooltip.
+ */
+problems: Array<string>, connections: Array<McpConnection>, };
+
 export type ActorCount = { 
 /**
  * `lead`, `sub`, `operator`, or `other`.

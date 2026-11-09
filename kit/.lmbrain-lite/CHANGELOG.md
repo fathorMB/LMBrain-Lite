@@ -13,6 +13,8 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `WRITING.md`: the list of brain text has no sub-agent requests and briefs.
 - `OPERATOR.md` and `mcp/README.md`: the supported hosts are Claude Code and Codex. The app writes `.codex/config.toml` for Codex and adds the trust entry for the workspace. Antigravity is removed. A worktree gets the two registration files (#31).
 - `UPGRADING.md`: `codex` is valid again in `HARNESSES.json`. The Antigravity entry of an earlier version stays until the operator removes it (#31).
+- `.gitignore`: the new `runtime/` folder is ignored. The sidecar keeps one presence file there for each connection (#32).
+- `mcp/README.md`: a new **The presence file** section. `OPERATOR.md`: the **MCP** chip of the top bar (#32).
 
 ## 0.2.3 — 2026-11-09
 

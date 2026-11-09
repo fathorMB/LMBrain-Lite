@@ -78,6 +78,15 @@ trust_level = "trusted"
 - All other content of the user configuration stays.
 - The app writes this file only when the Codex home directory exists. It does not make `~/.codex` on a machine without Codex.
 
+## MCP monitor
+
+The **MCP** chip of the top bar shows two layers.
+
+- **Registration.** The app keeps the result of the registration that it did at open. `mcp_status` compares it with the disk: `registered` when the two files have the entry that the app wrote and the command resolves to an executable, `degraded` when one file was not written or its entry changed, `missing` when no file has the entry or the command does not resolve.
+- **Presence.** Each `lmbrain-lite-mcp` process writes `.lmbrain-lite/runtime/sidecar-<pid>.json`: `pid`, `started`, `client` (the `clientInfo` of `initialize`) and `last_call` (the tool and the time, in Unix seconds). The process writes `last_call` at most one time in 5 seconds, and deletes the file when stdin closes. The file watcher sends `mcp-presence-changed` for this folder, not `file-changed`, thus a tool call does not reload the brain. The app deletes the file of a process id that does not run.
+
+The chip does not start or stop a sidecar, and it keeps no log of the tool calls.
+
 ## Worktrees
 
 A linked worktree that the app makes (Repository → Create) gets both files: `.mcp.json` and `.codex/config.toml`, with `--root` at the main tree, and its own Codex trust entry. Thus a host that starts in the worktree writes to the one project state. The app refreshes these files each time the workspace opens. Both files are untracked in the worktree unless the project ignores them, and the app does not remove a worktree that has untracked files: delete the two files first, or add them to `.gitignore`.

@@ -62,6 +62,8 @@ The app supports two hosts: Claude Code and Codex. The app does not start agents
 
 The app registers the `lite_*` tools for the two hosts each time you open the workspace. Claude Code reads `.mcp.json`. Codex reads `.codex/config.toml`. Codex reads that file only in a directory that it trusts. Thus the app adds a trust entry for the workspace to `~/.codex/config.toml` when the entry is missing. The app does not change other content of these files.
 
+The **MCP** chip in the top bar shows the state of this registration and the hosts that are connected now. `MCP · 2 connected` means that two hosts use the tools. `MCP idle` means that no host is connected. `MCP degraded` or `MCP missing` means that the registration has a problem. Put the pointer on the chip to read the reason. Click the chip to open the MCP page.
+
 **Settings → Harnesses** examines the Claude Code and the Codex that are installed on this machine. When you confirm, the app can run the updater of a host: `claude update` or `codex update`. The app does not install a host.
 
 ## Safety model

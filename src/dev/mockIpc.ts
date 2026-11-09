@@ -246,6 +246,23 @@ export function installMockIpc() {
       case "get_harness_approval_status": return { state: "unconfigured", manifest_digest: null, approved_digest: null, approved_at: null, approved_by: null, workspace_fingerprint: "x" };
       case "plan_harness_configuration": return { manifest_digest: "", hosts: [], has_conflicts: false };
       case "get_harness_drift": return [];
+      case "mcp_status": {
+        const now = Math.floor(Date.now() / 1000);
+        return {
+          registration: "registered",
+          command: "C:\\Program Files\\LMBrain Lite\\lmbrain-lite-mcp.exe",
+          command_resolves: true,
+          hosts: [
+            { host: "claude-code", file: ".mcp.json", state: "written", detail: null },
+            { host: "codex", file: ".codex/config.toml", state: "written", detail: null },
+          ],
+          problems: [],
+          connections: [
+            { pid: 18244, host: "claude-code", client_name: "claude-code", client_version: "2.1.0", started: now - 1500, last_tool: "lite_context", last_call: now - 12 },
+            { pid: 20112, host: "codex", client_name: "codex-mcp-client", client_version: "0.144.1", started: now - 240, last_tool: null, last_call: null },
+          ],
+        };
+      }
       case "get_design_mockups": return [];
       case "get_git_details": return { branch: "feat/login", current_commit: "a41c9e2", ahead: 2, behind: 0, remote_url: null, owner: null, repo: null, files: [] };
       case "get_git_worktrees": return [];
