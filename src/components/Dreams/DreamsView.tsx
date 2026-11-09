@@ -1,35 +1,35 @@
 import "./DreamsView.css";
-import { Icon } from "../Shared/Icon";
-import { useCallback, useState } from "react";
-import type { Dream } from "../../types";
+import { useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { useFilteredList } from "../../hooks/useFilteredList";
-import { useDialog } from "../../hooks/useDialog";
-import { MarkdownRenderer } from "../../lib/markdown";
+import { useWikiNavigation } from "../../hooks/useWikiNavigation";
 import { RefreshButton } from "../RefreshButton";
-import { ArtifactListView } from "../Shared/ArtifactListView";
-import { FilterBar, FilterSelect } from "../Shared/FilterBar";
-import { ModalCloseButton } from "../Layout/ModalCloseButton";
+import { Icon } from "../Shared/Icon";
+import { setCodeAnalysisFile } from "../CodeAnalysis/target";
+import { setRoadmapTarget } from "../Roadmap/target";
+import { ChipFilter, EmptyState } from "../Viz";
+import { DreamCard, DreamDrawer, DreamRow } from "./DreamParts";
+import { BOARD, CONFIDENCES, OTHER_COLUMN, columnOf, countBy, matchesFilter, planPrompt, type ArtifactLink } from "./model";
 
+/** Dream Journal (#44): a triage board of what the lead noticed while dreaming. Read-only. */
 export function DreamsView() {
-  const { state, refreshWorkspaceData } = useWorkspace();
-  const [status, setStatus] = useState("all");
-  const [classification, setClassification] = useState("all");
-  const [area, setArea] = useState("all");
-  const [confidence, setConfidence] = useState("all");
-  const [selected, setSelected] = useState<Dream | null>(null);
+  const { state, refreshWorkspaceData, navigateTo, showToast } = useWorkspace();
+  const openWiki = useWikiNavigation();
+  const dreams = state.dreams;
+  const [view, setView] = useState("board");
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [areas, setAreas] = useState<string[]>([]);
+  const [confidences, setConfidences] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const closeSelected = useCallback(() => setSelected(null), []);
-  const dreams = useFilteredList(state.dreams, {
-    filters: [
-      (dream) => status === "all" || dream.status === status,
-      (dream) => classification === "all" || dream.classification === classification,
-      (dream) => area === "all" || dream.area === area,
-      (dream) => confidence === "all" || dream.confidence === confidence,
-    ],
-  });
-  const options = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
+
+  const shown = dreams.filter((dream) => matchesFilter(dream, { kinds, areas, confidences }));
+  const selected = dreams.find((dream) => dream.id === selectedId) ?? null;
+  const kindCounts = countBy(dreams.map((dream) => dream.classification));
+  const areaCounts = countBy(dreams.flatMap((dream) => (dream.area ? [dream.area] : [])));
+  const confidenceCounts = countBy(dreams.map((dream) => dream.confidence));
+  const columns = [...BOARD, ...(shown.some((dream) => columnOf(dream) === OTHER_COLUMN.status) ? [OTHER_COLUMN] : [])];
+
   const refresh = async () => {
     setLoading(true);
     setError(null);
@@ -42,95 +42,98 @@ export function DreamsView() {
     }
   };
 
-  return <>
-    <ArtifactListView
-      title="Dream Journal"
-      description="Tentative, grounded technical and design debt captured during explicitly invited Project Lead dreaming sessions."
-      headerActions={<RefreshButton onClick={refresh} loading={loading} />}
-      summary={<>
-        <div className="lt-dreams-view-read-only-notice">
-          <Icon name="visibility" />
-          <span>Read-only. Dreams never enter delivery automatically; promotion is always an explicit governed action.</span>
-        </div>
-      </>}
-      filterBar={<FilterBar ariaLabel="Dream filters">
-        <FilterSelect label="State" ariaLabel="Dream state" value={status} allLabel="All" onChange={setStatus} options={options(state.dreams.map((dream) => dream.status))} />
-        <FilterSelect label="Kind" ariaLabel="Dream kind" value={classification} allLabel="All" onChange={setClassification} options={options(state.dreams.map((dream) => dream.classification))} />
-        <FilterSelect label="Area" ariaLabel="Dream area" value={area} allLabel="All" onChange={setArea} options={options(state.dreams.map((dream) => dream.area ?? ""))} />
-        <FilterSelect label="Confidence" ariaLabel="Dream confidence" value={confidence} allLabel="All" onChange={setConfidence} options={options(state.dreams.map((dream) => dream.confidence))} />
-      </FilterBar>}
-      items={dreams}
-      totalCount={state.dreams.length}
-      loading={loading}
-      loadingMessage="Loading Dream Journal…"
-      error={error}
-      emptyAllMessage="No dreams captured yet. An explicitly invited dreaming session may produce zero or more grounded records."
-      emptyFilteredMessage="No dreams match these filters."
-      minColumnWidth={320}
-      renderItem={(dream) => <button
-        key={dream.path}
-        type="button"
-        aria-label={`Open ${dream.id}: ${dream.title}`}
-        onClick={() => setSelected(dream)}
-        className="lt-dreams-view-dream-card"
-      >
-        <div className="lt-dreams-view-card-heading">
-          <div className="lt-dreams-view-1">
-            <span className="lt-dreams-view-id-style">{dream.id}</span>
-            <h2 className="lt-dreams-view-card-title">{dream.title}</h2>
+  const follow = (link: ArtifactLink) => {
+    if (link.kind === "roadmap") {
+      setRoadmapTarget(link.milestone, link.task);
+      navigateTo("roadmap");
+    } else if (link.kind === "code") {
+      setCodeAnalysisFile(link.path);
+      navigateTo("code-analysis");
+    } else if (link.kind === "wiki") {
+      void openWiki(link.target);
+    }
+  };
+
+  const copyPrompt = async () => {
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(planPrompt(selected));
+      showToast("Prompt copied. Paste it to the lead.");
+    } catch {
+      showToast("The clipboard is not available.");
+    }
+  };
+
+  return (
+    <div className="lt-dreams">
+      <div className="lt-dreams-main">
+        <header className="lt-dreams-head">
+          <div className="lt-dreams-notice">
+            <Icon name="visibility" size={14} />
+            <span>Read-only. A dream never becomes work by itself: you ask the lead to plan it, and you approve the plan.</span>
           </div>
-          <Icon name="chevron_right" className="lt-dreams-view-2"  />
-        </div>
-        <div className="lt-dreams-view-chips">
-          <Chip text={dream.malformed ? "malformed" : dream.status} />
-          <Chip text={dream.classification} />
-          {dream.area && <Chip text={dream.area} />}
-          <Chip text={`${dream.confidence} confidence`} />
-        </div>
-        <p className="lt-dreams-view-preview">{plainPreview(dream.body)}</p>
-        <span className="lt-dreams-view-open-hint">Open full record</span>
-      </button>}
-    />
-    {selected && <DreamDetail dream={selected} onClose={closeSelected} />}
-  </>;
-}
+          <div className="lt-dreams-actions" role="group" aria-label="Dream Journal actions">
+            {dreams.length > 0 && <ChipFilter label="View" hideLabel value={view} onChange={setView} options={[{ value: "board", label: "Board" }, { value: "list", label: "List" }]} />}
+            <RefreshButton onClick={refresh} loading={loading} />
+          </div>
+        </header>
+        {error && (
+          <div className="lt-critbox" role="alert">
+            {error}
+          </div>
+        )}
 
-function DreamDetail({ dream, onClose }: { dream: Dream; onClose: () => void }) {
-  const { dialogRef, handleKeyDown } = useDialog<HTMLDivElement>({ isOpen: true, onClose });
-  const prompt = `Review ${dream.path} and explicitly choose whether to triage, promote, or discard ${dream.id}.`;
-  return <div role="presentation" className="lt-dreams-view-backdrop"  onKeyDown={handleKeyDown} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="dream-detail-title" className="lt-dreams-view-dialog"  onMouseDown={(event) => event.stopPropagation()}>
-      <header className="lt-dreams-view-card-heading">
-        <div className="lt-dreams-view-1"><span className="lt-dreams-view-id-style">{dream.id}</span><h2 id="dream-detail-title" className="lt-dreams-view-dialog-title">{dream.title}</h2></div>
-        <ModalCloseButton label="Close dream detail" onClick={onClose} />
-      </header>
-      <div className="lt-dreams-view-chips">
-        <Chip text={dream.malformed ? "malformed" : dream.status} />
-        <Chip text={dream.classification} />
-        {dream.area && <Chip text={dream.area} />}
-        <Chip text={`${dream.confidence} confidence`} />
+        {dreams.length === 0 ? (
+          <EmptyState
+            illustration={<Icon name="dreams" size={28} />}
+            title="No dreams yet"
+            hint={
+              <>
+                Dreaming is a short session where the lead looks at the project with fresh eyes and writes down the technical and design debt it can ground in a file, a milestone or a task. It happens{" "}
+                <b>only when you invite it</b>, with the dreaming prompt of the kit, and it changes nothing in the code or the plan. A session can end with zero records: that is a good result too.
+              </>
+            }
+          />
+        ) : (
+          <>
+            <div className="lt-dreams-filters">
+              <ChipFilter label="Kind" multiple value={kinds} onChange={setKinds} options={[...kindCounts.entries()].map(([value, count]) => ({ value, label: value.replace(/-/g, " "), count }))} />
+              {areaCounts.size > 0 && <ChipFilter label="Area" multiple value={areas} onChange={setAreas} options={[...areaCounts.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, count }))} />}
+              <ChipFilter label="Confidence" multiple value={confidences} onChange={setConfidences} options={CONFIDENCES.filter((value) => confidenceCounts.has(value)).map((value) => ({ value, count: confidenceCounts.get(value) }))} />
+            </div>
+
+            {shown.length === 0 ? (
+              <EmptyState compact title="No dreams match these filters" hint="Clear a chip to see more." />
+            ) : view === "board" ? (
+              <div className="lt-dreams-board" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(200px, 1fr))` }}>
+                {columns.map((column) => {
+                  const items = shown.filter((dream) => columnOf(dream) === column.status);
+                  return (
+                    <section key={column.status} className={`lt-dreams-col lt-dreams-col--${column.status}`} aria-label={`${column.label}: ${items.length}`}>
+                      <h3>
+                        {column.label} <span>{items.length}</span>
+                      </h3>
+                      <p className="lt-dim">{column.hint}</p>
+                      <div className="lt-dreams-col-list lt-stagger">
+                        {items.map((dream, index) => (
+                          <DreamCard key={dream.path} dream={dream} index={index} selected={dream.id === selectedId} onOpen={() => setSelectedId(dream.id)} />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="lt-dreams-list lt-stagger" aria-label={`${shown.length} dreams`}>
+                {shown.map((dream) => (
+                  <DreamRow key={dream.path} dream={dream} selected={dream.id === selectedId} onOpen={() => setSelectedId(dream.id)} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
-      <section aria-label="Dream content" className="lt-dreams-view-markdown-panel">
-        <MarkdownRenderer content={dream.body || "_No readable rationale._"} />
-      </section>
-      <details className="lt-dreams-view-metadata-panel">
-        <summary className="lt-dreams-view-summary">Provenance and suggested disposition</summary>
-        <dl className="lt-dreams-view-metadata-grid">
-          <dt>Context digest</dt><dd><code>{dream.context_digest || "unavailable"}</code></dd>
-          <dt>Related artifacts</dt><dd>{dream.related_artifacts.join(", ") || "none"}</dd>
-          <dt>Captured</dt><dd>{dream.created || "unknown"}</dd>
-          <dt>Updated</dt><dd>{dream.updated || "unknown"}</dd>
-        </dl>
-        <button type="button" className="lt-dreams-view-secondary-button"  onClick={() => void navigator.clipboard?.writeText(prompt)}>Copy governed action prompt</button>
-      </details>
+      {selected && <DreamDrawer key={selected.id} dream={selected} onClose={() => setSelectedId(null)} onFollow={follow} onCopyPrompt={() => void copyPrompt()} />}
     </div>
-  </div>;
-}
-
-function Chip({ text }: { text: string }) { return <span className="lt-dreams-view-chip">{text}</span>; }
-function plainPreview(markdown: string) {
-  const text = markdown.replace(/```[\s\S]*?```/g, " ").replace(/[^\w\s:/.()-]/g, " ").replace(/\s+/g, " ").trim();
-  if (!text) return "No readable rationale.";
-  return text.length > 180 ? `${text.slice(0, 177).trimEnd()}…` : text;
+  );
 }

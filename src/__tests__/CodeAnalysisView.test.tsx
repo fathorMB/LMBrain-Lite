@@ -4,7 +4,7 @@ import * as commands from "../lib/commands";
 import { CodeAnalysisView } from "../components/CodeAnalysis/CodeAnalysisView";
 import { CodePulseCard, MilestoneCodeLine } from "../components/CodeAnalysis/CodeLinks";
 import { areaDeltas, buildPoints, hotFiles, notesPrompt, signed } from "../components/CodeAnalysis/model";
-import { setCodeAnalysisTarget, takeCodeAnalysisTarget } from "../components/CodeAnalysis/target";
+import { setCodeAnalysisFile, setCodeAnalysisTarget, takeCodeAnalysisFile, takeCodeAnalysisTarget } from "../components/CodeAnalysis/target";
 import { CODE_FIXTURE_LAST_MILESTONE, codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "../dev/codeAnalysisFixture";
 import { renderWithWorkspace } from "../test/testUtils";
 
@@ -125,6 +125,14 @@ describe("Code analysis page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open in editor/ }));
     expect(mocked.openWorkspaceFile).toHaveBeenCalledWith(path);
     expect(screen.getByRole("button", { name: /Capture as dream/ })).toBeInTheDocument();
+  });
+
+  it("opens with the details of a file that another page asks for (#44)", async () => {
+    setCodeAnalysisFile("app/src/i18n.ts");
+    await renderPage();
+    expect(screen.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("app/src/i18n.ts")).toBeInTheDocument();
+    expect(takeCodeAnalysisFile()).toBeNull();
   });
 
   it("changes the colour lens of the map", async () => {

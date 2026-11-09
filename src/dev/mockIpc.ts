@@ -4,6 +4,7 @@ import { recentWorkspacesFixture, workspaceCardFixture } from "./workspaceCardFi
 import { emptyWikiTree, wikiOverviewFixture, wikiPageFixture } from "./wikiFixture";
 import { memoriesFixture } from "./memoryFixture";
 import { insightsFixture } from "./insightsFixture";
+import { dreamsFixture } from "./dreamsFixture";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -274,14 +275,14 @@ export function installMockIpc() {
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {
-          pulse: digest(), roadmap: roadmap(), dreams: [], memories: memoriesFixture(), diagnostics: digest().diagnostics,
+          pulse: digest(), roadmap: roadmap(), dreams: dreamsFixture(), memories: memoriesFixture(), diagnostics: digest().diagnostics,
           skills: [{ id: "SKILL-001", title: "Run the test suite", status: "active", kind: "verification", risk: "low", applies_to: ["all"], commands: ["pnpm test:db:up", "pnpm test", "pnpm test:db:down"], tags: [], body: "", path: ".lmbrain-lite/skills/run-tests.md", updated: "2026-09-02", malformed: false }],
           statistics: { milestones_total: 4, milestones_by_status: [], tasks_total: 20, tasks_done: 9, tasks_blocked: 1, tasks_by_state: [], progress: 0.45, log_entries: 8, dreams: 0, memories: 0, skills: 1, diagnostics_total: 1, diagnostics_by_severity: [] },
         };
         return snapshot;
       }
       case "get_kit_feedback": return visualFeedback;
-      case "get_dreams": return [];
+      case "get_dreams": return dreamsFixture();
       case "get_wiki_tree": return emptyWikiTree() ? { root: { ...wikiTree.root, children: [], count: 0 } } : wikiTree;
       case "get_wiki_overview": return wikiOverviewFixture();
       case "get_wikilink_index": return wikilinkIndex;
