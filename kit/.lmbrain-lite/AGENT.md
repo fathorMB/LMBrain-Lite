@@ -72,7 +72,7 @@ Keep the plan, the difficult tasks and the review for yourself.
 
 The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.
 
-The project state has one source: the main tree. The app writes a `.mcp.json` in each worktree that it makes. In that file, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
+The project state has one source: the main tree. The app writes a `.mcp.json` and a `.codex/config.toml` in each worktree that it makes. In the two files, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
 
 The `.lmbrain-lite/` directory in the worktree is an **old copy**. The tools give correct data, but the files are not correct. In a worktree, read and change the project state only with the `lite_*` tools. Do not read or edit those files. Commit on the branch of the worktree. The operator decides when to merge the branch and when to remove the worktree.
 

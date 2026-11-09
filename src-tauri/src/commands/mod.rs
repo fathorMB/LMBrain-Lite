@@ -1,7 +1,7 @@
 pub mod agents_md;
-pub mod antigravity_registration;
 pub mod claude_eli5;
 pub mod code_index;
+pub mod codex_registration;
 pub mod snapshot;
 pub mod takeover;
 pub mod design;

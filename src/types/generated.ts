@@ -265,7 +265,7 @@ export type GitInfo = { branch: string | null, is_clean: boolean | null, current
 
 export type ParsedDocument = { path: string, frontmatter: Record<string, unknown>, body: string, wikilinks: Array<string>, diagnostics: Array<string>, malformed: boolean, };
 
-export type AgentHost = "claude";
+export type AgentHost = "claude" | "codex";
 
 export type StatusCount = { status: string, count: number, };
 

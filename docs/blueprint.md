@@ -109,11 +109,11 @@ The app has no sub-agent dispatch. `AGENT.md` has one directive, *Delegation*: t
 
 - A sub-agent can log with `by: sub:<name>`. Insights keeps the split by actor.
 - A kit migration to 1.0.0 deletes `.lmbrain-lite/subagents/` and the two retired templates, and it logs the deletion. It stops and names a request that is still `dispatched`.
-- Worktrees (#18) stay as an operator tool. Repository has Create, Remove (refused on a dirty tree) and Prune (only when git reports something prunable). The app runs `git worktree add -b <branch>` in `<repo parent>/<repo name>-worktrees/<slug>`, outside the working tree, and writes a `.mcp.json` in the worktree with `--root` pinned to the main tree. Thus `lite_*` calls from a worktree write to the one project state.
+- Worktrees (#18) stay as an operator tool. Repository has Create, Remove (refused on a dirty tree) and Prune (only when git reports something prunable). The app runs `git worktree add -b <branch>` in `<repo parent>/<repo name>-worktrees/<slug>`, outside the working tree, and writes a `.mcp.json` and a `.codex/config.toml` in the worktree with `--root` pinned to the main tree. Thus `lite_*` calls from a worktree write to the one project state.
 
 ### No agent sessions (1.0.0, #30)
 
-The app starts no agent. The operator runs `claude` in a terminal at the root of the repository, and Claude Code reads the `.mcp.json` that the app writes. The Sessions page, the embedded terminal, the history search, the Ollama route, the `diorama` host and the Browser page are removed. **Settings → Harnesses** still examines Claude Code and can run `claude update` when the operator confirms. A `HARNESSES.json` that declares `diorama` or `browser_mcp` with `mode: app-hosted` gets a named error; the app does not rewrite the file.
+The app starts no agent. The supported hosts are Claude Code and Codex (#31). The operator runs `claude` or `codex` in a terminal at the root of the repository. Claude Code reads the `.mcp.json` that the app writes. Codex reads the `.codex/config.toml` that the app writes, and the app adds the trust entry for the workspace to the user Codex configuration when it is missing. The Sessions page, the embedded terminal, the history search, the Ollama route, the `diorama` host and the Browser page are removed. **Settings → Harnesses** examines Claude Code and Codex and can run `claude update` or `codex update` when the operator confirms. A `HARNESSES.json` that declares `diorama` or `browser_mcp` with `mode: app-hosted` gets a named error; the app does not rewrite the file.
 
 ## App pages
 

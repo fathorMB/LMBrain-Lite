@@ -7,9 +7,11 @@ When the LMBrain Lite app opens a workspace, it registers two MCP servers **auto
 The `lmbrain-lite-mcp` server operates on this repository only.
 
 - **Claude Code**: the app writes a `lmbrain-lite` entry in the `.mcp.json` at the root of the workspace. The entry points to the binary with `--root <workspace>`. Claude Code reads this file when you start it in the workspace.
-- **Antigravity**: when the app finds an installation, it adds the same entry to the global `mcp_config.json` of the user.
+- **Codex**: the app writes a `mcp_servers.lmbrain-lite` table in the `.codex/config.toml` at the root of the workspace, with the same command and `--root <workspace>`. Codex reads this file only in a directory that it trusts. Thus the app adds a trust entry for the workspace to the user configuration of Codex, `~/.codex/config.toml`, when the entry is missing.
 
-A git worktree that the app makes gets its own `.mcp.json`. The `--root` in that file points to the main tree.
+The app writes the two files each time the workspace opens. It changes only its own entry. If the entry is already correct, the app does not write the file.
+
+A git worktree that the app makes gets its own `.mcp.json` and its own `.codex/config.toml`. The `--root` in the two files points to the main tree.
 
 The app finds the command in this order: `LMBRAIN_MCP_BIN`, a binary in the directory of the app, then `PATH`.
 

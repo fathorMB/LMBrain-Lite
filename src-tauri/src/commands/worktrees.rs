@@ -62,6 +62,21 @@ pub fn validate_branch(repo_root: &Path, branch: &str) -> Result<String, String>
 
 /// `git worktree add`, on a new branch or an existing one, in the predictable
 /// directory. Returns the worktree as git now registers it.
+/// The linked worktrees under [`worktrees_dir`] that exist on disk. A plain
+/// directory listing: no git call, so the open of a workspace stays fast.
+pub fn app_worktree_dirs(repo_root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(worktrees_dir(repo_root)) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.join(".git").is_file())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
 pub fn create_worktree(repo_root: &Path, branch: &str) -> Result<GitWorktree, String> {
     let repo = repo_root.to_string_lossy().into_owned();
     let branch = validate_branch(repo_root, branch)?;

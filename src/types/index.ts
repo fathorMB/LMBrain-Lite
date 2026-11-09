@@ -60,7 +60,7 @@ export interface HarnessBrowserMcpReadiness {
 }
 
 export interface HarnessHostPlan {
-  host: "claude-code";
+  host: "claude-code" | "codex";
   effective: {
     enabled: boolean;
     required_tools: string[];

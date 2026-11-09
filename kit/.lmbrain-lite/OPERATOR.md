@@ -6,8 +6,8 @@ LMBrain Lite is for projects with **one lead agent**. The lead can give the simp
 
 ## First use in a new repository
 
-1. Open the repository in LMBrain Lite and select **Initialize kit**. The app copies `.lmbrain-lite/` into the repository. It registers the `lmbrain-lite-mcp` tools in the `.mcp.json` of the workspace. Claude Code reads that file.
-2. Start the lead agent: open a terminal at the root of the repository and run `claude`. The app does not start agents.
+1. Open the repository in LMBrain Lite and select **Initialize kit**. The app copies `.lmbrain-lite/` into the repository. It registers the `lmbrain-lite-mcp` tools for the two supported hosts: in `.mcp.json` for Claude Code, and in `.codex/config.toml` for Codex.
+2. Start the lead agent: open a terminal at the root of the repository and run `claude` or `codex`. The app does not start agents.
 3. Give it `templates/lead-bootstrap-prompt.md`.
 4. Read its report. The lead writes `PROJECT.md` for this project and proposes the first milestone.
 5. Open **Roadmap** and approve the milestone. Now the agent can start the work.
@@ -58,9 +58,11 @@ The agents talk to you in Italian or English. All the text that they write in th
 
 ## Agent hosts
 
-The app does not start agents. You start the lead in your own terminal: run `claude` at the root of the repository. The app registers the `lite_*` tools in `.mcp.json`, and Claude Code reads that file.
+The app supports two hosts: Claude Code and Codex. The app does not start agents. You start the lead in your own terminal: run `claude` or `codex` at the root of the repository.
 
-**Settings → Harnesses** examines the Claude Code that is installed on this machine. When you confirm, the app can run its updater, `claude update`. The app does not install Claude Code.
+The app registers the `lite_*` tools for the two hosts each time you open the workspace. Claude Code reads `.mcp.json`. Codex reads `.codex/config.toml`. Codex reads that file only in a directory that it trusts. Thus the app adds a trust entry for the workspace to `~/.codex/config.toml` when the entry is missing. The app does not change other content of these files.
+
+**Settings → Harnesses** examines the Claude Code and the Codex that are installed on this machine. When you confirm, the app can run the updater of a host: `claude update` or `codex update`. The app does not install a host.
 
 ## Safety model
 

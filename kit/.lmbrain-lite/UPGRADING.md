@@ -38,6 +38,11 @@ If a request in `subagents/` has the state `dispatched`, the migration stops and
 
 Version 1.0.0 also removes the Sessions page, the Browser page and the `diorama` host. If `HARNESSES.json` declares `diorama`, or `browser_mcp` with `mode: app-hosted`, the Environment page shows an error that names the section to delete. The app does not change `HARNESSES.json`. Edit the file.
 
+Version 1.0.0 supports two hosts: Claude Code and Codex.
+
+- Codex is a host again. The app writes `.codex/config.toml` at the root of the workspace. In `HARNESSES.json`, the host `codex` is valid again.
+- Antigravity is not a host. The app does not write the `lmbrain-lite` entry in the Antigravity configuration. The app does not delete an entry that an earlier version wrote. You can remove the entry manually: open `~/.gemini/antigravity/mcp_config.json` and `~/.gemini/config/mcp_config.json`, and delete `lmbrain-lite` from `mcpServers`.
+
 ## Manual procedure
 
 Use these steps to upgrade the kit manually or with an agent. First, make a backup of the kit of the project.
