@@ -6,6 +6,7 @@ import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
+import { skillsFixture, skillsLogFixture } from "./skillsFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
 import { harnessApprovalFixture, harnessDriftFixture, harnessPlanFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
 const visualHarnesses = [
@@ -257,13 +258,13 @@ export function installMockIpc() {
       case "code_index_sync": case "code_index_rebuild": return null;
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
-      case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture];
+      case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture, ...skillsLogFixture];
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {
           pulse: digest(), roadmap: roadmap(), dreams: dreamsFixture(), memories: memoriesFixture(), diagnostics: digest().diagnostics,
-          skills: [{ id: "SKILL-001", title: "Run the test suite", status: "active", kind: "verification", risk: "low", applies_to: ["all"], commands: ["pnpm test:db:up", "pnpm test", "pnpm test:db:down"], tags: [], body: "", path: ".lmbrain-lite/skills/run-tests.md", updated: "2026-09-02", malformed: false }],
+          skills: skillsFixture(),
           statistics: { milestones_total: 4, milestones_by_status: [], tasks_total: 20, tasks_done: 9, tasks_blocked: 1, tasks_by_state: [], progress: 0.45, log_entries: 8, dreams: 0, memories: 0, skills: 1, diagnostics_total: 1, diagnostics_by_severity: [] },
         };
         return snapshot;
