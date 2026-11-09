@@ -1,19 +1,35 @@
-use std::{fs, path::Path, time::SystemTime};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+    time::SystemTime,
+};
 
+use chrono::{DateTime, Local};
 use percent_encoding::percent_decode_str;
+use regex::Regex;
 use serde::Deserialize;
 
 use crate::{
     errors::AppError,
-    models::design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
+    models::design::{
+        DesignMockup, DesignMockupDetails, DesignMockupFile, DesignMockupHtml, DesignMockupKind,
+    },
 };
 
 const DESIGN_DIR: &str = ".lmbrain-lite/design";
+/// The most files that the metadata panel lists for one package.
+const MAX_LISTED_FILES: usize = 200;
+/// The most stylesheets that the scan reads to find the theme support.
+const MAX_THEME_SOURCES: usize = 20;
+const THEMES: [&str; 2] = ["light", "dark"];
 
 #[derive(Debug, Deserialize)]
 struct DesignManifest {
     title: Option<String>,
     description: Option<String>,
+    group: Option<String>,
+    themes: Option<Vec<String>>,
 }
 
 pub fn scan_design_mockups(root: &Path) -> Result<Vec<DesignMockup>, AppError> {
@@ -63,6 +79,73 @@ pub fn read_design_html(root: &Path, entry_path: &Path) -> Result<DesignMockupHt
     })
 }
 
+/// The manifest, the README and the files of one mockup, for the metadata panel.
+pub fn read_design_details(
+    root: &Path,
+    mockup_path: &Path,
+) -> Result<DesignMockupDetails, AppError> {
+    let design_root = design_root(root)?;
+    let path = if mockup_path.is_absolute() {
+        mockup_path.to_path_buf()
+    } else {
+        root.join(mockup_path)
+    };
+    let resolved = path.canonicalize().map_err(|_| {
+        AppError::PathSafety(format!(
+            "Design mockup does not exist: {}",
+            mockup_path.display()
+        ))
+    })?;
+    if !resolved.starts_with(&design_root) || resolved == design_root {
+        return Err(AppError::PathSafety(format!(
+            "Design mockup is outside {DESIGN_DIR}: {}",
+            mockup_path.display()
+        )));
+    }
+
+    if resolved.is_file() {
+        let size = fs::metadata(&resolved).map(|m| m.len()).unwrap_or(0);
+        let name = resolved
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        return Ok(DesignMockupDetails {
+            path: relative(root, &resolved),
+            manifest: None,
+            manifest_valid: false,
+            readme: None,
+            files: vec![DesignMockupFile { path: name, size }],
+            files_truncated: false,
+        });
+    }
+
+    let manifest_text = fs::read_to_string(resolved.join("manifest.json")).ok();
+    let (manifest, manifest_valid) = match manifest_text {
+        Some(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(value) => (
+                Some(serde_json::to_string_pretty(&value).unwrap_or(text)),
+                true,
+            ),
+            Err(_) => (Some(text), false),
+        },
+        None => (None, false),
+    };
+    let mut files = Vec::new();
+    collect_files(&resolved, &resolved, &mut files);
+    files.sort_by(|left, right| left.path.cmp(&right.path));
+    let files_truncated = files.len() > MAX_LISTED_FILES;
+    files.truncate(MAX_LISTED_FILES);
+
+    Ok(DesignMockupDetails {
+        path: relative(root, &resolved),
+        manifest,
+        manifest_valid,
+        readme: fs::read_to_string(resolved.join("README.md")).ok(),
+        files,
+        files_truncated,
+    })
+}
+
 pub fn read_design_preview_html(
     root: &Path,
     entry_path: &Path,
@@ -85,10 +168,14 @@ pub fn read_design_preview_html(
     })
 }
 
-fn resolve_design_entry(root: &Path, entry_path: &Path) -> Result<std::path::PathBuf, AppError> {
-    let design_root = root.join(DESIGN_DIR).canonicalize().map_err(|_| {
-        AppError::PathSafety(format!("Design directory does not exist: {DESIGN_DIR}"))
-    })?;
+fn design_root(root: &Path) -> Result<PathBuf, AppError> {
+    root.join(DESIGN_DIR)
+        .canonicalize()
+        .map_err(|_| AppError::PathSafety(format!("Design directory does not exist: {DESIGN_DIR}")))
+}
+
+fn resolve_design_entry(root: &Path, entry_path: &Path) -> Result<PathBuf, AppError> {
+    let design_root = design_root(root)?;
     let path = if entry_path.is_absolute() {
         entry_path.to_path_buf()
     } else {
@@ -122,14 +209,20 @@ pub struct DesignAsset {
     pub mime_type: String,
 }
 
+/// Reads one file of the design tree for the preview protocol.
+///
+/// A first path segment `~light` or `~dark` forces that colour theme: the
+/// `prefers-color-scheme` queries of the HTML and CSS files get the forced
+/// result, and the HTML gets `data-theme` on its root element. The relative
+/// links of the page keep the segment, so each asset gets the same theme.
 pub fn read_design_asset(root: &Path, request_path: &str) -> Result<DesignAsset, AppError> {
-    let design_root = root.join(DESIGN_DIR).canonicalize().map_err(|_| {
-        AppError::PathSafety(format!("Design directory does not exist: {DESIGN_DIR}"))
-    })?;
+    let design_root = design_root(root)?;
     let decoded = percent_decode_str(request_path.trim_start_matches('/'))
         .decode_utf8()
         .map_err(|error| AppError::PathSafety(format!("Invalid design path encoding: {error}")))?;
     let decoded = decoded.replace('\\', "/");
+    let (theme, decoded) = split_theme_prefix(&decoded);
+    let decoded = decoded.to_string();
     let path = Path::new(decoded.trim_start_matches('/'));
 
     if path.is_absolute() {
@@ -154,10 +247,73 @@ pub fn read_design_asset(root: &Path, request_path: &str) -> Result<DesignAsset,
         )));
     }
 
+    let mime_type = mime_type(&resolved);
+    let mut content = fs::read(&resolved)?;
+    if let Some(theme) = theme {
+        if mime_type.starts_with("text/html") {
+            content = force_theme_html(&String::from_utf8_lossy(&content), theme).into_bytes();
+        } else if mime_type.starts_with("text/css") {
+            content = force_color_scheme(&String::from_utf8_lossy(&content), theme).into_bytes();
+        }
+    }
+
     Ok(DesignAsset {
-        mime_type: mime_type(&resolved).to_string(),
-        content: fs::read(&resolved)?,
+        mime_type: mime_type.to_string(),
+        content,
     })
+}
+
+/// Splits a leading `~light/` or `~dark/` segment from a request path.
+pub fn split_theme_prefix(path: &str) -> (Option<&'static str>, &str) {
+    for theme in THEMES {
+        let prefix = format!("~{theme}/");
+        if let Some(rest) = path.strip_prefix(prefix.as_str()) {
+            return (Some(theme), rest);
+        }
+    }
+    (None, path)
+}
+
+fn color_scheme_query() -> &'static Regex {
+    static QUERY: OnceLock<Regex> = OnceLock::new();
+    QUERY.get_or_init(|| {
+        Regex::new(r"(?i)\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)").expect("valid regex")
+    })
+}
+
+/// Replaces each `(prefers-color-scheme: …)` feature with a feature that is
+/// always true for the forced theme and never true for the other theme.
+pub fn force_color_scheme(text: &str, theme: &str) -> String {
+    color_scheme_query()
+        .replace_all(text, |caps: &regex::Captures| {
+            if caps[1].eq_ignore_ascii_case(theme) {
+                "(min-width: 0px)".to_string()
+            } else {
+                "(max-width: 0.01px)".to_string()
+            }
+        })
+        .into_owned()
+}
+
+/// Forces a theme on an HTML page: the media queries of its inline styles,
+/// `data-theme` and `color-scheme` on the root element, and `matchMedia`.
+pub fn force_theme_html(html: &str, theme: &str) -> String {
+    let html = force_color_scheme(html, theme);
+    let script = format!(
+        "<script data-lmbrain-theme=\"{theme}\">(function(){{var t=\"{theme}\";var d=document.documentElement;d.setAttribute(\"data-theme\",t);d.style.colorScheme=t;var m=window.matchMedia.bind(window);window.matchMedia=function(q){{return m(String(q).replace(/\\(\\s*prefers-color-scheme\\s*:\\s*(light|dark)\\s*\\)/gi,function(_,v){{return v.toLowerCase()===t?\"(min-width: 0px)\":\"(max-width: 0.01px)\"}}))}}}})();</script>"
+    );
+    let insert_at = ["<head", "<html"]
+        .iter()
+        .find_map(|tag| {
+            let start = find_ascii_ci(&html, tag)?;
+            html[start..].find('>').map(|end| start + end + 1)
+        })
+        .unwrap_or(0);
+    let mut output = String::with_capacity(html.len() + script.len());
+    output.push_str(&html[..insert_at]);
+    output.push_str(&script);
+    output.push_str(&html[insert_at..]);
+    output
 }
 
 fn build_package(
@@ -173,6 +329,26 @@ fn build_package(
         .as_ref()
         .and_then(|manifest| manifest.description.clone())
         .or_else(|| read_summary(&readme));
+    let mut files = Vec::new();
+    collect_files(path, path, &mut files);
+    let latest = files
+        .iter()
+        .filter_map(|file| fs::metadata(path.join(&file.path)).ok()?.modified().ok())
+        .max();
+    let themes = match parsed_manifest.as_ref().and_then(|m| m.themes.as_ref()) {
+        Some(declared) => known_themes(declared),
+        None => {
+            let mut sources = vec![entry_path.to_path_buf()];
+            sources.extend(
+                files
+                    .iter()
+                    .filter(|file| file.path.to_ascii_lowercase().ends_with(".css"))
+                    .take(MAX_THEME_SOURCES)
+                    .map(|file| path.join(&file.path)),
+            );
+            detect_themes(&sources)
+        }
+    };
 
     Ok(DesignMockup {
         id: slug(&name),
@@ -180,35 +356,107 @@ fn build_package(
         path: relative(root, path),
         entry_path: relative(root, entry_path),
         kind: DesignMockupKind::Package,
-        modified: modified(path),
-        size: directory_size(path),
+        modified: latest.and_then(format_system_time),
+        modified_at: latest.map(rfc3339),
+        size: files.iter().map(|file| file.size).sum(),
+        file_count: u32::try_from(files.len()).unwrap_or(u32::MAX),
         summary,
         manifest_title: parsed_manifest
             .as_ref()
             .and_then(|manifest| manifest.title.clone()),
-        manifest_description: parsed_manifest.and_then(|manifest| manifest.description),
+        manifest_description: parsed_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.description.clone()),
+        group: parsed_manifest
+            .and_then(|manifest| manifest.group)
+            .map(|group| group.trim().to_string())
+            .filter(|group| !group.is_empty()),
+        themes,
         has_manifest: manifest.is_file(),
         has_readme: readme.is_file(),
     })
 }
 
 fn build_html_file(root: &Path, path: &Path, name: String) -> Result<DesignMockup, AppError> {
+    let changed = fs::metadata(path).ok().and_then(|m| m.modified().ok());
     Ok(DesignMockup {
         id: slug(name.trim_end_matches(".html")),
         name: name.trim_end_matches(".html").to_string(),
         path: relative(root, path),
         entry_path: relative(root, path),
         kind: DesignMockupKind::HtmlFile,
-        modified: modified(path),
+        modified: changed.and_then(format_system_time),
+        modified_at: changed.map(rfc3339),
         size: fs::metadata(path)
             .map(|metadata| metadata.len())
             .unwrap_or(0),
+        file_count: 1,
         summary: None,
         manifest_title: None,
         manifest_description: None,
+        group: None,
+        themes: detect_themes(&[path.to_path_buf()]),
         has_manifest: false,
         has_readme: false,
     })
+}
+
+/// The files of a package, with paths relative to `base`. Hidden files are skipped.
+fn collect_files(base: &Path, dir: &Path, files: &mut Vec<DesignMockupFile>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            collect_files(base, &path, files);
+        } else if file_type.is_file() {
+            files.push(DesignMockupFile {
+                path: relative(base, &path),
+                size: entry.metadata().map(|m| m.len()).unwrap_or(0),
+            });
+        }
+    }
+}
+
+fn known_themes(declared: &[String]) -> Vec<String> {
+    THEMES
+        .iter()
+        .filter(|theme| {
+            declared
+                .iter()
+                .any(|value| value.trim().eq_ignore_ascii_case(theme))
+        })
+        .map(|theme| theme.to_string())
+        .collect()
+}
+
+/// A mockup supports both themes when its HTML or CSS reads
+/// `prefers-color-scheme` or a `data-theme` attribute.
+fn detect_themes(sources: &[PathBuf]) -> Vec<String> {
+    let supports = sources.iter().any(|source| {
+        fs::read_to_string(source)
+            .map(|text| {
+                let lower = text.to_ascii_lowercase();
+                lower.contains("prefers-color-scheme") || lower.contains("data-theme")
+            })
+            .unwrap_or(false)
+    });
+    if supports {
+        THEMES.iter().map(|theme| theme.to_string()).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+fn rfc3339(time: SystemTime) -> String {
+    DateTime::<Local>::from(time).to_rfc3339()
 }
 
 fn inline_preview_assets(
@@ -397,28 +645,6 @@ fn read_summary(path: &Path) -> Option<String> {
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| truncate(line, 180))
-}
-
-fn directory_size(path: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(path) else {
-        return 0;
-    };
-    entries
-        .flatten()
-        .map(|entry| {
-            let path = entry.path();
-            if path.is_dir() {
-                directory_size(&path)
-            } else {
-                entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
-            }
-        })
-        .sum()
-}
-
-fn modified(path: &Path) -> Option<String> {
-    let modified = fs::metadata(path).ok()?.modified().ok()?;
-    format_system_time(modified)
 }
 
 fn format_system_time(modified: SystemTime) -> Option<String> {

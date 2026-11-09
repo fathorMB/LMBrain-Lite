@@ -518,9 +518,41 @@ status: string, kind: string | null, risk: string | null, applies_to: Array<stri
 
 export type DesignMockupKind = "package" | "html-file";
 
-export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind, modified: string | null, size: bigint, summary: string | null, manifest_title: string | null, manifest_description: string | null, has_manifest: boolean, has_readme: boolean, };
+export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind, 
+/**
+ * The age of the last change, for example `2d 3h 10m ago`.
+ */
+modified: string | null, 
+/**
+ * The time of the last change of a file of the mockup, in RFC 3339.
+ */
+modified_at: string | null, size: number, file_count: number, summary: string | null, manifest_title: string | null, manifest_description: string | null, 
+/**
+ * The manifest `group`: mockups with the same group are variants of one decision.
+ */
+group: string | null, 
+/**
+ * The colour themes that the mockup supports: `light`, `dark`, or none.
+ */
+themes: Array<string>, has_manifest: boolean, has_readme: boolean, };
 
 export type DesignMockupHtml = { path: string, content: string, };
+
+export type DesignMockupFile = { 
+/**
+ * The path relative to the mockup folder.
+ */
+path: string, size: number, };
+
+export type DesignMockupDetails = { path: string, 
+/**
+ * The manifest as formatted JSON, or the raw text when it is not valid JSON.
+ */
+manifest: string | null, manifest_valid: boolean, readme: string | null, files: Array<DesignMockupFile>, 
+/**
+ * True when the package has more files than `files` shows.
+ */
+files_truncated: boolean, };
 
 export type FileContent = { path: string, content: string, size: bigint, modified: string, };
 

@@ -1,10 +1,12 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { designMockServer } from "./scripts/vite-design-mock";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  // The design mock server runs only with `vite serve`, for `?mock`.
+  plugins: [react(), designMockServer()],
   // Prevent vite from obscuring rust errors
   clearScreen: false,
   // Provide NODE_ENV for any dependency that reads it at runtime.

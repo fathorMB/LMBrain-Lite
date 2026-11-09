@@ -9,6 +9,7 @@ import type {
   TokensaveProbe,
   TakeoverResult,
   DesignMockup,
+  DesignMockupDetails,
   DesignMockupHtml,
   DirEntry,
   Dream,
@@ -182,6 +183,10 @@ export async function openWorkspaceFile(path: string): Promise<void> {
 
 export async function getDesignMockups(): Promise<DesignMockup[]> {
   return invoke("get_design_mockups");
+}
+
+export async function getDesignMockupDetails(path: string): Promise<DesignMockupDetails> {
+  return invoke("get_design_mockup_details", { path });
 }
 
 export async function readDesignMockupHtml(entryPath: string): Promise<DesignMockupHtml> {

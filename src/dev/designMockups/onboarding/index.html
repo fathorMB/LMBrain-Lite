@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onboarding</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: linear-gradient(160deg, #fdf4e7, #fbe3e8); color: #2b2233; min-height: 100vh; display: grid; place-items: center; }
+  [data-theme="dark"] body { background: linear-gradient(160deg, #1d1726, #2a1a24); color: #f3e8f0; }
+  .panel { width: min(520px, 90vw); padding: 36px; border-radius: 22px; background: rgba(255,255,255,.75); box-shadow: 0 20px 60px rgba(80,40,60,.18); text-align: center; }
+  [data-theme="dark"] .panel { background: rgba(40,28,44,.8); }
+  .dots { display: flex; gap: 8px; justify-content: center; margin: 18px 0; }
+  .dots b { width: 9px; height: 9px; border-radius: 50%; background: #e7b6c6; }
+  .dots b:first-child { background: #c2185b; width: 26px; border-radius: 6px; }
+  h1 { margin: 12px 0 8px; font-size: 30px; }
+  button { margin-top: 12px; padding: 12px 28px; border-radius: 999px; border: 0; background: #c2185b; color: white; font-weight: 700; font-size: 15px; }
+  .art { font-size: 64px; }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <div class="art">🧭</div>
+    <h1>Welcome aboard</h1>
+    <p>Three short steps, and your workspace is ready.</p>
+    <div class="dots"><b></b><b></b><b></b></div>
+    <button>Start</button>
+  </div>
+</body>
+</html>

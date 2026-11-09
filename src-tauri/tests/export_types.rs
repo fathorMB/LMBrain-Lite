@@ -34,7 +34,9 @@ use lmbrain_lib::commands::takeover::{
     FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult,
 };
 use lmbrain_lib::models::{
-    design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
+    design::{
+        DesignMockup, DesignMockupDetails, DesignMockupFile, DesignMockupHtml, DesignMockupKind,
+    },
     file::{DirEntry, FileContent, FileEvent, FileEventKind, GitInfo, ParsedDocument},
     harness::{
         AgentHost, HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult,
@@ -157,6 +159,8 @@ fn generate_typescript() -> String {
         DesignMockupKind::decl(),
         DesignMockup::decl(),
         DesignMockupHtml::decl(),
+        DesignMockupFile::decl(),
+        DesignMockupDetails::decl(),
         FileContent::decl(),
         DirEntry::decl(),
         FileEventKind::decl(),

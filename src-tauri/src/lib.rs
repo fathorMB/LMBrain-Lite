@@ -24,7 +24,7 @@ use lmbrain_core::{
     kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview,
     KitMigrationResult,
 };
-use models::design::{DesignMockup, DesignMockupHtml};
+use models::design::{DesignMockup, DesignMockupDetails, DesignMockupHtml};
 use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
@@ -541,6 +541,15 @@ fn read_design_mockup_html(
 }
 
 #[tauri::command(async)]
+fn get_design_mockup_details(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<DesignMockupDetails, String> {
+    let root = workspace_root(&state)?;
+    design::read_design_details(&root, Path::new(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
 fn read_design_mockup_preview_html(
     state: State<'_, AppState>,
     entry_path: String,
@@ -962,6 +971,7 @@ pub fn run() {
             open_memory_evidence,
             get_design_mockups,
             read_design_mockup_html,
+            get_design_mockup_details,
             read_design_mockup_preview_html,
             get_wikilink_index,
             get_wiki_overview,
