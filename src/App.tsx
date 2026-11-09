@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
 import { useWorkspace } from "./hooks/useWorkspace";
 import { AppShell } from "./components/Layout/AppShell";
+import { TooltipLayer } from "./components/Viz/Tooltip";
 import { closeWindow } from "./lib/windowClose";
 import * as commands from "./lib/commands";
 
@@ -65,7 +66,12 @@ function AppInner() {
     };
   }, []);
 
-  return <AppShell />;
+  return (
+    <>
+      <AppShell />
+      <TooltipLayer />
+    </>
+  );
 }
 
 export default function App() {
