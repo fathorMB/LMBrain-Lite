@@ -201,6 +201,8 @@ pub struct ProjectDigest {
     // `done_tasks / total_tasks` over non-dropped milestones.
     pub progress: f64,
     pub memory: crate::memory::MemoryDigest,
+    /// The language contract (0.2.3). Every session reads it first.
+    pub writing_rules: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -673,6 +675,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
             done_tasks as f64 / total_tasks as f64
         },
         memory: crate::memory::memory_digest(root),
+        writing_rules: crate::writing::WRITING_RULES.to_string(),
     }
 }
 

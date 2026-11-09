@@ -23,6 +23,7 @@ use lmbrain_core::{
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
     SubagentRequestInput, SubagentState, SubagentTier, TaskState, MILESTONE_STATUSES,
 };
+use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 
 /// Set by the app on every session it dispatches for a sub-agent request
 /// (#17). The sidecar inherits it from the host and uses it to refuse a
@@ -650,6 +651,96 @@ pub static TOOLS: &[ToolSpec] = &[
     },
 ];
 
+// ─── Writing contract (0.2.3) ─────────────────────────────────────
+
+/// The free-text arguments of every writing tool. `name[]` is each string of
+/// a list; `name[].key` is a key of each object in a list. Each one carries
+/// the STE sentence in its schema and is checked after a successful write.
+pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
+    ("lite_milestone_create", &[("title", TextKind::Procedural), ("outcome", TextKind::Descriptive), ("tasks[]", TextKind::Procedural)]),
+    ("lite_milestone_status", &[("reason", TextKind::Descriptive)]),
+    ("lite_task_add", &[("title", TextKind::Procedural)]),
+    ("lite_task_set", &[("reason", TextKind::Descriptive)]),
+    ("lite_log", &[("message", TextKind::Descriptive)]),
+    ("lite_note_set", &[("text", TextKind::Descriptive)]),
+    ("lite_memory_remember", &[("summary", TextKind::Descriptive), ("relevance", TextKind::Descriptive), ("observation", TextKind::Descriptive), ("context", TextKind::Descriptive), ("evidence[].note", TextKind::Descriptive)]),
+    ("lite_memory_archive", &[("reason", TextKind::Descriptive)]),
+    ("lite_subagent_request", &[("title", TextKind::Procedural), ("brief", TextKind::Descriptive), ("done_when", TextKind::Procedural)]),
+    ("dream_capture", &[("title", TextKind::Descriptive), ("rationale", TextKind::Descriptive), ("suggested_disposition", TextKind::Descriptive)]),
+    ("lmbrain_feedback_record", &[("summary", TextKind::Descriptive), ("observed_behavior", TextKind::Descriptive), ("expected_behavior", TextKind::Descriptive), ("impact", TextKind::Descriptive), ("evidence", TextKind::Descriptive), ("workaround", TextKind::Descriptive), ("suggested_improvement", TextKind::Descriptive)]),
+];
+
+fn writing_fields(tool: &str) -> &'static [(&'static str, TextKind)] {
+    WRITING_FIELDS
+        .iter()
+        .find(|(name, _)| *name == tool)
+        .map_or(&[], |(_, fields)| fields)
+}
+
+/// Add the STE sentence to the description of each free-text parameter.
+fn with_writing_rule(tool: &str, mut schema: Value) -> Value {
+    for (field, _) in writing_fields(tool) {
+        let top = field.split('[').next().unwrap_or(field);
+        let Some(property) = schema
+            .get_mut("properties")
+            .and_then(|properties| properties.get_mut(top))
+        else {
+            continue;
+        };
+        let target = match field.split_once("[].") {
+            Some((_, key)) => property
+                .get_mut("items")
+                .and_then(|items| items.get_mut("properties"))
+                .and_then(|properties| properties.get_mut(key)),
+            None => Some(property),
+        };
+        let Some(target) = target.and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let description = match target.get("description").and_then(Value::as_str) {
+            Some(existing) => format!("{existing} {PARAMETER_RULE}"),
+            None => PARAMETER_RULE.to_string(),
+        };
+        target.insert("description".into(), Value::String(description));
+    }
+    schema
+}
+
+/// Check the free-text arguments of a writing tool. The write is already
+/// done: the warnings never stop it.
+pub fn writing_warnings(tool: &str, args: &Value) -> Vec<WritingWarning> {
+    let mut out = Vec::new();
+    for (field, kind) in writing_fields(tool) {
+        match field.split_once('[') {
+            None => {
+                if let Some(text) = args.get(*field).and_then(Value::as_str) {
+                    out.extend(check_text(field, text, *kind));
+                }
+            }
+            Some((top, rest)) => {
+                let key = rest.strip_prefix("].");
+                for (index, item) in args
+                    .get(top)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    let (text, name) = match key {
+                        Some(key) => (item.get(key).and_then(Value::as_str), format!("{top}[{index}].{key}")),
+                        None => (item.as_str(), format!("{top}[{index}]")),
+                    };
+                    if let Some(text) = text {
+                        out.extend(check_text(&name, text, *kind));
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.rule.cmp(&b.rule));
+    out
+}
+
 pub fn tools() -> Vec<Value> {
     TOOLS
         .iter()
@@ -657,7 +748,7 @@ pub fn tools() -> Vec<Value> {
             json!({
                 "name": spec.name,
                 "description": spec.description,
-                "inputSchema": (spec.schema_fn)()
+                "inputSchema": with_writing_rule(spec.name, (spec.schema_fn)())
             })
         })
         .collect()
@@ -672,7 +763,17 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
 
     for spec in TOOLS {
         if spec.name == name {
-            return (spec.handler)(root, args);
+            let mut result = (spec.handler)(root, args)?;
+            let warnings = writing_warnings(name, args);
+            if !warnings.is_empty() {
+                if let Some(content) = result.get_mut("content").and_then(Value::as_array_mut) {
+                    content.push(json!({
+                        "type": "text",
+                        "text": json!({ "writing_warnings": warnings }).to_string()
+                    }));
+                }
+            }
+            return Ok(result);
         }
     }
 
@@ -951,6 +1052,76 @@ mod tests {
         assert!(refuse_nested_dispatch(Some("  ")).is_ok());
         let nested = refuse_nested_dispatch(Some("SA-01")).unwrap_err();
         assert!(nested.contains("SA-01") && nested.contains("one level"));
+    }
+
+    #[test]
+    fn writing_tools_warn_but_still_write() {
+        let dir = workspace();
+        let result = call_tool(
+            dir.path(),
+            "lite_log",
+            json!({"message":"Ho aggiunto il controllo della lingua e sono stati corretti i test."}),
+        )
+        .unwrap();
+        let warnings: Value = serde_json::from_str(
+            result["content"][1]["text"].as_str().expect("a warnings item"),
+        )
+        .unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["rule"], "not-english");
+        assert_eq!(warnings["writing_warnings"][0]["field"], "message");
+        let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
+        assert!(log[0]["message"].as_str().unwrap().starts_with("Ho aggiunto"));
+
+        let clean = call_tool(dir.path(), "lite_log", json!({"message":"Ran the tests. They pass."})).unwrap();
+        assert_eq!(clean["content"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn list_items_are_checked_with_their_index() {
+        let warnings = writing_warnings(
+            "lite_milestone_create",
+            &json!({"title":"Code index","outcome":"The agent uses the index.","tasks":["Add the entry","Aggiungere il controllo della lingua per il sidecar"]}),
+        );
+        assert_eq!(warnings[0].field, "tasks[1]");
+        let warnings = writing_warnings(
+            "lite_memory_remember",
+            &json!({"observation":"It is fine.","evidence":[{"path":"a","note":"Questo file contiene il codice della pagina"}]}),
+        );
+        assert_eq!(warnings[0].field, "evidence[0].note");
+    }
+
+    #[test]
+    fn every_free_text_parameter_carries_the_writing_rule() {
+        let listed = tools();
+        for (tool, fields) in WRITING_FIELDS {
+            let spec = listed
+                .iter()
+                .find(|spec| spec["name"] == *tool)
+                .unwrap_or_else(|| panic!("{tool} is not a tool"));
+            for (field, _) in *fields {
+                let top = field.split('[').next().unwrap();
+                let property = &spec["inputSchema"]["properties"][top];
+                let target = match field.split_once("[].") {
+                    Some((_, key)) => &property["items"]["properties"][key],
+                    None => property,
+                };
+                let description = target["description"].as_str().unwrap_or_default();
+                assert!(
+                    description.contains(PARAMETER_RULE),
+                    "{tool}.{field} has no writing rule"
+                );
+            }
+        }
+        for name in ["lite_log", "lite_note_set", "lite_task_add", "lite_subagent_request"] {
+            assert!(WRITING_FIELDS.iter().any(|(tool, _)| *tool == name));
+        }
+    }
+
+    #[test]
+    fn the_digest_carries_the_writing_rules() {
+        let dir = workspace();
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(digest["writing_rules"].as_str().unwrap().contains("ASD-STE100"));
     }
 
     #[test]
