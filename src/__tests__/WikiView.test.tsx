@@ -124,7 +124,8 @@ describe("Wiki (#41)", () => {
     await renderWiki();
     const recent = await screen.findByRole("region", { name: "Recently changed" });
     expect(within(recent).getAllByRole("button").map((card) => card.textContent)).toEqual([expect.stringContaining("source"), expect.stringContaining("EXISTING")]);
-    expect(within(recent).getByText(/changed 30 min ago/)).toBeDefined();
+    // The fixture times are made at import: under load a minute can pass before the render.
+    expect(within(recent).getByText(/changed 3[01] min ago/)).toBeDefined();
     expect(within(recent).getByText("lead")).toBeDefined();
     const linked = screen.getByRole("region", { name: "Most linked" });
     expect(within(linked).getByRole("img", { name: /^EXISTING: 1 backlinks/ })).toBeDefined();
