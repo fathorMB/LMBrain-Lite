@@ -7,6 +7,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ### Removed
 - **The app-side sub-agent dispatch (#29).** The request cards, the Dispatch and Decline controls, the concurrency setting, the tools `lite_subagent_request` and `lite_subagent_list`, the `LMBRAIN_SUBAGENT` rule and the `subagents/` folder of the kit are removed. The lead delegates with the sub-agent mechanism of its own host. The log still records `by: sub:<name>`, and Insights still shows the split by actor.
 - **The agent sessions in the app (#30).** The Sessions page, the embedded terminal, the history search, the Ollama route, the Diorama host, and the Browser page with the `app-hosted` browser mode are removed. The app starts no agent: the operator runs `claude` in a terminal, and the app registers the sidecar in `.mcp.json`. **Settings → Harnesses** still examines Claude Code and can run `claude update`.
+- **The Graph page (#33).** The force-directed map of the wikilinks and its menu entry are removed. Wiki keeps its links and backlinks.
 
 ### App
 - A `HARNESSES.json` that declares `diorama`, or `browser_mcp` with `mode: app-hosted`, gets a named error that says what to delete. The app does not rewrite the file.
