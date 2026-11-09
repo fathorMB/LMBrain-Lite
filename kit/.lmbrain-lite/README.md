@@ -21,6 +21,7 @@ This directory keeps the state of a project with one lead coding agent. The stat
   skills/             Markdown procedures (the app shows them, it does not run them)
   design/             HTML mockups that the operator adds
   reports/            kit feedback report
+  codebase/           code analysis: the area map, the snapshots and the notes of the lead
   templates/          templates for milestones, skills and prompts
   mcp/                how the app registers the MCP servers
   HARNESSES.json      optional harness manifest

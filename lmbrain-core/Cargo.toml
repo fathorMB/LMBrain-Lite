@@ -16,6 +16,8 @@ toml.workspace = true
 toml_edit.workspace = true
 regex.workspace = true
 fs2.workspace = true
+tokei.workspace = true
+rusqlite.workspace = true
 ts-rs.workspace = true
 
 [target.'cfg(unix)'.dependencies]

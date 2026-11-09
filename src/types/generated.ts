@@ -94,6 +94,179 @@ export type ProjectDigest = { project: string, kit_version: string, milestones: 
  */
 writing_rules: string, };
 
+export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
+
+export type CodeCategoryPatterns = { spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
+
+export type CodeTestCounter = { glob: string, pattern: string, };
+
+export type CodeAreasConfig = { schema_version: number, areas: Array<CodeAreaDef>, categories: CodeCategoryPatterns, 
+/**
+ * More test-file patterns, on top of the general rules.
+ */
+test_patterns: Array<string>, test_counters: Array<CodeTestCounter>, 
+/**
+ * Files that the snapshot does not count.
+ */
+exclude: Array<string>, 
+/**
+ * A commit with more files than this number is ignored for the change
+ * coupling.
+ */
+coupling_max_commit_files: number, };
+
+export type CodeTotals = { 
+/**
+ * Code lines of the production files, without their inline tests.
+ */
+prod_code: number, 
+/**
+ * Code lines of the test files and of the inline tests.
+ */
+test_code: number, 
+/**
+ * Comment lines of the production and test files.
+ */
+comment_lines: number, blank_lines: number, spike_code: number, tooling_code: number, 
+/**
+ * Lines of the documents, without the blank lines.
+ */
+docs_lines: number, 
+/**
+ * The production and test files.
+ */
+source_files: number, tests: number, };
+
+export type CodeLanguageRow = { language: string, 
+/**
+ * `prod`, `test`, `spike`, `tooling` or `docs`.
+ */
+category: string, files: number, code: number, comments: number, blanks: number, };
+
+export type CodeLanguageShare = { language: string, code: number, };
+
+export type CodeAreaRow = { id: string, name: string, description: string, files: number, code: number, test_code: number, tests: number, languages: Array<CodeLanguageShare>, };
+
+export type CodeFunction = { name: string, file: string, line: number, lines: number, cognitive: number, cyclomatic: number, maintainability: number, };
+
+export type CodeFile = { path: string, language: string, 
+/**
+ * `prod` or `test`.
+ */
+category: string, area: string | null, 
+/**
+ * Code lines that are not test code. 0 for a test file.
+ */
+code: number, 
+/**
+ * Code lines of a test file, or of the inline tests of a production file.
+ */
+test_code: number, comments: number, tests: number, commits?: number, first_commit?: string, last_commit?: string, functions?: number, max_cognitive?: number, max_cyclomatic?: number, top_functions?: Array<CodeFunction>, };
+
+export type CodePair = { a: string, b: string, shared: number, 
+/**
+ * The shared commits divided by the smaller of the two commit counts.
+ */
+strength: number, };
+
+export type CodeGit = { commits: number, 
+/**
+ * Commits that the coupling ignores because they change too many files.
+ */
+ignored_commits: number, coupling_max_commit_files: number, coupling: Array<CodePair>, };
+
+export type CodeHealth = { acyclicity: number, depth: number, equality: number, redundancy: number, modularity: number, score: number, };
+
+export type CodeDeadFunction = { name: string, file: string, line: number, };
+
+export type CodeAreaMatrix = { areas: Array<string>, counts: Array<Array<number>>, };
+
+export type CodeQuality = { functions: number, cyclomatic_over_15: number, cognitive_over_30: number, median_maintainability: number | null, dead_functions: number, health: CodeHealth, top_functions: Array<CodeFunction>, dead: Array<CodeDeadFunction>, area_matrix: CodeAreaMatrix | null, };
+
+export type CodeDependencies = { 
+/**
+ * `cargo`, `npm`, `python`, `dotnet` or `go`.
+ */
+ecosystem: string, manifests: number, direct: number, 
+/**
+ * Development and build dependencies that are not direct dependencies.
+ */
+dev: number, 
+/**
+ * The resolved packages of the lock file, if there is one.
+ */
+total: number | null, };
+
+export type CodeStatusCount = { status: string, count: number, };
+
+export type CodeMilestones = { statuses: Array<CodeStatusCount>, tasks_total: number, tasks_done: number, tasks_blocked: number, };
+
+export type CodeMetric = { key: string, label: string, value: number, unit: string | null, updated: string, by: string, };
+
+export type CodeSnapshot = { schema_version: number, 
+/**
+ * `full` or `lines`.
+ */
+detail: string, milestone: string | null, commit: string | null, created: string, 
+/**
+ * The identity of the area map that gave the areas of this snapshot.
+ */
+areas_hash: string, unmapped_count: number, 
+/**
+ * Why the snapshot has no quality section.
+ */
+quality_missing: string | null, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
+
+export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
+
+export type CodeSnapshotOutcome = { 
+/**
+ * The files that the call wrote, relative to the workspace root.
+ */
+paths: Array<string>, milestone: string | null, commit: string | null, totals: CodeTotals, unmapped_count: number, 
+/**
+ * The first files with no area.
+ */
+unmapped: Array<string>, quality_missing: string | null, };
+
+export type CodeHistorySkip = { milestone: string, reason: string, };
+
+export type CodeHistoryRebuild = { 
+/**
+ * Milestones whose snapshot was counted again from their commit.
+ */
+rebuilt: Array<string>, 
+/**
+ * Snapshots whose files got their areas from the current area map.
+ */
+remapped: Array<string>, skipped: Array<CodeHistorySkip>, };
+
+export type CodeNoteFocus = { 
+/**
+ * `map`, `growth`, `risk`, `structure` or `coupling`.
+ */
+chapter: string, 
+/**
+ * `area`, `language`, `complexity`, `churn` or `tests`.
+ */
+lens?: string, area?: string, file?: string, function?: string, 
+/**
+ * Two file paths.
+ */
+pair?: Array<string>, };
+
+export type CodeNoteStep = { title: string, body: string, 
+/**
+ * The figure that the step shows, as a short text.
+ */
+figure?: string, focus: CodeNoteFocus, };
+
+export type CodeNote = { 
+/**
+ * `None` for the note of the current snapshot.
+ */
+milestone: string | null, updated: string, by: string, steps: Array<CodeNoteStep>, };
+
 export type EntryOwnership = "absent" | "owned" | "foreign";
 
 export type IndexFacts = { 

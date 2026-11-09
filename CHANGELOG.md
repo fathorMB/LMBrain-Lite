@@ -21,7 +21,16 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 - The kit migration deletes `.lmbrain-lite/subagents/` and the templates `subagent-brief.md` and `carve-out-prompt.md`, and it adds a line to the log. It stops and names a request that is still `dispatched` or `awaiting_review`. The Pulse card shows the reason when a migration is blocked.
 - Worktrees stay on **Repository** as an operator tool. A worktree gets its own `.mcp.json` and `.codex/config.toml`, pinned to the main tree.
 
+### Sidecar
+- **Code analysis snapshots (#35).** The new tool `lite_code_snapshot` computes a snapshot of the workspace in Rust, with no script for each project: the lines by language and category (`tokei`), the test cases, the product areas of `codebase/areas.json`, the git churn and change coupling, the dependencies of each ecosystem, the milestones, and the quality data that it reads from the tokensave index. A workspace without an index gets a snapshot with no quality section and the reason. The snapshot is typed in `lmbrain-core` with `schema_version`, and the TypeScript types are exported.
+- `lite_milestone_status` makes the snapshot of a milestone when the milestone goes to `done`: it writes `codebase/snapshots/<M-NN>.json` and updates `codebase/current.json`. A snapshot that fails does not undo the status change: the result has `code_snapshot_warning`.
+- `lite_code_snapshot { rebuild_history: true }` recreates the snapshots of the past milestones from the `commit` lines of the kit log. It counts the tree of each commit with git and does not read the commit subjects.
+- `lite_code_metric_set` records a custom metric, and `lite_code_note_set` writes the notes of the lead for a snapshot as steps with a focus.
+- New diagnostics: `code-areas-invalid`, `code-areas-unmapped`, `code-quality-missing` and `code-history-stale`.
+- The kit migration adds `codebase/areas.json` when it is missing. It never replaces the area map of the project.
+
 ### Kit
+- `AGENT.md` has a new **Code analysis** section, and `mcp/README.md` describes the three tools, the files of `codebase/` and the keys of `areas.json`. `UPGRADING.md` tells a project with its own statistics script how to move to the kit (#35).
 - `AGENT.md` has a short **Delegation** directive in place of the **Sub-agents** section: Opus delegates to Sonnet on Claude Code, Sol delegates to Terra on Codex. `OPERATOR.md` and `mcp/README.md` describe an app that starts no agent. See `kit/.lmbrain-lite/CHANGELOG.md`.
 
 ## 0.2.3 — 2026-11-09
