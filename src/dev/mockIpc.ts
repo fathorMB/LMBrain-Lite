@@ -1,6 +1,7 @@
 import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
 import { codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "./codeAnalysisFixture";
 import { recentWorkspacesFixture, workspaceCardFixture } from "./workspaceCardFixture";
+import { emptyWikiTree, wikiOverviewFixture, wikiPageFixture } from "./wikiFixture";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -214,7 +215,7 @@ const wikiTree: WikiTree = {
   root: {
     name: ".lmbrain-lite", path: ".lmbrain-lite", kind: "folder", count: 12,
     children: [
-      { name: "knowledge", path: ".lmbrain-lite/knowledge", kind: "knowledge", count: 4, children: ["architecture", "codebase-map", "setup-and-run", "glossary"].map((n) => ({ name: n, path: `.lmbrain-lite/knowledge/${n}.md`, kind: "file", count: null, children: [] })) },
+      { name: "knowledge", path: ".lmbrain-lite/knowledge", kind: "knowledge", count: 4, children: ["architecture", "codebase-map", "glossary", "setup-and-run"].map((n) => ({ name: n, path: `.lmbrain-lite/knowledge/${n}.md`, kind: "file", count: null, children: [] })) },
       { name: "milestones", path: ".lmbrain-lite/milestones", kind: "milestones", count: 4, children: milestones.map((m) => ({ name: m.id, path: m.path, kind: "file", count: null, children: [] })) },
       { name: "skills", path: ".lmbrain-lite/skills", kind: "skills", count: 2, children: ["run-tests", "release-checklist"].map((n) => ({ name: n, path: `.lmbrain-lite/skills/${n}.md`, kind: "file", count: null, children: [] })) },
       { name: "PROJECT", path: ".lmbrain-lite/PROJECT.md", kind: "file", count: null, children: [] },
@@ -295,9 +296,10 @@ export function installMockIpc() {
       }
       case "get_kit_feedback": return visualFeedback;
       case "get_dreams": return [];
-      case "get_wiki_tree": return wikiTree;
+      case "get_wiki_tree": return emptyWikiTree() ? { root: { ...wikiTree.root, children: [], count: 0 } } : wikiTree;
+      case "get_wiki_overview": return wikiOverviewFixture();
       case "get_wikilink_index": return wikilinkIndex;
-      case "get_wiki_page": return { path: String(a.path), name: String(a.path).split("/").pop()?.replace(/\.md$/, "") ?? "", content_html: "# Architecture\n\nAtlas API is a single Fastify service in front of Postgres. See [[codebase-map]] and [[glossary]].\n\n## Request flow\n\n```\nclient → api → core → infra\n```", frontmatter: { updated: "2026-09-03" }, wikilinks: ["codebase-map", "glossary"], backlinks: [], updated: "2026-09-03", word_count: 42 };
+      case "get_wiki_page": return wikiPageFixture(String(a.path));
       case "search_content": return [{ path: "knowledge/architecture.md", snippet: "Atlas API is a single Fastify service…" }];
       case "get_harness_approval_status": return { state: "unconfigured", manifest_digest: null, approved_digest: null, approved_at: null, approved_by: null, workspace_fingerprint: "x" };
       case "plan_harness_configuration": return { manifest_digest: "", hosts: [], has_conflicts: false };

@@ -521,6 +521,44 @@ export type WikiPage = { path: string, name: string, content_html: string, front
 
 export type WikiTree = { root: WikiNode, };
 
+export type WikiBacklink = { source: string, source_name: string, sentence: string, };
+
+export type WikiDocument = { 
+/**
+ * The path from the workspace root, as in the tree: `.lmbrain-lite/knowledge/x.md`.
+ */
+path: string, 
+/**
+ * The file name without `.md`: the name that a wikilink uses.
+ */
+name: string, 
+/**
+ * The folder under the kit, empty for a root document.
+ */
+folder: string, 
+/**
+ * The modification time of the file, local `YYYY-MM-DDTHH:MM`.
+ */
+modified: string | null, 
+/**
+ * The author and time of the newest log line that names the file.
+ */
+changed_by: string | null, changed_at: string | null, 
+/**
+ * The first paragraph, as plain text.
+ */
+excerpt: string, words: number, 
+/**
+ * The wikilink targets of the document, without alias and heading.
+ */
+links: Array<string>, backlinks: Array<WikiBacklink>, };
+
+export type WikiOverview = { 
+/**
+ * Newest first.
+ */
+documents: Array<WikiDocument>, };
+
 export type KitHealth = "ok" | "warn" | "none";
 
 export type KitMigrationStatus = "up-to-date" | "migration-available" | "project-newer-than-app" | "unknown-project-version" | "unknown-bundled-version" | "migration-guidance-missing";

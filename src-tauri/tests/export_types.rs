@@ -41,7 +41,7 @@ use lmbrain_lib::models::{
     },
     skill::Skill,
     statistics::{ProjectStatistics, StatusCount},
-    wiki::{WikiNode, WikiNodeKind, WikiPage, WikiTree},
+    wiki::{WikiBacklink, WikiDocument, WikiNode, WikiNodeKind, WikiOverview, WikiPage, WikiTree},
     workspace::{
         KitHealth, KitMigrationStatus, WorkspaceInfo, WorkspaceRegistry, WorkspaceSnapshot,
         WorkspaceSummary,
@@ -169,6 +169,9 @@ fn generate_typescript() -> String {
         WikiNode::decl(),
         WikiPage::decl(),
         WikiTree::decl(),
+        WikiBacklink::decl(),
+        WikiDocument::decl(),
+        WikiOverview::decl(),
         KitHealth::decl(),
         KitMigrationStatus::decl(),
         WorkspaceSummary::decl(),

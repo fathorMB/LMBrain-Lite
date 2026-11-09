@@ -1,227 +1,264 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { WikiPage, WikiTree } from "../types";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { WikiDocument, WikiPage, WikiTree } from "../types";
 import { WikiView } from "../components/Wiki/WikiView";
+import { TooltipLayer } from "../components/Viz";
+import { documentForLink, filterTree, indexDocuments, lastChange, linkHeading, mostLinked, recentFade, visibleRows } from "../components/Wiki/model";
+import { headingSlug, markdownOutline } from "../lib/headings";
+import { preprocessWikilinksToMarkdown } from "../lib/remark-wikilinks";
 import { renderWithWorkspace } from "../test/testUtils";
 
 const mocks = vi.hoisted(() => ({
   getWikiTree: vi.fn(),
-  getWikilinkIndex: vi.fn(),
   getWikiPage: vi.fn(),
+  getWikiOverview: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("../lib/commands", () => ({
   getWikiTree: mocks.getWikiTree,
-  getWikilinkIndex: mocks.getWikilinkIndex,
   getWikiPage: mocks.getWikiPage,
+  getWikiOverview: mocks.getWikiOverview,
 }));
 
-const sourcePage: WikiPage = {
-  path: ".lmbrain/knowledge/source.md",
-  name: "source",
-  content_html: "See [[EXISTING]] and [[MISSING]].",
-  frontmatter: {},
-  wikilinks: ["EXISTING", "MISSING"],
-  backlinks: [],
-  updated: null,
-  word_count: 4,
-};
-
-const existingPage: WikiPage = {
-  path: ".lmbrain/knowledge/EXISTING.md",
-  name: "EXISTING",
-  content_html: "Existing target.",
+const page = (name: string, content: string): WikiPage => ({
+  path: `C:/workspace/.lmbrain-lite/knowledge/${name}.md`,
+  name,
+  content_html: content,
   frontmatter: {},
   wikilinks: [],
   backlinks: [],
   updated: null,
-  word_count: 2,
+  word_count: content.split(/\s+/).length,
+});
+
+const PAGES: Record<string, WikiPage> = {
+  source: page("source", "See [[EXISTING]] and [[MISSING]].\n\n## First part\n\nText.\n\n## Second part\n\nMore [[EXISTING#Deep heading]]."),
+  EXISTING: page("EXISTING", "Existing target.\n\n## Deep heading\n\nDeep text."),
 };
 
-const wikiTree: WikiTree = {
+const file = (name: string, folder = "knowledge") => ({ name, path: `.lmbrain-lite/${folder}/${name}.md`, kind: "file" as const, count: null, children: [] });
+
+const TREE: WikiTree = {
   root: {
-    name: ".lmbrain",
-    path: ".lmbrain",
+    name: ".lmbrain-lite",
+    path: ".lmbrain-lite",
     kind: "folder",
-    count: 2,
+    count: 3,
     children: [
       {
         name: "knowledge",
-        path: ".lmbrain/knowledge",
+        path: ".lmbrain-lite/knowledge",
         kind: "knowledge",
-        count: 2,
+        count: 3,
         children: [
-          {
-            name: "source",
-            path: ".lmbrain/knowledge/source.md",
-            kind: "file",
-            count: null,
-            children: [],
-          },
-          {
-            name: "EXISTING",
-            path: ".lmbrain/knowledge/EXISTING.md",
-            kind: "file",
-            count: null,
-            children: [],
-          },
+          file("source"),
+          file("EXISTING"),
+          { name: "deep_folder", path: ".lmbrain-lite/knowledge/deep_folder", kind: "folder", count: 1, children: [file("deep_file", "knowledge/deep_folder")] },
         ],
       },
+      { name: "PROJECT", path: ".lmbrain-lite/PROJECT.md", kind: "file", count: null, children: [] },
     ],
   },
 };
 
-describe("WikiView link-resolution integration", () => {
+const pad = (value: number) => String(value).padStart(2, "0");
+const ago = (minutes: number) => {
+  const at = new Date(Date.now() - minutes * 60_000);
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+};
+
+const doc = (name: string, extra: Partial<WikiDocument> = {}): WikiDocument => ({
+  path: `.lmbrain-lite/knowledge/${name}.md`,
+  name,
+  folder: "knowledge",
+  modified: ago(60 * 48),
+  changed_by: null,
+  changed_at: null,
+  excerpt: `Excerpt of ${name}.`,
+  words: 100,
+  links: [],
+  backlinks: [],
+  ...extra,
+});
+
+const DOCUMENTS: WikiDocument[] = [
+  doc("source", { modified: ago(30), changed_by: "lead", changed_at: ago(30), links: ["EXISTING", "MISSING"] }),
+  doc("EXISTING", { backlinks: [{ source: ".lmbrain-lite/knowledge/source.md", source_name: "source", sentence: "See EXISTING and MISSING." }] }),
+];
+
+const WORKSPACE = {
+  path: "C:/workspace", name: "workspace", kit_version: "1.0.0", project_kit_version: "1.0.0", bundled_kit_version: "1.0.0", bundled_kit_path: "", kit_migration_status: "up-to-date" as const,
+  standard_project: null, health: "ok" as const, diagnostics: [], branch: null, is_clean: null, milestone_count: 0, task_count: 0, active_milestone: null,
+};
+
+async function renderWiki(documents: WikiDocument[] = DOCUMENTS) {
+  mocks.getWikiOverview.mockResolvedValue({ documents });
+  const view = renderWithWorkspace(
+    <>
+      <WikiView />
+      <TooltipLayer />
+    </>,
+    { state: { currentWorkspace: WORKSPACE, wikiTree: TREE } },
+  );
+  // The overview arrives after the first render; the links of an open page render again then.
+  await waitFor(() => expect(screen.queryByText("Loading the wiki")).toBeNull());
+  return view;
+}
+
+const item = (name: string) => screen.getByRole("treeitem", { name: new RegExp(`^${name}`) });
+
+describe("Wiki (#41)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getWikiTree.mockResolvedValue(wikiTree);
-    // Both keys are present: this recreates the former defect exactly.
-    mocks.getWikilinkIndex.mockResolvedValue({
-      existing: ["knowledge/source.md"],
-      missing: ["knowledge/source.md"],
-    });
+    mocks.getWikiTree.mockResolvedValue(TREE);
     mocks.getWikiPage.mockImplementation(async (path: string) => {
-      if (path.endsWith("source.md")) return sourcePage;
-      if (path.endsWith("EXISTING.md")) return existingPage;
-      throw new Error(`Unexpected page request: ${path}`);
+      const name = path.split("/").pop()!.replace(/\.md$/, "");
+      const found = PAGES[name];
+      if (!found) throw new Error(`Unexpected page request: ${path}`);
+      return found;
     });
   });
 
-  it("uses the WikiTree—not outbound-link keys—to distinguish existing and missing targets", async () => {
-    renderWithWorkspace(<WikiView />, {
-      state: {
-        currentWorkspace: {
-          path: "C:/workspace",
-          name: "workspace",
-          kit_version: "1.0.0",
-          project_kit_version: "1.0.0",
-          bundled_kit_version: "2.2.7",
-          bundled_kit_path: "C:/app/kit/.lmbrain",
-          kit_migration_status: "migration-available",
-          standard_project: null,
-          health: "ok",
-          diagnostics: [],
-          branch: null,
-          is_clean: null,
-          spec_count: 0,
-          debt_count: 0,
-          task_count: 0,
-          decision_count: 0,
-          agent_count: 0,
-        },
-        wikiTree,
-      },
-    });
+  it("shows a landing page with the recent changes and the most linked documents", async () => {
+    await renderWiki();
+    const recent = await screen.findByRole("region", { name: "Recently changed" });
+    expect(within(recent).getAllByRole("button").map((card) => card.textContent)).toEqual([expect.stringContaining("source"), expect.stringContaining("EXISTING")]);
+    expect(within(recent).getByText(/changed 30 min ago/)).toBeDefined();
+    expect(within(recent).getByText("lead")).toBeDefined();
+    const linked = screen.getByRole("region", { name: "Most linked" });
+    expect(within(linked).getByRole("img", { name: /^EXISTING: 1 backlinks/ })).toBeDefined();
+    fireEvent.click(within(recent).getAllByRole("button")[1]!);
+    await waitFor(() => expect(mocks.getWikiPage).toHaveBeenCalledWith("C:/workspace/.lmbrain-lite/knowledge/EXISTING.md"));
+  });
 
-    await waitFor(() => expect(mocks.getWikiTree).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByText("knowledge"));
-    fireEvent.click(screen.getByText("source"));
+  it("explains the empty wiki", async () => {
+    await renderWiki([]);
+    expect(await screen.findByText("The wiki is empty")).toBeDefined();
+  });
 
-    const existing = await screen.findByTitle("Navigate to EXISTING");
+  it("uses the tree, not the outgoing links, to tell existing and missing targets apart", async () => {
+    await renderWiki();
+    fireEvent.click(item("knowledge"));
+    fireEvent.click(item("source"));
+    const existing = await screen.findByRole("button", { name: "Navigate to EXISTING" });
     const missing = screen.getByTitle("Unresolved link: MISSING");
-
-    expect(existing.getAttribute("role")).toBe("button");
     expect(existing.getAttribute("tabindex")).toBe("0");
     expect(missing.getAttribute("role")).toBeNull();
-    expect(missing.getAttribute("tabindex")).toBeNull();
     expect(missing).toHaveClass("lt-wikilink-missing");
 
     fireEvent.click(missing);
     expect(mocks.getWikiPage).toHaveBeenCalledTimes(1);
-
     fireEvent.click(existing);
-    await waitFor(() =>
-      expect(mocks.getWikiPage).toHaveBeenCalledWith(
-        "C:/workspace/.lmbrain/knowledge/EXISTING.md"
-      )
-    );
+    await waitFor(() => expect(mocks.getWikiPage).toHaveBeenCalledWith("C:/workspace/.lmbrain-lite/knowledge/EXISTING.md"));
+  });
+
+  it("reads a document with an outline, the backlinks with their sentence, and a link preview on focus", async () => {
+    await renderWiki();
+    fireEvent.click(item("knowledge"));
+    fireEvent.click(item("EXISTING"));
+    const outline = await screen.findByRole("navigation", { name: "Outline" });
+    expect(within(outline).getByRole("link", { name: "Deep heading" })).toHaveAttribute("href", `#${headingSlug("Deep heading")}`);
+    expect(document.getElementById(headingSlug("Deep heading"))).not.toBeNull();
+    const backlinks = screen.getByRole("region", { name: "Backlinks" });
+    expect(within(backlinks).getByText("See EXISTING and MISSING.")).toBeDefined();
+
+    fireEvent.click(within(backlinks).getByRole("button", { name: /source/ }));
+    const link = await screen.findByRole("button", { name: "Navigate to EXISTING" });
+    fireEvent.focus(link);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Excerpt of EXISTING."));
+    fireEvent.blur(link);
+    await waitFor(() => expect(screen.getByRole("tooltip")).not.toHaveTextContent("Excerpt of EXISTING."));
+  });
+
+  it("opens a [[page#heading]] link at the page", async () => {
+    await renderWiki();
+    fireEvent.click(item("knowledge"));
+    fireEvent.click(item("source"));
+    const anchored = await screen.findByRole("button", { name: "Navigate to EXISTING#Deep heading" });
+    expect(anchored).toHaveTextContent("EXISTING › Deep heading");
+    fireEvent.click(anchored);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "EXISTING" })).toBeDefined());
+  });
+
+  it("filters the tree as the operator types", async () => {
+    await renderWiki();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter the documents" }), { target: { value: "deep" } });
+    expect(item("deep_file")).toBeDefined();
+    expect(screen.queryByRole("treeitem", { name: /^source/ })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter the documents" }), { target: { value: "nothing-like-this" } });
+    expect(screen.getByText('Nothing matches "nothing-like-this".')).toBeDefined();
+  });
+
+  it("opens and closes folders with the mouse and the keyboard", async () => {
+    await renderWiki();
+    const knowledge = item("knowledge");
+    expect(knowledge).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("treeitem", { name: /^deep_folder/ })).toBeNull();
+
+    fireEvent.keyDown(knowledge, { key: "ArrowRight" });
+    expect(knowledge).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(knowledge, { key: "ArrowRight" });
+    expect(item("source")).toHaveFocus();
+    fireEvent.keyDown(item("source"), { key: "ArrowDown" });
+    fireEvent.keyDown(item("EXISTING"), { key: "ArrowDown" });
+    const deep = item("deep_folder");
+    expect(deep).toHaveFocus();
+    fireEvent.click(deep);
+    expect(deep).toHaveAttribute("aria-expanded", "true");
+    expect(item("deep_file")).toBeDefined();
+    fireEvent.keyDown(deep, { key: "ArrowLeft" });
+    expect(deep).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(deep, { key: "ArrowLeft" });
+    expect(item("knowledge")).toHaveFocus();
+    fireEvent.keyDown(item("knowledge"), { key: "End" });
+    expect(item("PROJECT")).toHaveFocus();
+  });
+
+  it("marks the files changed in the last day", async () => {
+    await renderWiki();
+    await waitFor(() => expect(mocks.getWikiOverview).toHaveBeenCalled());
+    fireEvent.click(item("knowledge"));
+    await waitFor(() => expect(within(item("source")).getByLabelText("changed in the last day")).toBeDefined());
+    expect(within(item("EXISTING")).queryByLabelText("changed in the last day")).toBeNull();
   });
 });
 
-describe("WikiView collapsible folders", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.getWikiTree.mockResolvedValue(wikiTree);
-    mocks.getWikilinkIndex.mockResolvedValue({});
-    mocks.getWikiPage.mockResolvedValue(sourcePage);
+describe("Wiki model", () => {
+  it("finds documents by link, splits the heading and orders by backlinks", () => {
+    const index = indexDocuments(DOCUMENTS);
+    expect(documentForLink(index, "existing#Deep heading")?.name).toBe("EXISTING");
+    expect(documentForLink(index, "missing")).toBeNull();
+    expect(linkHeading("a#Deep heading")).toBe("Deep heading");
+    expect(linkHeading("a")).toBeNull();
+    expect(mostLinked(DOCUMENTS).map((d) => d.name)).toEqual(["EXISTING"]);
   });
 
-  it("handles folder collapse and expand", async () => {
-    const customWikiTree: WikiTree = {
-      root: {
-        name: ".lmbrain",
-        path: ".lmbrain",
-        kind: "folder",
-        count: 1,
-        children: [
-          {
-            name: "knowledge",
-            path: ".lmbrain/knowledge",
-            kind: "knowledge",
-            count: 1,
-            children: [
-              {
-                name: "deep_folder",
-                path: ".lmbrain/knowledge/deep_folder",
-                kind: "folder",
-                count: 1,
-                children: [
-                  {
-                    name: "deep_file",
-                    path: ".lmbrain/knowledge/deep_folder/deep_file.md",
-                    kind: "file",
-                    count: null,
-                    children: [],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    };
-    mocks.getWikiTree.mockResolvedValue(customWikiTree);
+  it("prefers the log for the last change when it is as new as the file", () => {
+    expect(lastChange(doc("a", { modified: "2026-09-04T10:00", changed_at: "2026-09-04T10:00", changed_by: "lead" }))).toEqual({ at: "2026-09-04T10:00", by: "lead" });
+    expect(lastChange(doc("a", { modified: "2026-09-05T10:00", changed_at: "2026-09-04T10:00", changed_by: "lead" }))).toEqual({ at: "2026-09-05T10:00", by: null });
+  });
 
-    renderWithWorkspace(<WikiView />, {
-      state: {
-        wikiTree: customWikiTree,
-      },
-    });
+  it("fades the recent dot over a day", () => {
+    const now = new Date(2026, 8, 4, 12, 0);
+    expect(recentFade("2026-09-04T12:00", now)).toBe(1);
+    expect(recentFade("2026-09-04T00:00", now)).toBeCloseTo(0.5);
+    expect(recentFade("2026-09-03T11:00", now)).toBe(0);
+    expect(recentFade(null, now)).toBe(0);
+  });
 
-    await waitFor(() => expect(mocks.getWikiTree).toHaveBeenCalledTimes(1));
+  it("filters the tree and lists the visible rows", () => {
+    const filtered = filterTree(TREE.root, "deep")!;
+    expect(visibleRows(filtered, () => true).map((row) => [row.node.name, row.level])).toEqual([["knowledge", 1], ["deep_folder", 2], ["deep_file", 3]]);
+    expect(filterTree(TREE.root, "zzz")).toBeNull();
+    expect(visibleRows(TREE.root, () => false).map((row) => row.node.name)).toEqual(["knowledge", "PROJECT"]);
+  });
 
-    // Top-level content sections are collapsed by default while the root is expanded.
-    expect(screen.queryByText("deep_folder")).toBeNull();
-    expect(screen.queryByText("deep_file")).toBeNull();
-
-    const rootRow = screen.getAllByText(".lmbrain")
-      .map((element) => element.closest("[role='button']"))
-      .find(Boolean);
-    expect(rootRow?.getAttribute("aria-expanded")).toBe("true");
-
-    const knowledgeRow = screen.getByText("knowledge").closest("[role='button']");
-    expect(knowledgeRow).not.toBeNull();
-    expect(knowledgeRow?.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(screen.getByText("knowledge"));
-    expect(knowledgeRow?.getAttribute("aria-expanded")).toBe("true");
-
-    // Verify accessibility attributes on 'deep_folder'
-    const deepFolderRow = screen.getByText("deep_folder").closest("[role='button']");
-    expect(deepFolderRow).not.toBeNull();
-    expect(deepFolderRow?.getAttribute("aria-expanded")).toBe("false");
-    expect(deepFolderRow?.getAttribute("tabindex")).toBe("0");
-
-    // Click to expand
-    fireEvent.click(screen.getByText("deep_folder"));
-    expect(deepFolderRow?.getAttribute("aria-expanded")).toBe("true");
-
-    // 'deep_file' should now be visible
-    expect(screen.getByText("deep_file")).not.toBeNull();
-
-    // Click to collapse again
-    fireEvent.click(screen.getByText("deep_folder"));
-    expect(deepFolderRow?.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("deep_file")).toBeNull();
+  it("builds the outline outside code blocks with the rendered text", () => {
+    expect(markdownOutline("## One\n```\n## Not a heading\n```\n### Two [[glossary|terms]]\n# Title")).toEqual([
+      { id: "h-one", text: "One", level: 2 },
+      { id: "h-two-terms", text: "Two terms", level: 3 },
+    ]);
+    expect(preprocessWikilinksToMarkdown("[[a#b]]")).toBe("[a › b](#wikilink:a%23b)");
   });
 });
