@@ -26,6 +26,21 @@ pub struct McpToolEntry {
     pub name: String,
     pub category: String,
     pub description: String,
+    /// The parameters of the input schema: the required ones first, then by name.
+    pub parameters: Vec<McpToolParameter>,
+    /// True when the tool writes: each tool that writes accepts `by`.
+    pub writes: bool,
+}
+
+/// One parameter of a tool, from its JSON schema.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct McpToolParameter {
+    pub name: String,
+    /// A short form of the type, for example `string`, `integer 1–200`,
+    /// `open | done | blocked` or `object[]`.
+    pub kind: String,
+    pub required: bool,
+    pub description: Option<String>,
 }
 
 /// Who wrote a server entry.
@@ -58,12 +73,98 @@ pub struct McpServerEntry {
 pub fn tool_catalog() -> Vec<McpToolEntry> {
     lmbrain_lite_mcp::TOOLS
         .iter()
-        .map(|spec| McpToolEntry {
-            name: spec.name.to_string(),
-            category: spec.category.to_string(),
-            description: spec.description.to_string(),
+        .map(|spec| {
+            let schema = (spec.schema_fn)();
+            let parameters = tool_parameters(&schema);
+            McpToolEntry {
+                name: spec.name.to_string(),
+                category: spec.category.to_string(),
+                description: spec.description.to_string(),
+                writes: parameters.iter().any(|parameter| parameter.name == "by"),
+                parameters,
+            }
         })
         .collect()
+}
+
+fn tool_parameters(schema: &Value) -> Vec<McpToolParameter> {
+    let required: Vec<&str> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut parameters: Vec<McpToolParameter> = properties
+        .iter()
+        .map(|(name, property)| McpToolParameter {
+            name: name.clone(),
+            kind: schema_kind(property),
+            required: required.contains(&name.as_str()),
+            description: property
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        })
+        .collect();
+    parameters.sort_by(|a, b| {
+        b.required
+            .cmp(&a.required)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    parameters
+}
+
+/// A short, readable form of a JSON schema type.
+fn schema_kind(property: &Value) -> String {
+    if let Some(values) = property.get("enum").and_then(Value::as_array) {
+        return values
+            .iter()
+            .map(|value| match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+    }
+    let kind = match property.get("type") {
+        Some(Value::String(kind)) => kind.clone(),
+        Some(Value::Array(kinds)) => kinds
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" | "),
+        _ if property.get("oneOf").is_some() || property.get("anyOf").is_some() => {
+            "one of several".into()
+        }
+        _ => "any".into(),
+    };
+    match kind.as_str() {
+        "array" => {
+            let item = property
+                .get("items")
+                .map(schema_kind)
+                .unwrap_or_else(|| "any".into());
+            if item.contains(' ') {
+                format!("({item})[]")
+            } else {
+                format!("{item}[]")
+            }
+        }
+        "integer" | "number" => {
+            match (
+                property.get("minimum").and_then(Value::as_i64),
+                property.get("maximum").and_then(Value::as_i64),
+            ) {
+                (Some(min), Some(max)) => format!("{kind} {min}–{max}"),
+                (Some(min), None) => format!("{kind} ≥ {min}"),
+                (None, Some(max)) => format!("{kind} ≤ {max}"),
+                (None, None) => kind,
+            }
+        }
+        _ => kind,
+    }
 }
 
 /// The servers of `.mcp.json` and `.codex/config.toml`, without the
@@ -173,7 +274,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{other_servers, tool_catalog, McpServerWriter};
+    use super::{other_servers, schema_kind, tool_catalog, tool_parameters, McpServerWriter};
 
     #[test]
     fn the_catalog_is_the_registry_of_the_sidecar() {
@@ -189,6 +290,55 @@ mod tests {
         for (entry, spec) in catalog.iter().zip(lmbrain_lite_mcp::TOOLS) {
             assert_eq!(entry.category, spec.category);
         }
+        let digest = catalog
+            .iter()
+            .find(|tool| tool.name == "lite_digest")
+            .unwrap();
+        assert!(digest.parameters.is_empty());
+        assert!(!digest.writes);
+        let task_set = catalog
+            .iter()
+            .find(|tool| tool.name == "lite_task_set")
+            .unwrap();
+        assert!(task_set.writes);
+        assert!(task_set
+            .parameters
+            .iter()
+            .any(|p| p.name == "state" && p.required));
+    }
+
+    #[test]
+    fn the_parameters_have_a_short_kind() {
+        let schema = json!({
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string", "description": "The id."},
+                "state": {"enum": ["open", "done"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "steps": {"type": "array", "items": {"enum": ["a", "b"]}},
+                "free": {}
+            }
+        });
+
+        let parameters = tool_parameters(&schema);
+        let kinds: Vec<(&str, &str, bool)> = parameters
+            .iter()
+            .map(|p| (p.name.as_str(), p.kind.as_str(), p.required))
+            .collect();
+
+        assert!(kinds.contains(&("id", "string", true)));
+        assert!(kinds.contains(&("state", "open | done", false)));
+        assert!(kinds.contains(&("limit", "integer 1–200", false)));
+        assert!(kinds.contains(&("tags", "string[]", false)));
+        assert!(kinds.contains(&("steps", "(a | b)[]", false)));
+        assert!(kinds.contains(&("free", "any", false)));
+        assert_eq!(parameters[0].description.as_deref(), Some("The id."));
+        assert_eq!(
+            schema_kind(&json!({"type": ["string", "null"]})),
+            "string | null"
+        );
     }
 
     #[test]

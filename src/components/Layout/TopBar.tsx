@@ -15,7 +15,7 @@ const TITLES: Record<AppView, [string, string]> = {
   dreams: ["Dream Journal", "Tentative observations from invited dreaming sessions"],
   feedback: ["Kit Feedback", "What the agent noticed about LMBrain Lite itself"],
   design: ["Design", "Live HTML mockups, device frames and Compare"],
-  mcp: ["MCP", "lmbrain-lite-mcp registration and harness manifest"],
+  mcp: ["MCP", "Live hosts, the tools of the sidecar, other servers and the harness manifest"],
   repository: ["Repository", "Working tree, commits, GitHub"],
   environment: ["Environment", "Harness manifest, approval, and drift for this workspace"],
   skills: ["Skills", "Runbooks the agent reads · never executed by the app"],

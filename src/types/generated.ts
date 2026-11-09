@@ -373,7 +373,22 @@ command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>,
  */
 problems: Array<string>, connections: Array<McpConnection>, };
 
-export type McpToolEntry = { name: string, category: string, description: string, };
+export type McpToolParameter = { name: string, 
+/**
+ * A short form of the type, for example `string`, `integer 1–200`,
+ * `open | done | blocked` or `object[]`.
+ */
+kind: string, required: boolean, description: string | null, };
+
+export type McpToolEntry = { name: string, category: string, description: string, 
+/**
+ * The parameters of the input schema: the required ones first, then by name.
+ */
+parameters: Array<McpToolParameter>, 
+/**
+ * True when the tool writes: each tool that writes accepts `by`.
+ */
+writes: boolean, };
 
 export type McpServerWriter = "app" | "operator";
 
