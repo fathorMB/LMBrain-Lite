@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } from "../../lib/commands";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
+import { CodeIndexCard } from "../CodeIndex/CodeIndexCard";
 
 const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code" };
 
@@ -49,12 +50,14 @@ export function EnvironmentView() {
     <div  className={["lt-stack", "lt-environment-view-1"].filter(Boolean).join(" ")}>
       <div className="lt-environment-view-2">
         <span className={["lt-dim", "lt-environment-view-3"].filter(Boolean).join(" ")} >
-          Read-only. The agent manages the manifest with the <code>harness_*</code> MCP tools: approve, apply, revoke. This page never writes anything.
+          The harness manifest is read-only here. The agent manages it with the <code>harness_*</code> MCP tools: approve, apply, revoke.
         </span>
         <button type="button" className={["lt-btn", "lt-environment-view-4"].filter(Boolean).join(" ")} onClick={() => void refresh()} disabled={busy} >
           Refresh
         </button>
       </div>
+
+      <CodeIndexCard />
 
       {error && (
         <div role="alert" className="lt-critbox">
