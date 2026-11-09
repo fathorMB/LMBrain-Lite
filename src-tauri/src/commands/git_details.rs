@@ -11,7 +11,29 @@ pub struct GitFile {
     pub status: String, // "staged", "unstaged", "untracked", "conflicted", "deleted", "renamed"
     pub diff_target: String, // "staged", "unstaged", "untracked", "conflicted"
     pub original_path: Option<String>, // for renamed
+    /// Lines added, from `git diff --numstat`. `None` for a binary file.
+    pub additions: Option<u32>,
+    /// Lines removed. `None` for a binary file.
+    pub deletions: Option<u32>,
 }
+
+/// One commit of the recent history of HEAD.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitCommit {
+    pub hash: String,
+    pub short_hash: String,
+    pub subject: String,
+    pub author: String,
+    /// The committer date, in RFC 3339.
+    pub date: String,
+    /// The tags that point to the commit.
+    pub tags: Vec<String>,
+}
+
+/// The number of commits in `GitDetails::recent_commits`.
+pub const RECENT_COMMITS: usize = 15;
+/// An untracked file larger than this is not read to count its lines.
+const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitFileDiff {
@@ -31,6 +53,12 @@ pub struct GitDetails {
     pub owner: Option<String>,
     pub repo: Option<String>,
     pub files: Vec<GitFile>,
+    /// The subject of the HEAD commit.
+    pub head_subject: Option<String>,
+    /// The upstream branch, for example `origin/main`. `None` without one.
+    pub upstream: Option<String>,
+    /// The newest commits of HEAD, newest first.
+    pub recent_commits: Vec<GitCommit>,
 }
 
 pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
@@ -100,6 +128,8 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                     status: "conflicted".to_string(),
                     diff_target: "conflicted".to_string(),
                     original_path: None,
+                    additions: None,
+                    deletions: None,
                 });
             } else if x == '?' && y == '?' {
                 files.push(GitFile {
@@ -107,6 +137,8 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                     status: "untracked".to_string(),
                     diff_target: "untracked".to_string(),
                     original_path: None,
+                    additions: None,
+                    deletions: None,
                 });
             } else if x == 'R' || y == 'R' {
                 let diff_target = if x == 'R' { "staged" } else { "unstaged" };
@@ -117,6 +149,8 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                         status: "renamed".to_string(),
                         diff_target: diff_target.to_string(),
                         original_path: Some(parts[0].trim_matches('"').to_string()),
+                        additions: None,
+                        deletions: None,
                     });
                 } else {
                     files.push(GitFile {
@@ -124,6 +158,8 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                         status: "renamed".to_string(),
                         diff_target: diff_target.to_string(),
                         original_path: None,
+                        additions: None,
+                        deletions: None,
                     });
                 }
             } else {
@@ -133,6 +169,8 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                         status: if x == 'D' { "deleted" } else { "staged" }.to_string(),
                         diff_target: "staged".to_string(),
                         original_path: None,
+                        additions: None,
+                        deletions: None,
                     });
                 }
                 if y != ' ' && y != '?' {
@@ -141,11 +179,26 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
                         status: if y == 'D' { "deleted" } else { "unstaged" }.to_string(),
                         diff_target: "unstaged".to_string(),
                         original_path: None,
+                        additions: None,
+                        deletions: None,
                     });
                 }
             }
         }
     }
+
+    add_line_counts(repo_path, &mut files);
+
+    let head_subject = run_git(repo_path, &["log", "-1", "--format=%s"])
+        .ok()
+        .filter(|subject| !subject.is_empty());
+    let upstream = run_git(
+        repo_path,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .ok()
+    .filter(|name| !name.is_empty());
+    let recent_commits = recent_commits(repo_path, RECENT_COMMITS);
 
     Ok(GitDetails {
         branch,
@@ -156,7 +209,133 @@ pub fn get_git_details(repo_path: &str) -> Result<GitDetails, String> {
         owner,
         repo,
         files,
+        head_subject,
+        upstream,
+        recent_commits,
     })
+}
+
+/// Adds the line counts of `git diff --numstat` to the staged and unstaged
+/// files, and counts the lines of the untracked text files.
+fn add_line_counts(repo_path: &str, files: &mut [GitFile]) {
+    let unstaged = run_git_raw(repo_path, &["diff", "--numstat", "-M"])
+        .map(|out| parse_numstat(&out))
+        .unwrap_or_default();
+    let staged = run_git_raw(repo_path, &["diff", "--cached", "--numstat", "-M"])
+        .map(|out| parse_numstat(&out))
+        .unwrap_or_default();
+    for file in files.iter_mut() {
+        let counts = match file.diff_target.as_str() {
+            "staged" => staged.get(&file.path).copied(),
+            "unstaged" => unstaged.get(&file.path).copied(),
+            "untracked" => {
+                count_lines(Path::new(repo_path), &file.path).map(|lines| Some((lines, 0)))
+            }
+            _ => None,
+        };
+        if let Some(Some((additions, deletions))) = counts {
+            file.additions = Some(additions);
+            file.deletions = Some(deletions);
+        }
+    }
+}
+
+/// The counts of `git diff --numstat`, by the new path of each file. The
+/// value is `None` for a binary file (`-` in both columns).
+pub fn parse_numstat(output: &str) -> std::collections::HashMap<String, Option<(u32, u32)>> {
+    let mut counts = std::collections::HashMap::new();
+    for line in output.lines() {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(added), Some(removed), Some(path)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let value = match (added.parse::<u32>(), removed.parse::<u32>()) {
+            (Ok(added), Ok(removed)) => Some((added, removed)),
+            _ => None,
+        };
+        counts.insert(renamed_target(path), value);
+    }
+    counts
+}
+
+/// The new path of a numstat rename: `a => b` or `dir/{a => b}/file`.
+fn renamed_target(path: &str) -> String {
+    let path = path.trim_matches('"');
+    if let (Some(open), Some(close)) = (path.find('{'), path.find('}')) {
+        if open < close {
+            if let Some((_, new)) = path[open + 1..close].split_once(" => ") {
+                let joined = format!("{}{}{}", &path[..open], new, &path[close + 1..]);
+                return joined.replace("//", "/");
+            }
+        }
+    }
+    match path.split_once(" => ") {
+        Some((_, new)) => new.to_string(),
+        None => path.to_string(),
+    }
+}
+
+/// The lines of an untracked text file. `None` for a binary or a large file.
+fn count_lines(repo_path: &Path, relative: &str) -> Option<u32> {
+    let path = repo_path.join(relative.trim_matches('"'));
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_COUNTED_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    if bytes.iter().take(8000).any(|byte| *byte == 0) {
+        return None;
+    }
+    let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
+    let last = usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
+    u32::try_from(newlines + last).ok()
+}
+
+/// The newest commits of HEAD with their tags.
+fn recent_commits(repo_path: &str, count: usize) -> Vec<GitCommit> {
+    let limit = format!("-n{count}");
+    let Ok(output) = run_git_raw(
+        repo_path,
+        &[
+            "log",
+            &limit,
+            "--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI%x1f%D%x1e",
+        ],
+    ) else {
+        return Vec::new();
+    };
+    parse_log(&output)
+}
+
+/// Parses the records of `recent_commits`: fields split by 0x1f, records by 0x1e.
+pub fn parse_log(output: &str) -> Vec<GitCommit> {
+    output
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let record = record.trim_matches(['\n', '\r']);
+            if record.is_empty() {
+                return None;
+            }
+            let fields: Vec<&str> = record.split('\u{1f}').collect();
+            if fields.len() < 6 {
+                return None;
+            }
+            let tags = fields[5]
+                .split(',')
+                .filter_map(|reference| reference.trim().strip_prefix("tag: "))
+                .map(str::to_string)
+                .collect();
+            Some(GitCommit {
+                hash: fields[0].to_string(),
+                short_hash: fields[1].to_string(),
+                subject: fields[2].to_string(),
+                author: fields[3].to_string(),
+                date: fields[4].to_string(),
+                tags,
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -446,6 +625,50 @@ mod tests {
             args,
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+
+    #[test]
+    fn numstat_gives_the_counts_by_the_new_path() {
+        let counts = parse_numstat(
+            "3\t1\tsrc/a.rs\n-\t-\timg/logo.png\n2\t0\tsrc/{old => new}/b.rs\n0\t4\told.txt => new.txt\n",
+        );
+        assert_eq!(counts.get("src/a.rs"), Some(&Some((3, 1))));
+        assert_eq!(counts.get("img/logo.png"), Some(&None));
+        assert_eq!(counts.get("src/new/b.rs"), Some(&Some((2, 0))));
+        assert_eq!(counts.get("new.txt"), Some(&Some((0, 4))));
+    }
+
+    #[test]
+    fn the_log_records_give_the_commits_and_their_tags() {
+        let output = "aaaa\u{1f}aa\u{1f}feat: one\u{1f}Ada\u{1f}2026-11-09T10:00:00+01:00\u{1f}HEAD -> main, tag: v1.0.0, tag: rc1, origin/main\u{1e}\nbbbb\u{1f}bb\u{1f}fix: two\u{1f}Bob\u{1f}2026-11-08T09:00:00+01:00\u{1f}\u{1e}\n";
+        let commits = parse_log(output);
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].tags, vec!["v1.0.0", "rc1"]);
+        assert_eq!(commits[0].subject, "feat: one");
+        assert!(commits[1].tags.is_empty());
+    }
+
+    #[test]
+    fn details_have_the_subject_the_commits_and_the_line_counts() {
+        let repo = repository();
+        fs::write(repo.path().join("tracked.txt"), "after\nmore\n").unwrap();
+        fs::write(repo.path().join("new.txt"), "one\ntwo\nthree").unwrap();
+        git(repo.path(), &["tag", "v0.1.0"]);
+
+        let details = get_git_details(repo.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(details.head_subject.as_deref(), Some("baseline"));
+        assert_eq!(details.upstream, None);
+        assert_eq!(details.recent_commits.len(), 1);
+        assert_eq!(details.recent_commits[0].tags, vec!["v0.1.0"]);
+        let tracked = details
+            .files
+            .iter()
+            .find(|f| f.path == "tracked.txt")
+            .unwrap();
+        assert_eq!((tracked.additions, tracked.deletions), (Some(2), Some(1)));
+        let new = details.files.iter().find(|f| f.path == "new.txt").unwrap();
+        assert_eq!((new.additions, new.deletions), (Some(3), Some(0)));
     }
 
     fn repository() -> tempfile::TempDir {

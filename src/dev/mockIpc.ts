@@ -6,6 +6,7 @@ import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
+import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
 import { harnessApprovalFixture, harnessDriftFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
 const visualHarnesses = [
   {
@@ -250,7 +251,7 @@ export function installMockIpc() {
       case "code_index_sync": case "code_index_rebuild": return null;
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
-      case "get_project_log": return emptyPulse() ? [] : log;
+      case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture];
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
@@ -280,9 +281,11 @@ export function installMockIpc() {
         return design === "empty" ? [] : designMockupsFixture();
       }
       case "get_design_mockup_details": return designDetailsFixture(String(a.path));
-      case "get_git_details": return { branch: "feat/login", current_commit: "a41c9e2", ahead: 2, behind: 0, remote_url: null, owner: null, repo: null, files: [] };
-      case "get_git_worktrees": return [];
-      case "get_github_pat_configured": return false;
+      case "get_git_details": return gitDetailsFixture();
+      case "get_git_worktrees": return gitWorktreesFixture();
+      case "get_github_pat_configured": return githubTokenFixture();
+      case "get_github_dashboard": return githubDashboardFixture();
+      case "get_git_file_diff": return gitFileDiffFixture(String(a.path));
       case "get_claude_eli5_preference": return { enabled: false };
       case "probe_harnesses": return visualHarnesses;
       default:

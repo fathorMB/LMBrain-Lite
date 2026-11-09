@@ -1,4 +1,5 @@
 import "./GitDiffModal.css";
+import "./RepositoryModals.css";
 import { useEffect, useMemo, useState } from "react";
 import * as commands from "../../lib/commands";
 import { parseUnifiedDiff } from "../../lib/gitDiff";
