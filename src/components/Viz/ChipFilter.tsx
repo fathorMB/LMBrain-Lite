@@ -20,7 +20,7 @@ export interface ChipFilterSingleProps extends ChipFilterBase {
   multiple?: false;
   value: string;
   onChange: (value: string) => void;
-  /** Adds a first chip with the value `all`, as the `allLabel` of `FilterSelect` does. */
+  /** Adds a first chip with the value `all`, which removes the filter. */
   allLabel?: string;
   /** The count of the `all` chip. */
   allCount?: number;
