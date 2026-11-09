@@ -12,6 +12,7 @@ Work management stops at the Roadmap. No specs, reviews, debts, decisions, agent
 ```
 .lmbrain-lite/
   AGENT.md            rules for the lead agent (any harness)
+  WRITING.md          mandatory writing rules (ASD-STE100) for all agents (0.2.3)
   OPERATOR.md         human guide
   PROJECT.md          what the project is
   ROADMAP.md          GENERATED index of milestones (rewritten on every mutation)
@@ -91,6 +92,12 @@ Progress = done / total. `[!]` counts as open and is highlighted in Pulse.
 
 Files stay the source of truth. The agent may still edit them by hand, except `ROADMAP.md`.
 
+### Writing contract (0.2.3)
+
+The agents talk to the operator in Italian or English (the language of the last message from the operator). All brain text, code, comments, documentation, commits and pull requests are in ASD-STE100 Simplified Technical English. The contract is in `WRITING.md` and in rule 0 of `AGENT.md`. The digest carries it as `writing_rules`, the seeded sub-agent brief and the `AGENTS.md` block repeat it, and each free-text parameter of a writing tool says it.
+
+`lmbrain-core::writing` checks the mechanical rules: sentence length (25 words, 20 for task lines and instructions), paragraph length (6 sentences), a passive-voice hint, and text that is not English. Each writing tool runs the check after the write and adds `writing_warnings` to its result. The check never stops a write.
+
 ### Taking over an LMBrain standard project (#23)
 
 The two kits are not versions of one another, so this is a translation, not a kit migration. Opening a repository with `.lmbrain/` and no `.lmbrain-lite/` offers **Take over as a Lite project** instead of a bare initialize, with an inventory first: milestones in the standard `ROADMAP.md`, specs per state, the families carried as files (`knowledge/`, `skills/`, `design/`, `reports/`), and, stated just as plainly, what has **no destination in Lite**: reviews, debts, decisions, agent profiles and proposals, handoffs, MCP specs and proposals, the contract material and the root documents.
@@ -116,6 +123,7 @@ The lead requests; the app dispatches; the operator approves. No IPC channel fro
 
 Pulse · Sessions · Wiki · Project Memory · Graph · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
 
+- **Code Index** (0.2.3) is a card on **Environment**, with a chip on Pulse and a switch in Settings. The app finds the installed tokensave (configured path, `PATH`, usual install locations), runs `init` with no TTY, merges the brain scope into `.tokensave/config.json`, syncs, and writes the owned `tokensave` entry in each `.mcp.json`. When the binary is missing, the card shows the install commands. See `docs/agent-hosts.md`.
 - **Pulse** is computed from files (`build_digest`): active milestone, progress bar, blocked tasks, last log lines, agent note, diagnostics.
 - **Roadmap** shows milestones and tasks. Operator actions: `approve_milestone`, `reorder_milestones`. Nothing else.
 - **Project Memory** shows read-only records about inspected external Git repositories. The lead may write an evidence-backed encounter during authorized work; it never scans for repositories or modifies an external checkout.
@@ -125,7 +133,7 @@ Pulse · Sessions · Wiki · Project Memory · Graph · Roadmap · Dream Journal
 - **Browser** (#16) mirrors the agent's Chromium when the harness manifest declares `browser_mcp` in `app-hosted` mode: the app launches the Playwright-provisioned Chromium on a loopback CDP port in a throwaway profile, hands the endpoint to the session as `LMBRAIN_BROWSER_CDP` (the derived `.mcp.json` entry references `${LMBRAIN_BROWSER_CDP}`; the value is never in a file), and paints its screencast on a canvas. Read-only; no input is forwarded. The sidecar has no browser tools: it is file-only with no channel to the app, and a Tauri webview is not agent-grade.
 
 ### Tauri commands (Lite-specific)
-`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, `browser_status`, `browser_start`, `browser_stop` (events `browser-status`, `browser-frame`), `get_insights`, `takeover_standard_project`, plus the inherited workspace/session/harness/git/design commands.
+`get_pulse_data`, `get_workspace_snapshot`, `get_roadmap`, `get_project_log`, `approve_milestone`, `reorder_milestones`, `get_dreams`, `get_kit_feedback`, `get_skills`, `get_project_statistics`, `get_diagnostics`, `get_wiki_tree`, `get_wiki_page`, `get_wikilink_index`, `search_content`, `subagent_list`, `subagent_dispatch`, `subagent_decline`, `subagent_close`, `get_subagent_settings`, `set_subagent_max_concurrent`, `browser_status`, `browser_start`, `browser_stop` (events `browser-status`, `browser-frame`), `get_insights`, `takeover_standard_project`, `get_code_index_status`, `get_code_index_settings`, `code_index_check_again`, `code_index_sync`, `code_index_rebuild`, `set_code_index_enabled`, `set_tokensave_bin` (event `code-index-status`), plus the inherited workspace/session/harness/git/design commands.
 
 ## Visual direction
 

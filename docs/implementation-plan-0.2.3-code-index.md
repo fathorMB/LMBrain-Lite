@@ -400,11 +400,13 @@ milestones and log unchanged. `.tokensave/` is outside the kit and never
 appears in a migration plan. Update `src/lib/migrationPrompt.ts` if it lists
 changed files.
 
-Note: `templates/` is **not** kit-owned (`KIT_OWNED_FILES` and
-`KIT_OWNED_READMES` in `lmbrain-core/src/kit_migration.rs`), so a changed
-template reaches new projects only. Anything an existing project must receive
-(the worktree line for sub-agents, the language rules) has to travel through a
-kit-owned file or through text the app or the sidecar generates.
+Note (corrected during implementation): `templates/` **is** kit-owned. The
+migration enumerates the bundled templates (`kit_owned_paths` in
+`lmbrain-core/src/kit_migration.rs`), so a changed template reaches existing
+projects through the next migration. Existing projects that have not
+migrated yet still receive the rules through text the app or the sidecar
+generates (the digest, the tool descriptions, the seeded brief, the
+`AGENTS.md` block).
 
 The language directives add one kit-owned file, `WRITING.md` (see below):
 add it to `KIT_OWNED_FILES`, to the list in `UPGRADING.md` and to the
@@ -462,9 +464,9 @@ brain or the codebase in bulk without a task for it.
    English.* Tool descriptions are part of the protocol, so they need no
    migration.
 5. **Sub-agent dispatch** — the brief the app seeds (`session_write`) starts
-   with the same two sentences, so a sub-agent in any host gets them even
-   though `templates/` is not migrated. Update `templates/subagent-brief.md`
-   and `templates/lead-bootstrap-prompt.md` too, for new projects.
+   with the same two sentences, so a sub-agent in any host gets them before
+   the project migrates its kit. Update `templates/subagent-brief.md` and
+   `templates/lead-bootstrap-prompt.md` too.
 6. **Kit-owned documents** — rewrite `AGENT.md`, `OPERATOR.md`, `README.md`,
    `UPGRADING.md`, `mcp/README.md` and the directory READMEs to comply. They
    are brain documentation, and they are the examples the agent imitates. All

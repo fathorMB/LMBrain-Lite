@@ -38,6 +38,7 @@ pub enum KitMigrationError {
 /// last, once every other write has succeeded.
 const KIT_OWNED_FILES: &[&str] = &[
     "AGENT.md",
+    "WRITING.md",
     "OPERATOR.md",
     "README.md",
     "UPGRADING.md",
@@ -619,6 +620,37 @@ mod tests {
             .expect("the new template is planned");
         assert_eq!(added.action, "add");
         assert_eq!(added.classification, CLASS_KIT_OWNED);
+    }
+
+    /// 0.2.3: a 0.2.2 project gets the writing rules as a kit-owned file,
+    /// and its memory records stay byte-identical.
+    #[test]
+    fn a_022_project_receives_writing_md_and_keeps_its_memory() {
+        let project = project("0.2.2");
+        let record = project
+            .path()
+            .join(KIT_DIR)
+            .join("memory/projects/MEM-001-diorama.md");
+        write(&record, "---\nid: MEM-001\n---\nevidence\n");
+        let bundled = bundled_kit("0.2.3", &["milestone.md"]);
+        write(&bundled.path().join(KIT_DIR).join("WRITING.md"), "# Writing rules\n");
+        write(&bundled.path().join(KIT_DIR).join("memory/README.md"), "# Project Memory\n");
+
+        let preview = preview_of(&project, &bundled);
+        let writing = preview
+            .items
+            .iter()
+            .find(|item| item.path.ends_with("WRITING.md"))
+            .expect("WRITING.md is planned");
+        assert_eq!(writing.action, "add");
+        assert!(preview.items.iter().all(|item| !item.path.contains("memory/projects")));
+
+        kit_migrate(project.path(), bundled.path(), &preview.digest, true).unwrap();
+        assert_eq!(
+            fs::read_to_string(project.path().join(KIT_DIR).join("WRITING.md")).unwrap(),
+            "# Writing rules\n"
+        );
+        assert_eq!(fs::read_to_string(&record).unwrap(), "---\nid: MEM-001\n---\nevidence\n");
     }
 
     #[test]

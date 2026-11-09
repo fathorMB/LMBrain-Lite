@@ -1,10 +1,12 @@
 ---
 title: Skills
-updated: 2026-09-04
+updated: 2026-11-09
 ---
 
 # Skills
 
-Skills are Markdown runbooks for repeatable project procedures: how to run the tests, how to release, how to check a migration. The lead agent and its sub-agents read them. The app shows them. Nothing executes them.
+Skills are Markdown procedures for project work that you do again. Examples: how to run the tests, how to release, how to check a migration. The lead agent and its sub-agents read them. The app shows them. Nothing runs them.
 
-Put one `.md` file per skill directly in this folder. Use `../templates/skill.md`. Any `.md` file here except this README is a skill; `status` in the frontmatter defaults to `active`.
+Put one `.md` file for each skill directly in this folder. Use `../templates/skill.md`. Each `.md` file in this folder is a skill, except this README. The default `status` in the frontmatter is `active`.
+
+Write skills in ASD-STE100 Simplified Technical English (see `../WRITING.md`).

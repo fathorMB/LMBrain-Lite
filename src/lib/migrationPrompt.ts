@@ -18,7 +18,7 @@ function normalizePath(path?: string | null): string {
 }
 
 const KIT_OWNED = [
-  "`AGENT.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`",
+  "`AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`",
   "every file under `templates/`",
   "the `README.md` in `mcp/`, `milestones/`, `knowledge/`, `skills/`, `design/`, `reports/` and `memory/`",
 ].join("; ");
