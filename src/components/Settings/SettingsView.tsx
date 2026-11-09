@@ -6,6 +6,7 @@ import { useWorkspace } from "../../hooks/useWorkspace";
 import { deleteGitHubPat, getGitHubPatConfigured, getSubagentSettings, saveGitHubPat, setSubagentMaxConcurrent } from "../../lib/commands";
 import { Card, Eyebrow, Pill } from "../Shared/Card";
 import { UpdatesPanel } from "../Updates/UpdatesPanel";
+import { CodeIndexSettingsSection } from "../CodeIndex/CodeIndexCard";
 
 type SettingsTab = "general" | "harnesses" | "updates" | "about";
 const tabs: Array<{ id: SettingsTab; label: string }> = [
@@ -195,6 +196,9 @@ function GeneralPanel() {
           ))}
         </select>
       </div>
+
+      <Eyebrow style={{ marginTop: 18 }}>Code Index</Eyebrow>
+      <CodeIndexSettingsSection Switch={Switch} />
 
       <Eyebrow style={{ marginTop: 18 }}>GitHub</Eyebrow>
       <div className="lt-setting">

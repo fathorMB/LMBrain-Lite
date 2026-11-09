@@ -1,0 +1,109 @@
+/* Code Index card (0.2.3). Built on the lt-* primitives. */
+.lt-code-index-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lt-code-index-lede {
+  margin: 6px 0 12px;
+  font-size: var(--text-sm, 13px);
+}
+.lt-code-index-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 10px;
+}
+.lt-code-index-facts div {
+  min-width: 0;
+}
+.lt-code-index-facts dt {
+  color: var(--muted);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-note {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.lt-code-index-setup p {
+  margin: 0 0 10px;
+}
+.lt-code-index-detail {
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-command {
+  margin: 0 0 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-radius: var(--r-s, 6px);
+  overflow: hidden;
+}
+.lt-code-index-command-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-command pre,
+.lt-code-index-error pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--bg-sunken, rgba(255, 255, 255, 0.03));
+  font-size: var(--text-xs, 11.5px);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lt-code-index-error {
+  margin: 8px 0 0;
+}
+.lt-code-index-error summary {
+  cursor: pointer;
+  color: var(--crit);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-cautions {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-field-error {
+  color: var(--crit);
+  font-size: var(--text-xs, 11.5px);
+}
+.lt-code-index-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs, 11.5px);
+  cursor: pointer;
+}
+.lt-code-index-chip:hover {
+  border-color: var(--cyan);
+}

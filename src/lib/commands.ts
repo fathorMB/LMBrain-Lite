@@ -8,6 +8,9 @@ import type {
   SubagentRequest,
   DispatchTarget,
   HarnessSettings,
+  CodeIndexSettings,
+  CodeIndexStatus,
+  TokensaveProbe,
   SubagentSettings,
   TakeoverResult,
   DesignMockup,
@@ -361,6 +364,38 @@ export async function planHarnessConfiguration(): Promise<HarnessConfigurationPl
 
 export async function getHarnessDrift(): Promise<HarnessDriftEntry[]> {
   return invoke("get_harness_drift");
+}
+
+// ─── Code Index (0.2.3) ──────────────────────────────────────────
+
+export async function getCodeIndexStatus(): Promise<CodeIndexStatus> {
+  return invoke("get_code_index_status");
+}
+
+export async function getCodeIndexSettings(): Promise<CodeIndexSettings> {
+  return invoke("get_code_index_settings");
+}
+
+/** Probes tokensave again and, when it resolves, starts the index of the open workspace. */
+export async function codeIndexCheckAgain(): Promise<TokensaveProbe> {
+  return invoke("code_index_check_again");
+}
+
+export async function codeIndexSync(): Promise<void> {
+  return invoke("code_index_sync");
+}
+
+export async function codeIndexRebuild(): Promise<void> {
+  return invoke("code_index_rebuild");
+}
+
+export async function setCodeIndexEnabled(scope: "global" | "workspace", enabled: boolean): Promise<CodeIndexSettings> {
+  return invoke("set_code_index_enabled", { scope, enabled });
+}
+
+/** An empty value clears the configured path, so tokensave is resolved on PATH again. */
+export async function setTokensaveBin(path: string | null): Promise<CodeIndexSettings> {
+  return invoke("set_tokensave_bin", { path });
 }
 
 // ─── Updates ─────────────────────────────────────────────────────
