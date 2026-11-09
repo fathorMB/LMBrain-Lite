@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Milestone } from "../../types";
 import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
@@ -7,14 +7,31 @@ import { Icon } from "../Shared/Icon";
 import { MilestoneCodeLine } from "../CodeAnalysis/CodeLinks";
 import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
 import { useCodeHistory } from "../CodeAnalysis/useCodeAnalysis";
+import { takeRoadmapTarget } from "./target";
 import "./roadmap.css";
 
 export function RoadmapView() {
   const { state, approveMilestone, reorderMilestones, navigateTo } = useWorkspace();
   const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // A link from Pulse opens a milestone and shows one of its tasks.
+  const [target] = useState(() => takeRoadmapTarget());
+  const [open, setOpen] = useState<Set<string>>(() => new Set(target ? [target.milestone] : []));
   const [busy, setBusy] = useState<string | null>(null);
+  const [focusTask, setFocusTask] = useState<string | null>(() => (target?.task ? `${target.milestone}/${target.task}` : null));
+
+  useEffect(() => {
+    if (!focusTask) return;
+    const row = document.querySelector<HTMLElement>(`[data-task="${CSS.escape(focusTask)}"]`);
+    if (!row) return;
+    row.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    row.classList.add("lt-task--target");
+    const timer = window.setTimeout(() => {
+      row.classList.remove("lt-task--target");
+      setFocusTask(null);
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [focusTask, roadmap]);
 
   if (!roadmap) return <Empty>Loading the roadmap…</Empty>;
 

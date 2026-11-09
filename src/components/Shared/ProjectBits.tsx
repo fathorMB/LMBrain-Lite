@@ -7,7 +7,7 @@ export function TaskRow({ task, milestoneId, showMilestone }: { task: Task | Tas
   const id = "task_id" in task ? task.task_id : task.id;
   const cls = task.state === "done" ? "lt-task--done" : task.state === "blocked" ? "lt-task--blocked" : "";
   return (
-    <div className={`lt-task ${cls}`}>
+    <div className={`lt-task ${cls}`} data-task={milestoneId ? `${milestoneId}/${id}` : undefined}>
       <span className="lt-box" aria-label={task.state}>
         {task.state === "done" && <Icon name="check" size={10} />}
         {task.state === "blocked" && <Icon name="bang" size={10} />}
