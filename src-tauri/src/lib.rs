@@ -403,6 +403,57 @@ fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
     Ok(lmbrain_core::build_insights(&root, chrono::Local::now().naive_local()))
 }
 
+// Code analysis (#36): read-only. The sidecar computes the snapshots (#35);
+// the app only reads `.lmbrain-lite/codebase/`.
+
+/// The small fields of the snapshot of each milestone, oldest first.
+#[tauri::command(async)]
+fn get_code_history(state: State<'_, AppState>) -> Result<Vec<lmbrain_core::CodeSnapshotHead>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::read_code_history(&root))
+}
+
+/// The snapshot of a milestone, or the current one. `None`: there is no such file.
+#[tauri::command(async)]
+fn get_code_snapshot(
+    state: State<'_, AppState>,
+    milestone: Option<String>,
+) -> Result<Option<lmbrain_core::CodeSnapshot>, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_code_snapshot(&root, milestone.as_deref()).map_err(|e| e.to_string())
+}
+
+/// The notes of the lead for a snapshot. `None`: the lead wrote no notes.
+#[tauri::command(async)]
+fn get_code_note(
+    state: State<'_, AppState>,
+    milestone: Option<String>,
+) -> Result<Option<lmbrain_core::CodeNote>, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_code_note(&root, milestone.as_deref()).map_err(|e| e.to_string())
+}
+
+/// Open a file of the workspace in the program that the system uses for it.
+/// The path guard keeps the target in the workspace.
+#[tauri::command(async)]
+fn open_workspace_file(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let target = state.path_guard.resolve(&path).map_err(|e| e.to_string())?;
+    if !target.is_file() {
+        return Err(format!("{path} is not a file"));
+    }
+    let mut command = if cfg!(windows) {
+        std::process::Command::new("explorer")
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command.arg(&target);
+    // explorer.exe gives a non-zero exit code also when it opens the file:
+    // only a failure to start is an error.
+    command.spawn().map(|_| ()).map_err(|e| format!("Could not open {path}: {e}"))
+}
+
 #[tauri::command(async)]
 fn get_diagnostics(
     state: State<'_, AppState>,
@@ -834,6 +885,10 @@ pub fn run() {
             get_project_statistics,
             get_diagnostics,
             get_insights,
+            get_code_history,
+            get_code_snapshot,
+            get_code_note,
+            open_workspace_file,
             get_design_mockups,
             read_design_mockup_html,
             read_design_mockup_preview_html,

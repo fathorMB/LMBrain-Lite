@@ -180,9 +180,11 @@ impl FileWatcherService {
 }
 
 fn is_relevant_path(path: &std::path::Path, brain_path: &std::path::Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
     path == brain_path
-        || (path.starts_with(brain_path)
-            && path.extension().and_then(|extension| extension.to_str()) == Some("md"))
+        || (path.starts_with(brain_path) && extension == Some("md"))
+        // The code analysis snapshots are JSON (#36).
+        || (path.starts_with(brain_path.join("codebase")) && extension == Some("json"))
 }
 
 /// A path in `.lmbrain-lite/runtime/`, where each running MCP sidecar keeps
@@ -202,6 +204,23 @@ mod tests {
         assert!(is_relevant_path(Path::new("C:/workspace/.lmbrain-lite"), brain));
         assert!(is_relevant_path(
             Path::new("C:/workspace/.lmbrain-lite/specs/backlog/SPEC-001.md"),
+            brain
+        ));
+    }
+
+    #[test]
+    fn code_analysis_snapshots_trigger_refresh() {
+        let brain = Path::new("C:/workspace/.lmbrain-lite");
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/codebase/current.json"),
+            brain
+        ));
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/codebase/snapshots/M-03.json"),
+            brain
+        ));
+        assert!(!is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/other/data.json"),
             brain
         ));
     }

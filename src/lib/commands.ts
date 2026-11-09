@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   InsightsData,
+  CodeNote,
+  CodeSnapshot,
+  CodeSnapshotHead,
   CodeIndexSettings,
   CodeIndexStatus,
   TokensaveProbe,
@@ -138,6 +141,28 @@ export async function getDiagnostics(): Promise<KitDiagnostic[]> {
 
 export async function getInsights(): Promise<InsightsData> {
   return invoke("get_insights");
+}
+
+// ─── Code analysis (#36) ─────────────────────────────────────────
+
+/** The small fields of the snapshot of each milestone, oldest first. */
+export async function getCodeHistory(): Promise<CodeSnapshotHead[]> {
+  return invoke("get_code_history");
+}
+
+/** The snapshot of a milestone. Without `milestone`: the current snapshot. */
+export async function getCodeSnapshot(milestone?: string): Promise<CodeSnapshot | null> {
+  return invoke("get_code_snapshot", { milestone: milestone ?? null });
+}
+
+/** The notes of the lead for a snapshot. Without `milestone`: the notes for the current snapshot. */
+export async function getCodeNote(milestone?: string): Promise<CodeNote | null> {
+  return invoke("get_code_note", { milestone: milestone ?? null });
+}
+
+/** Opens a file of the workspace in the program that the system uses for it. */
+export async function openWorkspaceFile(path: string): Promise<void> {
+  return invoke("open_workspace_file", { path });
 }
 
 // ─── Design ──────────────────────────────────────────────────────

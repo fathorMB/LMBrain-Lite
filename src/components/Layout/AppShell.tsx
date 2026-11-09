@@ -28,6 +28,9 @@ const EnvironmentView = lazy(() =>
 const SkillsView = lazy(() => import("../Skills/SkillsView").then((m) => ({ default: m.SkillsView })));
 const DesignView = lazy(() => import("../Design/DesignView").then((m) => ({ default: m.DesignView })));
 const InsightsView = lazy(() => import("../Insights/InsightsView").then((m) => ({ default: m.InsightsView })));
+const CodeAnalysisView = lazy(() =>
+  import("../CodeAnalysis/CodeAnalysisView").then((m) => ({ default: m.CodeAnalysisView })),
+);
 const SettingsView = lazy(() => import("../Settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 const CommandPalette = lazy(() => import("../CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const ArtifactDetailModal = lazy(() =>
@@ -35,7 +38,7 @@ const ArtifactDetailModal = lazy(() =>
 );
 
 /** Views that own their own scrolling and want the full content area. */
-const FULL_BLEED = new Set(["wiki", "memory", "repository", "environment", "settings", "harnesses", "design", "dreams", "feedback", "skills"]);
+const FULL_BLEED = new Set(["wiki", "memory", "repository", "environment", "settings", "harnesses", "design", "dreams", "feedback", "skills", "code-analysis"]);
 
 export function AppShell() {
   const { state, setWorkspaceNotice } = useWorkspace();
@@ -79,6 +82,8 @@ export function AppShell() {
         return <RoadmapView />;
       case "insights":
         return <InsightsView />;
+      case "code-analysis":
+        return <CodeAnalysisView />;
       case "dreams":
         return <DreamsView />;
       case "feedback":

@@ -99,6 +99,7 @@ export type AppView =
   | "memory"
   | "roadmap"
   | "insights"
+  | "code-analysis"
   | "dreams"
   | "feedback"
   | "design"
