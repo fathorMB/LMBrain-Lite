@@ -5,31 +5,7 @@ import { emptyWikiTree, wikiOverviewFixture, wikiPageFixture } from "./wikiFixtu
 import { memoriesFixture } from "./memoryFixture";
 import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
-const visualFeedback = {
-  schema_version: "1",
-  path: ".lmbrain/reports/lmbrain-kit-feedback.md",
-  updated: "2026-07-31",
-  total: 3,
-  counts_by_category: { usability: 2, compatibility: 1 },
-  counts_by_severity: { high: 1, medium: 2 },
-  notes: [
-    {
-      id: "KIT-NOTE-001", timestamp: "2026-07-30", lmbrain_version: "3.1.4", category: "usability", severity: "medium",
-      summary: "Current note", observed_behavior: "Current behavior", expected_behavior: "Expected behavior", impact: "Medium impact",
-      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
-    },
-    {
-      id: "KIT-NOTE-002", timestamp: "2026-07-29", lmbrain_version: "3.1.3", category: "compatibility", severity: "high",
-      summary: "Older note", observed_behavior: "Older behavior", expected_behavior: "Expected behavior", impact: "High impact",
-      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
-    },
-    {
-      id: "KIT-NOTE-003", timestamp: "2026-07-28", lmbrain_version: "3.1.4", category: "usability", severity: "medium",
-      summary: "Second current note", observed_behavior: "Current behavior", expected_behavior: "Expected behavior", impact: "Medium impact",
-      evidence: "Evidence", workaround: null, suggested_improvement: null, related_note: null, actor: "AGENT-LEAD",
-    },
-  ],
-};
+import { feedbackFixture } from "./feedbackFixture";
 const visualHarnesses = [
   {
     host: "claude",
@@ -282,7 +258,7 @@ export function installMockIpc() {
         };
         return snapshot;
       }
-      case "get_kit_feedback": return visualFeedback;
+      case "get_kit_feedback": return feedbackFixture();
       case "get_dreams": return dreamsFixture();
       case "get_wiki_tree": return emptyWikiTree() ? { root: { ...wikiTree.root, children: [], count: 0 } } : wikiTree;
       case "get_wiki_overview": return wikiOverviewFixture();
