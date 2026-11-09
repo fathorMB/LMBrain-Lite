@@ -3,6 +3,7 @@ import { codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "./code
 import { recentWorkspacesFixture, workspaceCardFixture } from "./workspaceCardFixture";
 import { emptyWikiTree, wikiOverviewFixture, wikiPageFixture } from "./wikiFixture";
 import { memoriesFixture } from "./memoryFixture";
+import { insightsFixture } from "./insightsFixture";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -130,15 +131,6 @@ const log = ([
   [9 * DAY, "lead", "M-01", "milestone", "created 'Project skeleton' with 4 tasks (proposed)"],
 ] as Array<[number, string, string | null, string, string]>).map(([minutes, by, target, kind, message]) => ({ timestamp: ago(minutes), by, target, kind, message }));
 
-/** The log lines per day of the last 14 days, for Insights and the Pulse sparkline. */
-function activityBuckets() {
-  const totals = [3, 0, 2, 5, 4, 0, 1, 6, 8, 3, 0, 4, 7, 9];
-  return totals.flatMap((total, index) => {
-    if (total === 0) return [];
-    const day = ago((totals.length - 1 - index) * DAY).slice(0, 10);
-    return [{ day, total, by_kind: [{ kind: "lead", count: Math.ceil(total * 0.7) }, { kind: "sub", count: Math.floor(total * 0.3) }] }];
-  });
-}
 
 function digest(): ProjectDigest {
   if (emptyPulse()) {
@@ -269,15 +261,7 @@ export function installMockIpc() {
       case "get_code_note": return codeNoteFixture(typeof a.milestone === "string" ? a.milestone : null);
       case "open_workspace_file": return null;
       case "open_memory_evidence": return null;
-      case "get_insights": return {
-        generated_at: "2026-09-05T12:00",
-        activity: { buckets: emptyPulse() ? [] : activityBuckets(), span_days: 4, denominator: 10, enough: true },
-        lead_time: { milestones: [{ id: "M-01", title: "Login", created: "2026-09-01", done_at: "2026-09-04T09:00", days: 3.4, confidence: "logged" }], excluded: [], median_days: 3.4, denominator: 1, low_confidence: 0 },
-        stalled: { blocked_tasks: [], active: [{ id: "M-02", title: "Search", last_entry: "2026-09-04T18:00", days_idle: 0.7, stalled: false }], stalled_after_days: 21 },
-        actors: { actors: [{ actor: "lead", kind: "lead", entries: 8, targets_touched: 5 }, { actor: "sub:tests", kind: "sub", entries: 1, targets_touched: 1 }, { actor: "operator", kind: "operator", entries: 1, targets_touched: 1 }], denominator: 10 },
-        cadence: { last_entry: "2026-09-04T18:00", hours_since_last: 18, longest_gap_hours: 40, longest_gap_from: "2026-09-02T18:00", longest_gap_to: "2026-09-04T10:00", enough: true },
-        reliability: { log_lines_parsed: 10, unparseable_timestamps: 0, milestones_total: 2, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
-      };
+      case "get_insights": return insightsFixture(typeof a.rangeDays === "number" ? a.rangeDays : null);
       case "get_code_index_status": return mockCodeIndexStatus();
       case "get_code_index_settings": case "set_tokensave_bin": return { enabled: true, tokensave_bin: (a.path as string | null) ?? null, disabled_workspaces: [] };
       case "set_code_index_enabled": return { enabled: a.scope === "global" ? Boolean(a.enabled) : true, tokensave_bin: null, disabled_workspaces: [] };

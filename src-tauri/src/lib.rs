@@ -428,11 +428,16 @@ fn get_project_statistics(
 /// Insights (#21): how the work is going over time, derived from the log and
 /// the milestones in one pass. Read-only; nothing is persisted.
 #[tauri::command(async)]
-fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
+/// Insights (#21, #43). `range_days`: the last N days; `None` is the whole history.
+fn get_insights(
+    state: State<'_, AppState>,
+    range_days: Option<u32>,
+) -> Result<InsightsData, String> {
     let root = workspace_root(&state)?;
-    Ok(lmbrain_core::build_insights(
+    Ok(lmbrain_core::build_insights_in_range(
         &root,
         chrono::Local::now().naive_local(),
+        range_days,
     ))
 }
 
