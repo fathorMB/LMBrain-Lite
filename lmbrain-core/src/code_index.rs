@@ -119,7 +119,10 @@ pub fn entry_ownership(mcp_json: Option<&str>) -> EntryOwnership {
     let Ok(value) = serde_json::from_str::<Value>(text) else {
         return EntryOwnership::Absent;
     };
-    match value.get("mcpServers").and_then(|servers| servers.get(SERVER_KEY)) {
+    match value
+        .get("mcpServers")
+        .and_then(|servers| servers.get(SERVER_KEY))
+    {
         None => EntryOwnership::Absent,
         Some(entry) if is_owned_entry(entry) => EntryOwnership::Owned,
         Some(_) => EntryOwnership::Foreign,
@@ -345,7 +348,9 @@ mod tests {
     #[test]
     fn merge_appends_the_scope_and_keeps_operator_values() {
         let config = r#"{"version":1,"root_dir":"/p","exclude":["**/target"],"force_include":[".github/**"],"max_file_size":1000}"#;
-        let merged = merge_brain_scope(config).unwrap().expect("first merge writes");
+        let merged = merge_brain_scope(config)
+            .unwrap()
+            .expect("first merge writes");
         let value: Value = serde_json::from_str(&merged).unwrap();
         assert_eq!(value["version"], 1);
         assert_eq!(value["max_file_size"], 1000);
@@ -354,8 +359,14 @@ mod tests {
         assert!(exclude.iter().any(|item| item == ".lmbrain-lite/LOG.md"));
         let include = value["force_include"].as_array().unwrap();
         assert_eq!(include[0], ".github/**");
-        assert!(include.iter().any(|item| item == ".lmbrain-lite/knowledge/**"));
-        assert_eq!(merge_brain_scope(&merged).unwrap(), None, "second merge writes nothing");
+        assert!(include
+            .iter()
+            .any(|item| item == ".lmbrain-lite/knowledge/**"));
+        assert_eq!(
+            merge_brain_scope(&merged).unwrap(),
+            None,
+            "second merge writes nothing"
+        );
     }
 
     #[test]
@@ -366,7 +377,10 @@ mod tests {
             value["force_include"].as_array().unwrap().len(),
             BRAIN_FORCE_INCLUDE.len()
         );
-        assert_eq!(value["exclude"].as_array().unwrap().len(), BRAIN_EXCLUDE.len());
+        assert_eq!(
+            value["exclude"].as_array().unwrap().len(),
+            BRAIN_EXCLUDE.len()
+        );
     }
 
     #[test]
@@ -378,10 +392,8 @@ mod tests {
 
     #[test]
     fn index_facts_read_the_branch_meta() {
-        let dir = std::env::temp_dir().join(format!(
-            "lmbrain-code-index-facts-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("lmbrain-code-index-facts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!read_index_facts(&dir).present);
         std::fs::create_dir_all(dir.join(INDEX_DIR)).unwrap();

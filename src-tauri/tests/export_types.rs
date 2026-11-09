@@ -18,8 +18,8 @@ use lmbrain_core::{
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
     KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
-    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary,
-    Roadmap, Task, TaskRef, TaskState, WorkspaceCard,
+    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap,
+    Task, TaskRef, TaskState, WorkspaceCard,
 };
 
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};

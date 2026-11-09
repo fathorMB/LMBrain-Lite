@@ -75,7 +75,9 @@ impl Presence {
     pub fn observe(&mut self, request: &Value) {
         match request.get("method").and_then(Value::as_str) {
             Some("initialize") => {
-                let info = request.get("params").and_then(|params| params.get("clientInfo"));
+                let info = request
+                    .get("params")
+                    .and_then(|params| params.get("clientInfo"));
                 let name = info
                     .and_then(|info| info.get("name"))
                     .and_then(Value::as_str)

@@ -287,8 +287,7 @@ pub fn validate_harness_manifest(manifest: &HarnessManifest) -> Vec<HarnessValid
     }
     for (host, config) in &manifest.hosts {
         let base = format!("hosts.{}", host_name(*host));
-        if config.lsp.is_some() && !matches!(host, HarnessHost::ClaudeCode)
-        {
+        if config.lsp.is_some() && !matches!(host, HarnessHost::ClaudeCode) {
             issue(
                 &mut issues,
                 format!("{base}.lsp"),
@@ -580,9 +579,21 @@ mod tests {
         assert_eq!(issues.len(), 1, "{issues:?}");
         let issue = &issues[0];
         assert_eq!(issue.path, "hosts.pi");
-        assert!(issue.message.contains("host 'pi' is no longer supported"), "{}", issue.message);
-        assert!(issue.message.contains("Delete the `hosts.pi` section"), "{}", issue.message);
-        assert!(issue.message.contains("removed in 0.2.0"), "{}", issue.message);
+        assert!(
+            issue.message.contains("host 'pi' is no longer supported"),
+            "{}",
+            issue.message
+        );
+        assert!(
+            issue.message.contains("Delete the `hosts.pi` section"),
+            "{}",
+            issue.message
+        );
+        assert!(
+            issue.message.contains("removed in 0.2.0"),
+            "{}",
+            issue.message
+        );
 
         let both = parse_harness_manifest(
             r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true},"codex":{"enabled":true}}}"#,
@@ -699,7 +710,9 @@ mod tests {
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert_eq!(issues[0].path, "hosts.diorama");
         assert!(issues[0].message.contains("removed in 1.0.0"), "{issues:?}");
-        assert!(issues[0].message.contains("Delete the `hosts.diorama` section"));
+        assert!(issues[0]
+            .message
+            .contains("Delete the `hosts.diorama` section"));
 
         let hosted = parse_harness_manifest(
             r#"{"schema_version":1,"hosts":{"claude-code":{"enabled":true,"browser_mcp":{"provider":"playwright","mode":"app-hosted","headed":false}}}}"#,
@@ -709,7 +722,9 @@ mod tests {
         };
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert_eq!(issues[0].path, "hosts.claude-code.browser_mcp.mode");
-        assert!(issues[0].message.contains("'app-hosted' is no longer supported"));
+        assert!(issues[0]
+            .message
+            .contains("'app-hosted' is no longer supported"));
         assert!(issues[0].message.contains("removed in 1.0.0"));
         assert!(issues[0].message.contains("\"isolated\""));
     }

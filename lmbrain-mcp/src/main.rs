@@ -1,5 +1,5 @@
-use std::io::{self, BufRead};
 use serde_json::Value;
+use std::io::{self, BufRead};
 
 fn main() {
     let root = lmbrain_lite_mcp::resolve_root(

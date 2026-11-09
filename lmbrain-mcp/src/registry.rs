@@ -13,19 +13,17 @@ use lmbrain_core::harness_environment::{
     default_harness_approval_store_path, harness_approval_status, plan_harness_configuration,
     revoke_harness_approval,
 };
+use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
-    code_metric_set, code_note_set, code_snapshot, list_memories,
-    load_harness_manifest, log_append, log_read, milestone_create, milestone_set_status,
-    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
-    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, task_add, task_set,
+    code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
+    log_append, log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
+    parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
+    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_set,
     CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
-    KitFeedbackResolutionInput,
-    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
-    TaskState, MILESTONE_STATUSES,
+    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
+    MemoryTrigger, MilestoneCreate, TaskState, MILESTONE_STATUSES,
 };
-use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 
 pub struct ToolSpec {
     pub name: &'static str,
@@ -690,18 +688,61 @@ pub static TOOLS: &[ToolSpec] = &[
 /// a list; `name[].key` is a key of each object in a list. Each one carries
 /// the STE sentence in its schema and is checked after a successful write.
 pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
-    ("lite_milestone_create", &[("title", TextKind::Procedural), ("outcome", TextKind::Descriptive), ("tasks[]", TextKind::Procedural)]),
-    ("lite_milestone_status", &[("reason", TextKind::Descriptive)]),
+    (
+        "lite_milestone_create",
+        &[
+            ("title", TextKind::Procedural),
+            ("outcome", TextKind::Descriptive),
+            ("tasks[]", TextKind::Procedural),
+        ],
+    ),
+    (
+        "lite_milestone_status",
+        &[("reason", TextKind::Descriptive)],
+    ),
     ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
-    ("lite_code_note_set", &[("steps[].title", TextKind::Descriptive), ("steps[].body", TextKind::Descriptive)]),
+    (
+        "lite_code_note_set",
+        &[
+            ("steps[].title", TextKind::Descriptive),
+            ("steps[].body", TextKind::Descriptive),
+        ],
+    ),
     ("lite_task_add", &[("title", TextKind::Procedural)]),
     ("lite_task_set", &[("reason", TextKind::Descriptive)]),
     ("lite_log", &[("message", TextKind::Descriptive)]),
     ("lite_note_set", &[("text", TextKind::Descriptive)]),
-    ("lite_memory_remember", &[("summary", TextKind::Descriptive), ("relevance", TextKind::Descriptive), ("observation", TextKind::Descriptive), ("context", TextKind::Descriptive), ("evidence[].note", TextKind::Descriptive)]),
+    (
+        "lite_memory_remember",
+        &[
+            ("summary", TextKind::Descriptive),
+            ("relevance", TextKind::Descriptive),
+            ("observation", TextKind::Descriptive),
+            ("context", TextKind::Descriptive),
+            ("evidence[].note", TextKind::Descriptive),
+        ],
+    ),
     ("lite_memory_archive", &[("reason", TextKind::Descriptive)]),
-    ("dream_capture", &[("title", TextKind::Descriptive), ("rationale", TextKind::Descriptive), ("suggested_disposition", TextKind::Descriptive)]),
-    ("lmbrain_feedback_record", &[("summary", TextKind::Descriptive), ("observed_behavior", TextKind::Descriptive), ("expected_behavior", TextKind::Descriptive), ("impact", TextKind::Descriptive), ("evidence", TextKind::Descriptive), ("workaround", TextKind::Descriptive), ("suggested_improvement", TextKind::Descriptive)]),
+    (
+        "dream_capture",
+        &[
+            ("title", TextKind::Descriptive),
+            ("rationale", TextKind::Descriptive),
+            ("suggested_disposition", TextKind::Descriptive),
+        ],
+    ),
+    (
+        "lmbrain_feedback_record",
+        &[
+            ("summary", TextKind::Descriptive),
+            ("observed_behavior", TextKind::Descriptive),
+            ("expected_behavior", TextKind::Descriptive),
+            ("impact", TextKind::Descriptive),
+            ("evidence", TextKind::Descriptive),
+            ("workaround", TextKind::Descriptive),
+            ("suggested_improvement", TextKind::Descriptive),
+        ],
+    ),
 ];
 
 fn writing_fields(tool: &str) -> &'static [(&'static str, TextKind)] {
@@ -761,7 +802,10 @@ pub fn writing_warnings(tool: &str, args: &Value) -> Vec<WritingWarning> {
                     .enumerate()
                 {
                     let (text, name) = match key {
-                        Some(key) => (item.get(key).and_then(Value::as_str), format!("{top}[{index}].{key}")),
+                        Some(key) => (
+                            item.get(key).and_then(Value::as_str),
+                            format!("{top}[{index}].{key}"),
+                        ),
                         None => (item.as_str(), format!("{top}[{index}]")),
                     };
                     if let Some(text) = text {
@@ -1116,15 +1160,25 @@ mod tests {
         )
         .unwrap();
         let warnings: Value = serde_json::from_str(
-            result["content"][1]["text"].as_str().expect("a warnings item"),
+            result["content"][1]["text"]
+                .as_str()
+                .expect("a warnings item"),
         )
         .unwrap();
         assert_eq!(warnings["writing_warnings"][0]["rule"], "not-english");
         assert_eq!(warnings["writing_warnings"][0]["field"], "message");
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
-        assert!(log[0]["message"].as_str().unwrap().starts_with("Ho aggiunto"));
+        assert!(log[0]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ho aggiunto"));
 
-        let clean = call_tool(dir.path(), "lite_log", json!({"message":"Ran the tests. They pass."})).unwrap();
+        let clean = call_tool(
+            dir.path(),
+            "lite_log",
+            json!({"message":"Ran the tests. They pass."}),
+        )
+        .unwrap();
         assert_eq!(clean["content"].as_array().unwrap().len(), 1);
     }
 
@@ -1173,7 +1227,10 @@ mod tests {
     fn the_digest_carries_the_writing_rules() {
         let dir = workspace();
         let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
-        assert!(digest["writing_rules"].as_str().unwrap().contains("ASD-STE100"));
+        assert!(digest["writing_rules"]
+            .as_str()
+            .unwrap()
+            .contains("ASD-STE100"));
     }
 
     #[test]

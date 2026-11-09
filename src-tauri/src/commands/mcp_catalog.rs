@@ -111,9 +111,18 @@ fn claude_servers(text: &str) -> Vec<McpServerEntry> {
                 args: entry
                     .get("args")
                     .and_then(Value::as_array)
-                    .map(|args| args.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .map(|args| {
+                        args.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
                     .unwrap_or_default(),
-                written_by: if purpose.is_some() { McpServerWriter::App } else { McpServerWriter::Operator },
+                written_by: if purpose.is_some() {
+                    McpServerWriter::App
+                } else {
+                    McpServerWriter::Operator
+                },
                 purpose: purpose.map(str::to_string),
             }
         })
@@ -145,7 +154,12 @@ fn codex_servers(text: &str) -> Vec<McpServerEntry> {
             args: entry
                 .get("args")
                 .and_then(Item::as_array)
-                .map(|args| args.iter().filter_map(|arg| arg.as_str()).map(str::to_string).collect())
+                .map(|args| {
+                    args.iter()
+                        .filter_map(|arg| arg.as_str())
+                        .map(str::to_string)
+                        .collect()
+                })
                 .unwrap_or_default(),
             written_by: McpServerWriter::Operator,
             purpose: None,
@@ -215,9 +229,18 @@ mod tests {
         assert_eq!(tokensave.command, "C:/bin/tokensave.exe");
         assert_eq!(tokensave.args[0], "serve");
 
-        assert_eq!(find("claude-code", "lmbrain-browser").written_by, McpServerWriter::App);
-        assert_eq!(find("claude-code", "github").written_by, McpServerWriter::Operator);
-        assert_eq!(find("claude-code", "docs").command, "https://example.test/mcp");
+        assert_eq!(
+            find("claude-code", "lmbrain-browser").written_by,
+            McpServerWriter::App
+        );
+        assert_eq!(
+            find("claude-code", "github").written_by,
+            McpServerWriter::Operator
+        );
+        assert_eq!(
+            find("claude-code", "docs").command,
+            "https://example.test/mcp"
+        );
 
         let codex = find("codex", "tokensave");
         assert_eq!(codex.written_by, McpServerWriter::Operator);

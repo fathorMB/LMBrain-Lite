@@ -8,7 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::commands::git_details::{get_git_worktrees, resolve_worktree_path, run_git_raw, GitWorktree};
+use crate::commands::git_details::{
+    get_git_worktrees, resolve_worktree_path, run_git_raw, GitWorktree,
+};
 
 /// `<parent>/<repo name>-worktrees/`, beside the repository. Outside the
 /// working tree, so nothing in it is ever untracked in the main checkout.
@@ -55,8 +57,11 @@ pub fn validate_branch(repo_root: &Path, branch: &str) -> Result<String, String>
     if branch.len() > 200 || branch.contains(char::is_whitespace) || branch.starts_with('-') {
         return Err(format!("'{branch}' is not a valid branch name"));
     }
-    run_git_raw(&repo_root.to_string_lossy(), &["check-ref-format", "--branch", branch])
-        .map_err(|_| format!("'{branch}' is not a valid branch name"))?;
+    run_git_raw(
+        &repo_root.to_string_lossy(),
+        &["check-ref-format", "--branch", branch],
+    )
+    .map_err(|_| format!("'{branch}' is not a valid branch name"))?;
     Ok(branch.to_string())
 }
 
@@ -82,7 +87,8 @@ pub fn create_worktree(repo_root: &Path, branch: &str) -> Result<GitWorktree, St
     let branch = validate_branch(repo_root, branch)?;
     let slug = branch_slug(&branch);
     let directory = worktrees_dir(repo_root);
-    std::fs::create_dir_all(&directory).map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
     let target = directory.join(&slug);
     if target.exists() {
         return Err(format!(
@@ -90,11 +96,25 @@ pub fn create_worktree(repo_root: &Path, branch: &str) -> Result<GitWorktree, St
             target.display()
         ));
     }
-    if get_git_worktrees(&repo)?.iter().any(|worktree| worktree.name == slug) {
-        return Err(format!("a worktree named '{slug}' is already registered; prune it first"));
+    if get_git_worktrees(&repo)?
+        .iter()
+        .any(|worktree| worktree.name == slug)
+    {
+        return Err(format!(
+            "a worktree named '{slug}' is already registered; prune it first"
+        ));
     }
     let target_text = target.to_string_lossy().into_owned();
-    let branch_exists = run_git_raw(&repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
+    let branch_exists = run_git_raw(
+        &repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok();
     if branch_exists {
         run_git_raw(&repo, &["worktree", "add", &target_text, &branch])?;
     } else {
@@ -153,8 +173,17 @@ mod tests {
     use std::process::Command;
 
     fn git(repo: &Path, args: &[&str]) {
-        let output = Command::new("git").arg("-C").arg(repo).args(args).output().unwrap();
-        assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     /// A repository inside a holder directory, so the sibling worktrees
@@ -174,9 +203,15 @@ mod tests {
 
     #[test]
     fn slugs_and_the_worktrees_directory_are_derived_predictably() {
-        assert_eq!(branch_slug("agent/M-02-T-03 Refresh tokens!"), "agent-m-02-t-03-refresh-tokens");
+        assert_eq!(
+            branch_slug("agent/M-02-T-03 Refresh tokens!"),
+            "agent-m-02-t-03-refresh-tokens"
+        );
         assert_eq!(branch_slug("///"), "worktree");
-        assert_eq!(worktrees_dir(Path::new("/srv/repos/lite")), PathBuf::from("/srv/repos/lite-worktrees"));
+        assert_eq!(
+            worktrees_dir(Path::new("/srv/repos/lite")),
+            PathBuf::from("/srv/repos/lite-worktrees")
+        );
     }
 
     #[test]
@@ -187,7 +222,12 @@ mod tests {
         assert_eq!(created.branch.as_deref(), Some("agent/m-01-t-01-form"));
         assert_eq!(
             Path::new(&created.path).canonicalize().unwrap(),
-            holder.path().join("project-worktrees").join("agent-m-01-t-01-form").canonicalize().unwrap()
+            holder
+                .path()
+                .join("project-worktrees")
+                .join("agent-m-01-t-01-form")
+                .canonicalize()
+                .unwrap()
         );
         // The main tree's status is untouched by the new directory.
         let status = run_git_raw(&repo.to_string_lossy(), &["status", "--porcelain"]).unwrap();

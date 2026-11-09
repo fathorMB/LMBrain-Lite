@@ -261,7 +261,9 @@ pub fn derive_insights(
         ));
     }
     if malformed_milestones > 0 {
-        notes.push(format!("{malformed_milestones} malformed milestone file(s) are excluded everywhere."));
+        notes.push(format!(
+            "{malformed_milestones} malformed milestone file(s) are excluded everywhere."
+        ));
     }
     if done_without_logged > 0 {
         notes.push(format!(
@@ -269,7 +271,10 @@ pub fn derive_insights(
         ));
     }
     for exclusion in &lead_time.excluded {
-        notes.push(format!("Lead time excludes {}: {}.", exclusion.id, exclusion.reason));
+        notes.push(format!(
+            "Lead time excludes {}: {}.",
+            exclusion.id, exclusion.reason
+        ));
     }
     if !activity.enough && activity.denominator > 0 {
         notes.push(format!(
@@ -341,7 +346,10 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
         low_confidence: 0,
     };
     let mut done_without_logged = 0usize;
-    for milestone in milestones.iter().filter(|m| !m.malformed && m.status == "done") {
+    for milestone in milestones
+        .iter()
+        .filter(|m| !m.malformed && m.status == "done")
+    {
         report.denominator += 1;
         let Some(created) = parse_date(&milestone.created) else {
             report.excluded.push(Exclusion {
@@ -376,7 +384,9 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
                     None => {
                         report.excluded.push(Exclusion {
                             id: milestone.id.clone(),
-                            reason: "done with neither a logged transition nor a valid updated date".into(),
+                            reason:
+                                "done with neither a logged transition nor a valid updated date"
+                                    .into(),
                         });
                         continue;
                     }
@@ -408,7 +418,11 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
     (report, done_without_logged)
 }
 
-fn derive_stalled(parsed: &[Parsed<'_>], milestones: &[Milestone], now: NaiveDateTime) -> StalledReport {
+fn derive_stalled(
+    parsed: &[Parsed<'_>],
+    milestones: &[Milestone],
+    now: NaiveDateTime,
+) -> StalledReport {
     let blocked_tasks = milestones
         .iter()
         .filter(|m| !m.malformed && m.status != "dropped" && m.status != "done")
@@ -432,14 +446,11 @@ fn derive_stalled(parsed: &[Parsed<'_>], milestones: &[Milestone], now: NaiveDat
                 .iter()
                 .rev()
                 .find(|item| {
-                    item.entry
-                        .target
-                        .as_deref()
-                        .map(milestone_of_target)
-                        == Some(m.id.as_str())
+                    item.entry.target.as_deref().map(milestone_of_target) == Some(m.id.as_str())
                 })
                 .map(|item| item.at);
-            let since = last.or_else(|| parse_date(&m.created).map(|d| d.and_hms_opt(0, 0, 0).unwrap()));
+            let since =
+                last.or_else(|| parse_date(&m.created).map(|d| d.and_hms_opt(0, 0, 0).unwrap()));
             let days_idle = since.map(|since| round1(days_between(since, now).max(0.0)));
             IdleMilestone {
                 id: m.id.clone(),
@@ -481,7 +492,11 @@ fn derive_actors(parsed: &[Parsed<'_>]) -> ActorSplit {
             targets_touched: targets.len(),
         })
         .collect();
-    list.sort_by(|a, b| b.entries.cmp(&a.entries).then_with(|| a.actor.cmp(&b.actor)));
+    list.sort_by(|a, b| {
+        b.entries
+            .cmp(&a.entries)
+            .then_with(|| a.actor.cmp(&b.actor))
+    });
     ActorSplit {
         actors: list,
         denominator: parsed.len(),
@@ -516,7 +531,13 @@ mod tests {
         parse_timestamp(value).unwrap()
     }
 
-    fn entry(timestamp: &str, by: &str, target: Option<&str>, kind: &str, message: &str) -> LogEntry {
+    fn entry(
+        timestamp: &str,
+        by: &str,
+        target: Option<&str>,
+        kind: &str,
+        message: &str,
+    ) -> LogEntry {
         LogEntry {
             timestamp: timestamp.into(),
             by: by.into(),
@@ -563,12 +584,36 @@ mod tests {
     #[test]
     fn activity_actors_and_cadence_come_from_one_pass_with_their_denominators() {
         let entries = vec![
-            entry("2026-09-01T09:00", "lead", Some("M-01"), "milestone", "created"),
-            entry("2026-09-01T10:30", "operator", Some("M-01"), "status", "proposed -> approved"),
-            entry("2026-09-02T09:00", "lead", Some("M-01/T-01"), "task", "done"),
+            entry(
+                "2026-09-01T09:00",
+                "lead",
+                Some("M-01"),
+                "milestone",
+                "created",
+            ),
+            entry(
+                "2026-09-01T10:30",
+                "operator",
+                Some("M-01"),
+                "status",
+                "proposed -> approved",
+            ),
+            entry(
+                "2026-09-02T09:00",
+                "lead",
+                Some("M-01/T-01"),
+                "task",
+                "done",
+            ),
             entry("2026-09-02T09:05", "sub:tests", Some("M-01"), "test", "ran"),
             entry("garbage", "lead", None, "note", "unparseable"),
-            entry("2026-09-04T18:00", "lead", Some("M-01/T-02"), "task", "done"),
+            entry(
+                "2026-09-04T18:00",
+                "lead",
+                Some("M-01/T-02"),
+                "task",
+                "done",
+            ),
         ];
         let data = derive_insights(&entries, &[], at("2026-09-05T06:00"));
         assert_eq!(data.activity.denominator, 5);
@@ -579,33 +624,73 @@ mod tests {
         assert_eq!(data.activity.buckets[0].total, 2);
         assert_eq!(
             data.activity.buckets[1].by_kind,
-            vec![ActorCount { kind: "lead".into(), count: 1 }, ActorCount { kind: "sub".into(), count: 1 }]
+            vec![
+                ActorCount {
+                    kind: "lead".into(),
+                    count: 1
+                },
+                ActorCount {
+                    kind: "sub".into(),
+                    count: 1
+                }
+            ]
         );
 
         assert_eq!(data.actors.denominator, 5);
         assert_eq!(data.actors.actors[0].actor, "lead");
         assert_eq!(data.actors.actors[0].entries, 3);
         assert_eq!(data.actors.actors[0].targets_touched, 3);
-        let sub = data.actors.actors.iter().find(|a| a.actor == "sub:tests").unwrap();
+        let sub = data
+            .actors
+            .actors
+            .iter()
+            .find(|a| a.actor == "sub:tests")
+            .unwrap();
         assert_eq!(sub.kind, "sub");
 
         assert!(data.cadence.enough);
         assert_eq!(data.cadence.last_entry.as_deref(), Some("2026-09-04T18:00"));
         assert_eq!(data.cadence.hours_since_last, Some(12.0));
         assert_eq!(data.cadence.longest_gap_hours, Some(56.9));
-        assert_eq!(data.cadence.longest_gap_from.as_deref(), Some("2026-09-02T09:05"));
+        assert_eq!(
+            data.cadence.longest_gap_from.as_deref(),
+            Some("2026-09-02T09:05")
+        );
 
         assert_eq!(data.reliability.unparseable_timestamps, 1);
         assert_eq!(data.reliability.log_lines_parsed, 5);
-        assert!(data.reliability.notes.iter().any(|n| n.contains("1 log line(s) with an unparseable timestamp")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("1 log line(s) with an unparseable timestamp")));
     }
 
     #[test]
-    fn lead_time_uses_the_logged_transition_falls_back_with_lower_confidence_and_excludes_the_rest() {
+    fn lead_time_uses_the_logged_transition_falls_back_with_lower_confidence_and_excludes_the_rest()
+    {
         let entries = vec![
-            entry("2026-09-10T17:00", "lead", Some("M-01"), "status", "active -> done"),
-            entry("2026-09-12T17:00", "lead", Some("M-01"), "status", "done -> active: reopened"),
-            entry("2026-09-14T09:00", "lead", Some("M-01"), "status", "active -> done: again"),
+            entry(
+                "2026-09-10T17:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done",
+            ),
+            entry(
+                "2026-09-12T17:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "done -> active: reopened",
+            ),
+            entry(
+                "2026-09-14T09:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done: again",
+            ),
         ];
         let milestones = vec![
             milestone("M-01", "done", "2026-09-01", "2026-09-14"),
@@ -634,23 +719,46 @@ mod tests {
         assert_eq!(report.excluded[1].id, "M-04");
         assert_eq!(data.reliability.milestones_without_created, 1);
         assert_eq!(data.reliability.done_without_logged_transition, 2);
-        assert!(data.reliability.notes.iter().any(|n| n.contains("Lead time excludes M-03")));
-        assert!(data.reliability.notes.iter().any(|n| n.contains("lower confidence")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("Lead time excludes M-03")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("lower confidence")));
     }
 
     #[test]
     fn stalled_work_names_blocked_tasks_and_idle_active_milestones_longest_first() {
         let entries = vec![
-            entry("2026-08-01T09:00", "lead", Some("M-01/T-01"), "task", "done"),
+            entry(
+                "2026-08-01T09:00",
+                "lead",
+                Some("M-01/T-01"),
+                "task",
+                "done",
+            ),
             entry("2026-09-04T09:00", "lead", Some("M-02"), "note", "touched"),
         ];
         let mut idle = milestone("M-01", "active", "2026-07-20", "2026-08-01");
-        idle.tasks.push(Task { id: "T-02".into(), title: "Blocked one".into(), state: TaskState::Blocked, reason: Some("waiting on key".into()), line: 0 });
+        idle.tasks.push(Task {
+            id: "T-02".into(),
+            title: "Blocked one".into(),
+            state: TaskState::Blocked,
+            reason: Some("waiting on key".into()),
+            line: 0,
+        });
         let fresh = milestone("M-02", "active", "2026-09-01", "2026-09-04");
         let never = milestone("M-03", "active", "2026-09-03", "2026-09-03");
         let data = derive_insights(&entries, &[idle, fresh, never], at("2026-09-05T09:00"));
         assert_eq!(data.stalled.blocked_tasks.len(), 1);
-        assert_eq!(data.stalled.blocked_tasks[0].reason.as_deref(), Some("waiting on key"));
+        assert_eq!(
+            data.stalled.blocked_tasks[0].reason.as_deref(),
+            Some("waiting on key")
+        );
         let ids: Vec<&str> = data.stalled.active.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["M-01", "M-03", "M-02"]);
         assert_eq!(data.stalled.active[0].days_idle, Some(35.0));

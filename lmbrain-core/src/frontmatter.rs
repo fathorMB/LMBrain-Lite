@@ -117,10 +117,8 @@ impl Document {
             }
             self.frontmatter.push_str(&format!("{key}: {scalar}"));
         }
-        self.fields.insert(
-            key.to_string(),
-            Value::String(value.to_string()),
-        );
+        self.fields
+            .insert(key.to_string(), Value::String(value.to_string()));
     }
 
     pub fn append_activity(&mut self, action: &str) {
@@ -446,8 +444,9 @@ fn split_frontmatter(
 }
 
 fn parse_mapping(input: &str) -> Result<Map<String, Value>, FrontmatterError> {
-    let fields: Map<String, Value> = serde_saphyr::from_str(input)
-        .map_err(|error| FrontmatterError::Invalid(format!("YAML parse error (check indentation): {error}")))?;
+    let fields: Map<String, Value> = serde_saphyr::from_str(input).map_err(|error| {
+        FrontmatterError::Invalid(format!("YAML parse error (check indentation): {error}"))
+    })?;
     Ok(fields
         .into_iter()
         .map(|(key, value)| (key, normalize_yaml_value(value)))
@@ -515,7 +514,9 @@ pub(crate) fn yaml_scalar(value: &str) -> String {
     // JSON string escapes are also valid in YAML double-quoted scalars.
     if value.starts_with(|c: char| c.is_ascii_alphabetic())
         && value.trim() == value
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || " _-/".contains(c))
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || " _-/".contains(c))
         && matches!(serde_saphyr::from_str::<Value>(value), Ok(Value::String(ref parsed)) if parsed == value)
     {
         value.to_string()
@@ -822,11 +823,17 @@ mod tests {
         // Write to nested path where parent directories do not exist
         atomic_write(&nested, "---\nid: SPEC-001\n---\nHello").unwrap();
         assert!(nested.exists());
-        assert_eq!(fs::read_to_string(&nested).unwrap(), "---\nid: SPEC-001\n---\nHello");
+        assert_eq!(
+            fs::read_to_string(&nested).unwrap(),
+            "---\nid: SPEC-001\n---\nHello"
+        );
 
         // Overwrite existing file
         atomic_write(&nested, "---\nid: SPEC-001\n---\nUpdated").unwrap();
-        assert_eq!(fs::read_to_string(&nested).unwrap(), "---\nid: SPEC-001\n---\nUpdated");
+        assert_eq!(
+            fs::read_to_string(&nested).unwrap(),
+            "---\nid: SPEC-001\n---\nUpdated"
+        );
 
         // Verify no .tmp files left in the directory
         let parent = nested.parent().unwrap();
@@ -858,13 +865,42 @@ mod tests {
 
     #[test]
     fn set_round_trips_free_text_as_strings() {
-        for value in ["Core: foundations", "# hash", "- dash", "[list]", "{map}", "*alias", "&anchor", "!tag", "%directive", "@name", "`code`", "'quote", "\"quote", "true", "false", "null", "~", "123", "2026-09-04", "a\\b", "two\nlines", "", " padded ", "a\u{0001}b", "ends\n"] {
+        for value in [
+            "Core: foundations",
+            "# hash",
+            "- dash",
+            "[list]",
+            "{map}",
+            "*alias",
+            "&anchor",
+            "!tag",
+            "%directive",
+            "@name",
+            "`code`",
+            "'quote",
+            "\"quote",
+            "true",
+            "false",
+            "null",
+            "~",
+            "123",
+            "2026-09-04",
+            "a\\b",
+            "two\nlines",
+            "",
+            " padded ",
+            "a\u{0001}b",
+            "ends\n",
+        ] {
             for source in ["---\ntitle: old\n---\n", "---\nid: X\n---\n"] {
                 let mut doc = parse(source);
                 doc.set("title", value);
                 assert_eq!(doc.value("title").as_deref(), Some(value));
                 let reparsed = parse(&doc.render());
-                assert_eq!(reparsed.fields().get("title"), Some(&Value::String(value.into())));
+                assert_eq!(
+                    reparsed.fields().get("title"),
+                    Some(&Value::String(value.into()))
+                );
             }
         }
     }
@@ -886,7 +922,10 @@ mod tests {
     #[test]
     fn all_kit_templates_parse_and_roundtrip_cleanly() {
         let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let templates_dir = manifest_dir.parent().unwrap().join("kit/.lmbrain-lite/templates");
+        let templates_dir = manifest_dir
+            .parent()
+            .unwrap()
+            .join("kit/.lmbrain-lite/templates");
         if templates_dir.exists() {
             for entry in std::fs::read_dir(&templates_dir).unwrap() {
                 let entry = entry.unwrap();
@@ -913,5 +952,4 @@ mod tests {
             }
         }
     }
-
 }

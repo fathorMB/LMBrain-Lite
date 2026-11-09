@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 pub const WRITING_RULES: &str = "Talk to the operator in Italian or English: use the language of the operator's last message, or English for other languages. Write all brain text, code, code comments, documentation, commit messages and pull requests in ASD-STE100 Simplified Technical English, as .lmbrain-lite/WRITING.md tells.";
 
 /// The sentence that the sidecar adds to the description of each free-text parameter.
-pub const PARAMETER_RULE: &str = "Write in ASD-STE100 Simplified Technical English (see .lmbrain-lite/WRITING.md).";
+pub const PARAMETER_RULE: &str =
+    "Write in ASD-STE100 Simplified Technical English (see .lmbrain-lite/WRITING.md).";
 
 /// Maximum words in a descriptive sentence.
 pub const MAX_DESCRIPTIVE_WORDS: usize = 25;
@@ -24,19 +25,47 @@ pub const MAX_PARAGRAPH_SENTENCES: usize = 6;
 /// Words that show Italian text. The list contains no word that is also a
 /// usual English word.
 const ITALIAN_MARKERS: &[&str] = &[
-    "il", "lo", "gli", "di", "del", "della", "delle", "dei", "degli", "che", "non", "per",
-    "sono", "questo", "questa", "questi", "anche", "nel", "nella", "alla", "alle", "dal",
-    "dalla", "sulla", "sul", "una", "uno", "quando", "dove", "perché", "perche", "però",
-    "fatto", "fatta", "aggiunto", "aggiunta", "corretto", "ancora", "dopo", "prima",
-    "tutti", "tutte", "ogni", "essere", "viene", "vengono", "deve", "devono", "può", "puo",
+    "il", "lo", "gli", "di", "del", "della", "delle", "dei", "degli", "che", "non", "per", "sono",
+    "questo", "questa", "questi", "anche", "nel", "nella", "alla", "alle", "dal", "dalla", "sulla",
+    "sul", "una", "uno", "quando", "dove", "perché", "perche", "però", "fatto", "fatta",
+    "aggiunto", "aggiunta", "corretto", "ancora", "dopo", "prima", "tutti", "tutte", "ogni",
+    "essere", "viene", "vengono", "deve", "devono", "può", "puo",
 ];
 
 /// Past participles that are not regular (`-ed`) and are frequent in technical text.
 const IRREGULAR_PARTICIPLES: &[&str] = &[
-    "built", "done", "made", "written", "given", "taken", "found", "sent", "set", "run",
-    "known", "shown", "seen", "kept", "left", "put", "read", "held", "begun", "broken",
-    "chosen", "driven", "frozen", "hidden", "split", "spent", "thrown", "rebuilt", "rewritten",
-    "reset", "rerun", "built-in",
+    "built",
+    "done",
+    "made",
+    "written",
+    "given",
+    "taken",
+    "found",
+    "sent",
+    "set",
+    "run",
+    "known",
+    "shown",
+    "seen",
+    "kept",
+    "left",
+    "put",
+    "read",
+    "held",
+    "begun",
+    "broken",
+    "chosen",
+    "driven",
+    "frozen",
+    "hidden",
+    "split",
+    "spent",
+    "thrown",
+    "rebuilt",
+    "rewritten",
+    "reset",
+    "rerun",
+    "built-in",
 ];
 
 /// Words that end in `-ed` but are not participles after `is` or `are`.
@@ -88,7 +117,9 @@ pub fn check_text(field: &str, text: &str, kind: TextKind) -> Vec<WritingWarning
         .filter(|word| {
             let lower = word.to_lowercase();
             ITALIAN_MARKERS.contains(&lower.as_str())
-                || lower.chars().any(|c| matches!(c, 'à' | 'è' | 'é' | 'ì' | 'ò' | 'ù'))
+                || lower
+                    .chars()
+                    .any(|c| matches!(c, 'à' | 'è' | 'é' | 'ì' | 'ò' | 'ù'))
         })
         .count();
     if words.len() >= 3 && markers >= 2 && markers * 100 >= words.len() * 12 {
@@ -245,7 +276,8 @@ fn sentences(paragraph: &str) -> Vec<String> {
             if matches!(c, '.' | '!' | '?') {
                 // Closing marks after the stop stay with the sentence: `**Bold.**`.
                 let mut end = index + 1;
-                while end < chars.len() && matches!(chars[end], '*' | '_' | ')' | '"' | '\'' | '`') {
+                while end < chars.len() && matches!(chars[end], '*' | '_' | ')' | '"' | '\'' | '`')
+                {
                     current.push(chars[end]);
                     end += 1;
                 }
@@ -276,9 +308,9 @@ fn is_list_item(line: &str) -> bool {
     trimmed.starts_with("- ")
         || trimmed.starts_with("* ")
         || trimmed.starts_with("+ ")
-        || trimmed
-            .split_once(". ")
-            .is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+        || trimmed.split_once(". ").is_some_and(|(number, _)| {
+            !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+        })
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -294,7 +326,10 @@ fn words_of(text: &str) -> usize {
 }
 
 fn is_passive(sentence: &str) -> bool {
-    let words: Vec<String> = words(sentence).iter().map(|word| word.to_lowercase()).collect();
+    let words: Vec<String> = words(sentence)
+        .iter()
+        .map(|word| word.to_lowercase())
+        .collect();
     words.windows(2).any(|pair| {
         let auxiliary = matches!(
             pair[0].as_str(),
@@ -345,14 +380,20 @@ mod tests {
         );
         assert_eq!(warnings[0].rule, WritingRule::NotEnglish);
         assert_eq!(warnings[0].field, "message");
-        assert!(rules("Corretto il bug nella pagina di login", TextKind::Descriptive)
-            .contains(&WritingRule::NotEnglish));
+        assert!(rules(
+            "Corretto il bug nella pagina di login",
+            TextKind::Descriptive
+        )
+        .contains(&WritingRule::NotEnglish));
     }
 
     #[test]
     fn english_with_a_short_word_in_common_is_not_flagged() {
-        assert!(!rules("Fix the bug in the login page and add a test.", TextKind::Procedural)
-            .contains(&WritingRule::NotEnglish));
+        assert!(!rules(
+            "Fix the bug in the login page and add a test.",
+            TextKind::Procedural
+        )
+        .contains(&WritingRule::NotEnglish));
     }
 
     #[test]
@@ -373,13 +414,19 @@ mod tests {
 
     #[test]
     fn passive_voice_is_a_hint() {
-        assert!(rules("The file was written by the app.", TextKind::Descriptive)
-            .contains(&WritingRule::PassiveVoice));
-        assert!(rules("The index is rebuilt on open.", TextKind::Descriptive)
-            .contains(&WritingRule::PassiveVoice));
+        assert!(
+            rules("The file was written by the app.", TextKind::Descriptive)
+                .contains(&WritingRule::PassiveVoice)
+        );
+        assert!(
+            rules("The index is rebuilt on open.", TextKind::Descriptive)
+                .contains(&WritingRule::PassiveVoice)
+        );
         assert!(!rules("The app writes the file.", TextKind::Descriptive)
             .contains(&WritingRule::PassiveVoice));
-        assert!(!rules("The LED is red.", TextKind::Descriptive).contains(&WritingRule::PassiveVoice));
+        assert!(
+            !rules("The LED is red.", TextKind::Descriptive).contains(&WritingRule::PassiveVoice)
+        );
     }
 
     #[test]
@@ -387,7 +434,8 @@ mod tests {
         let text = "Read `lmbrain_core::code_index::apply_mcp_entry` and `.lmbrain-lite/knowledge/architecture/overview.md` then src/commands/mcp_registration.rs first.";
         assert!(words_of(&strip_non_prose(text)) < 8);
         assert!(rules(text, TextKind::Procedural).is_empty());
-        let fenced = "Run this:\n```\nquesto è codice che non conta per il controllo della lingua\n```";
+        let fenced =
+            "Run this:\n```\nquesto è codice che non conta per il controllo della lingua\n```";
         assert!(rules(fenced, TextKind::Procedural).is_empty());
     }
 

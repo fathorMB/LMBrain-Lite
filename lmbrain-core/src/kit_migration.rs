@@ -170,7 +170,9 @@ fn clean_version(raw: String) -> String {
 }
 
 fn read_version(kit: &Path) -> Option<String> {
-    fs::read_to_string(kit.join("VERSION")).ok().map(clean_version)
+    fs::read_to_string(kit.join("VERSION"))
+        .ok()
+        .map(clean_version)
 }
 
 /// Resolve a bundled kit path that may or may not already point inside
@@ -311,7 +313,11 @@ fn retired_requests(dir: &Path) -> (usize, Vec<String>) {
             continue;
         };
         let mut lines = text.lines();
-        if lines.next().map(|line| line.trim_start_matches('\u{feff}').trim()) != Some("---") {
+        if lines
+            .next()
+            .map(|line| line.trim_start_matches('\u{feff}').trim())
+            != Some("---")
+        {
             continue;
         }
         let mut dispatched = false;
@@ -328,7 +334,11 @@ fn retired_requests(dir: &Path) -> (usize, Vec<String>) {
             }
         }
         if dispatched {
-            let state = if awaiting_review { "awaiting_review" } else { "dispatched" };
+            let state = if awaiting_review {
+                "awaiting_review"
+            } else {
+                "dispatched"
+            };
             active.push(format!("{id} ({state})"));
         }
     }
@@ -378,10 +388,14 @@ fn build_plan(
     };
 
     if project_kit.canonicalize()? == bundled.canonicalize()? {
-        return Ok(blocked("the bundled kit resolves to this workspace's own kit"));
+        return Ok(blocked(
+            "the bundled kit resolves to this workspace's own kit",
+        ));
     }
     if from_version == to_version {
-        return Ok(blocked("this workspace is already on the bundled kit version"));
+        return Ok(blocked(
+            "this workspace is already on the bundled kit version",
+        ));
     }
     // A project kit ahead of the bundled one means the app is behind, not the
     // project. Planning here would overwrite newer kit files with older ones and
@@ -433,7 +447,10 @@ fn build_plan(
 
         let (action, classification) = match existing {
             None => ("add", CLASS_KIT_OWNED),
-            Some(_) => ("update", classify(&project_file, &relative, baseline.as_ref())),
+            Some(_) => (
+                "update",
+                classify(&project_file, &relative, baseline.as_ref()),
+            ),
         };
         if classification == CLASS_KIT_OWNED_MODIFIED {
             locally_modified.push(relative.clone());
@@ -748,7 +765,10 @@ mod tests {
         write(&kit.join("milestones/README.md"), "# Milestones\n");
         write(&kit.join("knowledge/README.md"), "# Knowledge\n");
         for template in templates {
-            write(&kit.join("templates").join(template), &format!("# {template}\n"));
+            write(
+                &kit.join("templates").join(template),
+                &format!("# {template}\n"),
+            );
         }
         dir
     }
@@ -769,7 +789,10 @@ mod tests {
         // Project-owned state that must survive untouched.
         write(&kit.join("PROJECT.md"), "---\ntitle: Real project\n---\n");
         write(&kit.join("ROADMAP.md"), "generated roadmap\n");
-        write(&kit.join("LOG.md"), "2026-09-05 | lead | - | note | started\n");
+        write(
+            &kit.join("LOG.md"),
+            "2026-09-05 | lead | - | note | started\n",
+        );
         write(&kit.join("NOTE.md"), "---\nby: lead\n---\nhand-off\n");
         write(&kit.join("HARNESSES.json"), "{}\n");
         write(&kit.join("milestones/M-01.md"), "---\nid: M-01\n---\n");
@@ -843,8 +866,14 @@ mod tests {
             .join("memory/projects/MEM-001-diorama.md");
         write(&record, "---\nid: MEM-001\n---\nevidence\n");
         let bundled = bundled_kit("0.2.3", &["milestone.md"]);
-        write(&bundled.path().join(KIT_DIR).join("WRITING.md"), "# Writing rules\n");
-        write(&bundled.path().join(KIT_DIR).join("memory/README.md"), "# Project Memory\n");
+        write(
+            &bundled.path().join(KIT_DIR).join("WRITING.md"),
+            "# Writing rules\n",
+        );
+        write(
+            &bundled.path().join(KIT_DIR).join("memory/README.md"),
+            "# Project Memory\n",
+        );
 
         let preview = preview_of(&project, &bundled);
         let writing = preview
@@ -853,14 +882,20 @@ mod tests {
             .find(|item| item.path.ends_with("WRITING.md"))
             .expect("WRITING.md is planned");
         assert_eq!(writing.action, "add");
-        assert!(preview.items.iter().all(|item| !item.path.contains("memory/projects")));
+        assert!(preview
+            .items
+            .iter()
+            .all(|item| !item.path.contains("memory/projects")));
 
         kit_migrate(project.path(), bundled.path(), &preview.digest, true).unwrap();
         assert_eq!(
             fs::read_to_string(project.path().join(KIT_DIR).join("WRITING.md")).unwrap(),
             "# Writing rules\n"
         );
-        assert_eq!(fs::read_to_string(&record).unwrap(), "---\nid: MEM-001\n---\nevidence\n");
+        assert_eq!(
+            fs::read_to_string(&record).unwrap(),
+            "---\nid: MEM-001\n---\nevidence\n"
+        );
     }
 
     #[test]
@@ -966,7 +1001,12 @@ mod tests {
         );
 
         for (path, bytes) in protected {
-            assert_eq!(fs::read(&path).unwrap(), bytes, "{} was modified", path.display());
+            assert_eq!(
+                fs::read(&path).unwrap(),
+                bytes,
+                "{} was modified",
+                path.display()
+            );
         }
 
         // The previous kit is kept, not discarded.
@@ -1003,7 +1043,11 @@ mod tests {
 
     fn request(project: &TempDir, id: &str, front_matter: &str) {
         write(
-            &project.path().join(KIT_DIR).join("subagents").join(format!("{id}.md")),
+            &project
+                .path()
+                .join(KIT_DIR)
+                .join("subagents")
+                .join(format!("{id}.md")),
             &format!("---\nid: {id}\n{front_matter}---\n\nThe brief.\n"),
         );
     }
@@ -1029,19 +1073,30 @@ mod tests {
             .collect();
         assert_eq!(
             deleted,
-            vec![".lmbrain-lite/templates/subagent-brief.md", ".lmbrain-lite/subagents"]
+            vec![
+                ".lmbrain-lite/templates/subagent-brief.md",
+                ".lmbrain-lite/subagents"
+            ]
         );
 
         let result = kit_migrate(project.path(), bundled.path(), &preview.digest, true).unwrap();
         assert!(!kit.join("subagents").exists());
         assert!(!kit.join("templates/subagent-brief.md").exists());
-        assert!(result.updated_items.contains(&".lmbrain-lite/subagents".to_string()));
+        assert!(result
+            .updated_items
+            .contains(&".lmbrain-lite/subagents".to_string()));
 
         let log = fs::read_to_string(kit.join("LOG.md")).unwrap();
-        assert!(log.starts_with("2026-09-05 | lead | - | note | started\n"), "{log}");
+        assert!(
+            log.starts_with("2026-09-05 | lead | - | note | started\n"),
+            "{log}"
+        );
         let line = log.lines().last().unwrap();
         assert!(line.contains("by:operator"), "{line}");
-        assert!(line.contains("deleted .lmbrain-lite/subagents/ (2 request files"), "{line}");
+        assert!(
+            line.contains("deleted .lmbrain-lite/subagents/ (2 request files"),
+            "{line}"
+        );
 
         // The backup still holds the requests.
         assert!(project
@@ -1057,14 +1112,21 @@ mod tests {
         let kit = project.path().join(KIT_DIR);
         request(&project, "SA-01", "state: closed\n");
         request(&project, "SA-02", "state: dispatched\n");
-        request(&project, "SA-03", "state: \"dispatched\"\nawaiting_review: true\n");
+        request(
+            &project,
+            "SA-03",
+            "state: \"dispatched\"\nawaiting_review: true\n",
+        );
         let bundled = bundled_kit("1.0.0", &["milestone.md"]);
 
         let preview = preview_of(&project, &bundled);
         assert!(!preview.can_migrate);
         assert!(preview.items.is_empty());
         let reason = preview.blocker_reason.unwrap();
-        assert!(reason.contains("SA-02 (dispatched), SA-03 (awaiting_review)"), "{reason}");
+        assert!(
+            reason.contains("SA-02 (dispatched), SA-03 (awaiting_review)"),
+            "{reason}"
+        );
         assert!(!reason.contains("SA-01"), "{reason}");
 
         let refused = kit_migrate(project.path(), bundled.path(), &preview.digest, true);

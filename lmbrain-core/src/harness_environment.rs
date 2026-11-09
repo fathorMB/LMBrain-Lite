@@ -743,7 +743,11 @@ fn browser_mcp_readiness(
             "the Playwright-managed Chromium executable the provider launches is missing; the operator must provision it (npx @playwright/mcp install-browser, or npx playwright install chromium) before approval".to_string(),
         )
     } else {
-        let headed = if capability.headed { "headed" } else { "headless" };
+        let headed = if capability.headed {
+            "headed"
+        } else {
+            "headless"
+        };
         (
             CapabilityState::PrerequisiteReady,
             match capability.mode {
@@ -826,7 +830,10 @@ fn playwright_required_chromium_revision(root: &Path) -> Option<String> {
 /// platform executable the provider launches. A bare revision directory left
 /// behind by another Playwright install must not count as a runtime
 /// (issue #96 / KIT-NOTE-013).
-fn chromium_executable_in_dir(directory: &Path, required_revision: Option<&str>) -> Option<PathBuf> {
+fn chromium_executable_in_dir(
+    directory: &Path,
+    required_revision: Option<&str>,
+) -> Option<PathBuf> {
     let entries = fs::read_dir(directory).ok()?;
     entries.flatten().find_map(|entry| {
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
@@ -1199,26 +1206,51 @@ mod tests {
         assert!(merged.starts_with("# operator notes\n"), "{merged}");
         let doc = merged.parse::<DocumentMut>().unwrap();
         assert_eq!(doc["model"].as_str(), Some("sol"));
-        assert_eq!(doc["mcp_servers"]["other"]["command"].as_str(), Some("other-mcp"));
-        assert_eq!(doc["profiles"]["default"]["approval_policy"].as_str(), Some("never"));
-        assert_eq!(doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(), Some("lmbrain-lite-mcp"));
+        assert_eq!(
+            doc["mcp_servers"]["other"]["command"].as_str(),
+            Some("other-mcp")
+        );
+        assert_eq!(
+            doc["profiles"]["default"]["approval_policy"].as_str(),
+            Some("never")
+        );
+        assert_eq!(
+            doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(),
+            Some("lmbrain-lite-mcp")
+        );
 
         // A second build changes nothing, and a new root rewrites only the entry.
-        assert_eq!(build_codex_project_config(Some(&merged), "lmbrain-lite-mcp", "/ws").unwrap(), merged);
+        assert_eq!(
+            build_codex_project_config(Some(&merged), "lmbrain-lite-mcp", "/ws").unwrap(),
+            merged
+        );
         let moved = build_codex_project_config(Some(&merged), "lmbrain-lite-mcp", "/main").unwrap();
         let doc = moved.parse::<DocumentMut>().unwrap();
         assert_eq!(
-            doc["mcp_servers"]["lmbrain-lite"]["args"].as_array().unwrap().get(1).unwrap().as_str(),
+            doc["mcp_servers"]["lmbrain-lite"]["args"]
+                .as_array()
+                .unwrap()
+                .get(1)
+                .unwrap()
+                .as_str(),
             Some("/main")
         );
-        assert_eq!(doc["mcp_servers"]["other"]["command"].as_str(), Some("other-mcp"));
+        assert_eq!(
+            doc["mcp_servers"]["other"]["command"].as_str(),
+            Some("other-mcp")
+        );
     }
 
     #[test]
     fn codex_project_config_refuses_a_file_it_cannot_own() {
         assert!(build_codex_project_config(Some("not = [toml"), "c", "/ws").is_err());
         assert!(build_codex_project_config(Some("mcp_servers = 3\n"), "c", "/ws").is_err());
-        assert!(build_codex_project_config(Some("[mcp_servers]\nlmbrain-lite = \"x\"\n"), "c", "/ws").is_err());
+        assert!(build_codex_project_config(
+            Some("[mcp_servers]\nlmbrain-lite = \"x\"\n"),
+            "c",
+            "/ws"
+        )
+        .is_err());
     }
 
     #[test]
@@ -1237,13 +1269,24 @@ mod tests {
         )
         .unwrap();
         let plan = plan_harness_configuration(dir.path(), "lmbrain-lite-mcp").unwrap();
-        let codex = plan.hosts.iter().find(|host| host.host == HarnessHost::Codex).unwrap();
+        let codex = plan
+            .hosts
+            .iter()
+            .find(|host| host.host == HarnessHost::Codex)
+            .unwrap();
         assert_eq!(codex.native_files[0].path, CODEX_PROJECT_CONFIG_PATH);
         assert_eq!(codex.native_files[0].action, PreviewAction::Changed);
-        assert_eq!(codex.native_files[0].owned_paths, vec!["mcp_servers.lmbrain-lite"]);
-        assert!(!codex.supported_capabilities.iter().any(|name| name == "browser-mcp"));
+        assert_eq!(
+            codex.native_files[0].owned_paths,
+            vec!["mcp_servers.lmbrain-lite"]
+        );
+        assert!(!codex
+            .supported_capabilities
+            .iter()
+            .any(|name| name == "browser-mcp"));
 
-        approve_harness_manifest(dir.path(), &store_path, &plan.manifest_digest, "operator").unwrap();
+        approve_harness_manifest(dir.path(), &store_path, &plan.manifest_digest, "operator")
+            .unwrap();
         apply_approved_harness_configuration(
             dir.path(),
             &store_path,
@@ -1255,13 +1298,20 @@ mod tests {
         let written = fs::read_to_string(dir.path().join(CODEX_PROJECT_CONFIG_PATH)).unwrap();
         let doc = written.parse::<DocumentMut>().unwrap();
         assert_eq!(doc["model"].as_str(), Some("sol"));
-        assert_eq!(doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(), Some("lmbrain-lite-mcp"));
+        assert_eq!(
+            doc["mcp_servers"]["lmbrain-lite"]["command"].as_str(),
+            Some("lmbrain-lite-mcp")
+        );
         assert!(dir.path().join(".mcp.json").is_file());
 
         // Apply writes the canonical root, so the second plan reads it the same way.
         let canonical = dir.path().canonicalize().unwrap();
         let again = plan_harness_configuration(&canonical, "lmbrain-lite-mcp").unwrap();
-        let codex = again.hosts.iter().find(|host| host.host == HarnessHost::Codex).unwrap();
+        let codex = again
+            .hosts
+            .iter()
+            .find(|host| host.host == HarnessHost::Codex)
+            .unwrap();
         assert_eq!(codex.native_files[0].action, PreviewAction::Preserved);
     }
 
@@ -1312,7 +1362,10 @@ mod tests {
         let value: Value =
             serde_json::from_str(&fs::read_to_string(dir.path().join(".mcp.json")).unwrap())
                 .unwrap();
-        assert_eq!(value["mcpServers"]["lmbrain-lite"]["command"], "lmbrain-lite-mcp");
+        assert_eq!(
+            value["mcpServers"]["lmbrain-lite"]["command"],
+            "lmbrain-lite-mcp"
+        );
 
         // Drift is empty right after apply, and reports a mutated file.
         let recorded = applied_files(dir.path(), &store_path).unwrap();
@@ -1323,7 +1376,8 @@ mod tests {
         assert_eq!(drift[0].path, ".mcp.json");
 
         // The audit trail names every Lead action.
-        let audit = fs::read_to_string(dir.path().join(".lmbrain-lite/HARNESSES.audit.jsonl")).unwrap();
+        let audit =
+            fs::read_to_string(dir.path().join(".lmbrain-lite/HARNESSES.audit.jsonl")).unwrap();
         assert!(audit.contains("harness_manifest_approve"));
         assert!(audit.contains("harness_config_apply"));
         assert!(audit.contains("project-lead"));
