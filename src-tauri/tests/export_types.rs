@@ -19,7 +19,7 @@ use lmbrain_core::{
     KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
     Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary,
-    Roadmap, Task, TaskRef, TaskState,
+    Roadmap, Task, TaskRef, TaskState, WorkspaceCard,
 };
 
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
@@ -172,6 +172,7 @@ fn generate_typescript() -> String {
         KitHealth::decl(),
         KitMigrationStatus::decl(),
         WorkspaceSummary::decl(),
+        WorkspaceCard::decl(),
         FamilyCount::decl(),
         StandardMilestone::decl(),
         StandardProjectInventory::decl(),

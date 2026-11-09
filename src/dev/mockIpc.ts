@@ -1,5 +1,6 @@
 import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
 import { codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "./codeAnalysisFixture";
+import { recentWorkspacesFixture, workspaceCardFixture } from "./workspaceCardFixture";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -200,7 +201,8 @@ export function installMockIpc() {
     switch (cmd) {
       case "plugin:event|listen": case "plugin:event|unlisten": case "plugin:window|on_close_requested": case "plugin:window|set_title": return ++callbackId;
       case "plugin:app|version": return "0.1.0-mock";
-      case "list_recent_workspaces": return recent;
+      case "list_recent_workspaces": return recentWorkspacesFixture(recent);
+      case "get_workspace_card": return workspaceCardFixture(String(a.path), recent);
       case "remove_recent_workspace": return null;
       case "open_workspace": return String(a.path).includes("infra") ? { ...workspace, path: String(a.path), name: "infra-terraform", health: "none", kit_version: "", milestone_count: 0, task_count: 0, active_milestone: null } : workspace;
       case "initialize_workspace_kit": return workspace;

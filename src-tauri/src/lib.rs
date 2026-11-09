@@ -183,6 +183,20 @@ fn list_recent_workspaces(state: State<'_, AppState>) -> Vec<WorkspaceSummary> {
     state.workspace_service.list_recent()
 }
 
+/// The card of a recent workspace on the launch screen (#38). The picker
+/// asks for the visible cards only; the workspace does not have to be open.
+#[tauri::command(async)]
+fn get_workspace_card(path: String) -> lmbrain_core::WorkspaceCard {
+    let root = Path::new(&path);
+    let mut card = lmbrain_core::build_workspace_card(root, chrono::Local::now().date_naive());
+    if card.exists {
+        let git = commands::git::get_git_info(&path);
+        card.branch = git.branch;
+        card.is_clean = git.is_clean;
+    }
+    card
+}
+
 #[tauri::command(async)]
 fn remove_recent_workspace(state: State<'_, AppState>, path: String) -> Result<(), String> {
     state
@@ -854,6 +868,7 @@ pub fn run() {
             initialize_workspace_kit,
             takeover_standard_project,
             list_recent_workspaces,
+            get_workspace_card,
             remove_recent_workspace,
             preview_kit_migration,
             migrate_kit,

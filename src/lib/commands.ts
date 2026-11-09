@@ -45,6 +45,7 @@ import type {
   WikiPage,
   WikiTree,
   WorkspaceInfo,
+  WorkspaceCard,
   WorkspaceSnapshot,
   WorkspaceSummary,
 } from "../types";
@@ -70,6 +71,11 @@ export async function listRecentWorkspaces(): Promise<WorkspaceSummary[]> {
 
 export async function removeRecentWorkspace(path: string): Promise<void> {
   return invoke("remove_recent_workspace", { path });
+}
+
+/** The launch-screen card of a recent workspace (#38). The workspace does not have to be open. */
+export async function getWorkspaceCard(path: string): Promise<WorkspaceCard> {
+  return invoke("get_workspace_card", { path });
 }
 
 // ─── Files ───────────────────────────────────────────────────────
