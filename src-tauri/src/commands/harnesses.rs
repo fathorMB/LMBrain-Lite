@@ -30,7 +30,6 @@ impl HarnessManager {
         }
     }
 
-
     pub fn try_begin(&self, host: &AgentHost) -> Result<HarnessUpdateLease, String> {
         let mut updating = self
             .updating
@@ -249,7 +248,9 @@ fn run_process(program: &Path, args: &[&str], timeout: Duration) -> Result<Proce
     })
 }
 
-pub(crate) fn spawn_bounded_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
+pub(crate) fn spawn_bounded_reader<R: Read + Send + 'static>(
+    mut reader: R,
+) -> mpsc::Receiver<Vec<u8>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut captured = Vec::new();

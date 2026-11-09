@@ -229,7 +229,10 @@ mod tests {
         );
         assert_eq!(
             args(&doc),
-            vec!["--root".to_string(), ws.path().to_string_lossy().into_owned()]
+            vec![
+                "--root".to_string(),
+                ws.path().to_string_lossy().into_owned()
+            ]
         );
     }
 
@@ -243,10 +246,7 @@ mod tests {
         register_codex_mcp_server(ws.path(), "lmbrain-lite-mcp").unwrap();
 
         assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
-        assert_eq!(
-            std::fs::metadata(&path).unwrap().modified().unwrap(),
-            stamp
-        );
+        assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), stamp);
         assert!(!ws.path().join(".codex/config.toml.tmp").exists());
     }
 

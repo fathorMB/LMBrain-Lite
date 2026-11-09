@@ -13,17 +13,22 @@ use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::HarnessManager;
-use commands::mcp_status::{register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord};
+use commands::mcp_status::{
+    register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord,
+};
 use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
-use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
 use commands::workspace::WorkspaceService;
+use lmbrain_core::{
+    kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview,
+    KitMigrationResult,
+};
 use models::design::{DesignMockup, DesignMockupHtml};
 use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
-use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
+use models::roadmap::{LogEntry, Milestone, MilestoneSummary, Roadmap};
 use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
 use tauri::{http, AppHandle, Manager, Runtime, State};
 
@@ -118,7 +123,9 @@ fn open_workspace(
     register_agent_hosts(&state, root);
     // The Code Index builds or syncs in the background; the open never
     // waits for it (0.2.3).
-    state.code_index.ensure(Some(app.clone()), root.to_path_buf());
+    state
+        .code_index
+        .ensure(Some(app.clone()), root.to_path_buf());
 
     let summary = WorkspaceSummary {
         path: path.clone(),
@@ -164,8 +171,9 @@ fn takeover_standard_project(
     let template = bundled_kit_path(&app).map_err(|e| e.to_string())?;
     let root = Path::new(&path);
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
-    let result = commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
-        .map_err(|e| e.to_string())?;
+    let result =
+        commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
+            .map_err(|e| e.to_string())?;
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(&state, root);
     Ok(result)
@@ -237,7 +245,10 @@ fn migrate_kit(
 // ─── Updates ──────────────────────────────────────────────────────
 
 #[tauri::command]
-async fn check_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+async fn check_for_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateStatus, String> {
     Ok(updates::check(&app, &state.updates).await)
 }
 
@@ -292,7 +303,10 @@ fn parse_markdown(state: State<'_, AppState>, path: String) -> Result<ParsedDocu
         .path_guard
         .read_file(&path)
         .map_err(|e| e.to_string())?;
-    Ok(commands::parser::parse_markdown_file(&path, &content.content))
+    Ok(commands::parser::parse_markdown_file(
+        &path,
+        &content.content,
+    ))
 }
 
 #[tauri::command(async)]
@@ -330,7 +344,9 @@ fn plan_harness_configuration(
 fn get_harness_drift(state: State<'_, AppState>) -> Result<Vec<HarnessDriftEntry>, String> {
     let root = workspace_root(&state)?;
     let applied = state.harness_approvals.applied_files(&root)?;
-    Ok(commands::harness_materializer::detect_drift(&root, &applied))
+    Ok(commands::harness_materializer::detect_drift(
+        &root, &applied,
+    ))
 }
 
 // ─── Project state (Lite) ─────────────────────────────────────────
@@ -414,7 +430,10 @@ fn get_project_statistics(
 #[tauri::command(async)]
 fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
     let root = workspace_root(&state)?;
-    Ok(lmbrain_core::build_insights(&root, chrono::Local::now().naive_local()))
+    Ok(lmbrain_core::build_insights(
+        &root,
+        chrono::Local::now().naive_local(),
+    ))
 }
 
 // Code analysis (#36): read-only. The sidecar computes the snapshots (#35);
@@ -422,7 +441,9 @@ fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
 
 /// The small fields of the snapshot of each milestone, oldest first.
 #[tauri::command(async)]
-fn get_code_history(state: State<'_, AppState>) -> Result<Vec<lmbrain_core::CodeSnapshotHead>, String> {
+fn get_code_history(
+    state: State<'_, AppState>,
+) -> Result<Vec<lmbrain_core::CodeSnapshotHead>, String> {
     let root = workspace_root(&state)?;
     Ok(lmbrain_core::read_code_history(&root))
 }
@@ -465,7 +486,10 @@ fn open_workspace_file(state: State<'_, AppState>, path: String) -> Result<(), S
     command.arg(&target);
     // explorer.exe gives a non-zero exit code also when it opens the file:
     // only a failure to start is an error.
-    command.spawn().map(|_| ()).map_err(|e| format!("Could not open {path}: {e}"))
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not open {path}: {e}"))
 }
 
 #[tauri::command(async)]
@@ -738,7 +762,8 @@ fn set_code_index_enabled(
     let settings = match scope.as_str() {
         "global" => state.code_index.set_enabled_globally(enabled)?,
         "workspace" => state.code_index.set_enabled_for(
-            root.as_deref().ok_or_else(|| "No workspace open".to_string())?,
+            root.as_deref()
+                .ok_or_else(|| "No workspace open".to_string())?,
             enabled,
         )?,
         other => return Err(format!("Unknown scope `{other}`: use global or workspace")),

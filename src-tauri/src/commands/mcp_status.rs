@@ -106,7 +106,10 @@ pub struct McpRegistrationStore(Mutex<Option<RegistrationRecord>>);
 
 impl McpRegistrationStore {
     pub fn set(&self, record: RegistrationRecord) {
-        *self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(record);
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(record);
     }
 
     /// The record, when it is the record of `root`.
@@ -144,8 +147,14 @@ pub fn register_host_files(dir: &Path, root: &Path, mcp_command: &str) -> Vec<Ho
                 .map(|error| format!("the Codex trust entry was not written: {error}"))
         });
     vec![
-        HostOutcome { host: "claude-code", error: claude },
-        HostOutcome { host: "codex", error: codex },
+        HostOutcome {
+            host: "claude-code",
+            error: claude,
+        },
+        HostOutcome {
+            host: "codex",
+            error: codex,
+        },
     ]
 }
 
@@ -167,26 +176,36 @@ pub fn status(
         .unwrap_or_else(|| root.to_string_lossy().into_owned());
     let command_resolves = command_resolves(&command);
 
-    let hosts: Vec<McpHostRegistration> = [("claude-code", CLAUDE_FILE), ("codex", CODEX_PROJECT_CONFIG_PATH)]
-        .into_iter()
-        .map(|(host, file)| {
-            let failure = record
-                .and_then(|record| record.hosts.iter().find(|outcome| outcome.host == host))
-                .and_then(|outcome| outcome.error.clone());
-            let (state, detail) = match failure {
-                Some(error) => (McpHostFileState::Failed, Some(error)),
-                None => match drift(root, host, &command, &root_arg) {
-                    Some(detail) => (McpHostFileState::Drifted, Some(detail)),
-                    None => (McpHostFileState::Written, None),
-                },
-            };
-            McpHostRegistration { host: host.into(), file: file.into(), state, detail }
-        })
-        .collect();
+    let hosts: Vec<McpHostRegistration> = [
+        ("claude-code", CLAUDE_FILE),
+        ("codex", CODEX_PROJECT_CONFIG_PATH),
+    ]
+    .into_iter()
+    .map(|(host, file)| {
+        let failure = record
+            .and_then(|record| record.hosts.iter().find(|outcome| outcome.host == host))
+            .and_then(|outcome| outcome.error.clone());
+        let (state, detail) = match failure {
+            Some(error) => (McpHostFileState::Failed, Some(error)),
+            None => match drift(root, host, &command, &root_arg) {
+                Some(detail) => (McpHostFileState::Drifted, Some(detail)),
+                None => (McpHostFileState::Written, None),
+            },
+        };
+        McpHostRegistration {
+            host: host.into(),
+            file: file.into(),
+            state,
+            detail,
+        }
+    })
+    .collect();
 
     let mut problems = Vec::new();
     if !command_resolves {
-        problems.push(format!("The command `{command}` does not resolve to an executable."));
+        problems.push(format!(
+            "The command `{command}` does not resolve to an executable."
+        ));
     }
     for host in &hosts {
         if let Some(detail) = &host.detail {
@@ -237,11 +256,19 @@ fn command_resolves(command: &str) -> bool {
 /// when it is. Only the `lmbrain-lite` entry is compared: the other keys of
 /// the two files belong to the operator.
 fn drift(root: &Path, host: &str, command: &str, root_arg: &str) -> Option<String> {
-    let file = if host == "codex" { CODEX_PROJECT_CONFIG_PATH } else { CLAUDE_FILE };
+    let file = if host == "codex" {
+        CODEX_PROJECT_CONFIG_PATH
+    } else {
+        CLAUDE_FILE
+    };
     let Ok(text) = std::fs::read_to_string(root.join(file)) else {
         return Some("the file is not there".into());
     };
-    let entry = if host == "codex" { codex_entry(&text) } else { claude_entry(&text) };
+    let entry = if host == "codex" {
+        codex_entry(&text)
+    } else {
+        claude_entry(&text)
+    };
     let Some((found_command, found_args)) = entry else {
         return Some("the lmbrain-lite entry is not there".into());
     };
@@ -261,7 +288,12 @@ fn claude_entry(text: &str) -> Option<(String, Vec<String>)> {
     let args = entry
         .get("args")
         .and_then(Value::as_array)
-        .map(|args| args.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .map(|args| {
+            args.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     Some((command, args))
 }
@@ -273,7 +305,12 @@ fn codex_entry(text: &str) -> Option<(String, Vec<String>)> {
     let args = entry
         .get("args")
         .and_then(Item::as_array)
-        .map(|args| args.iter().filter_map(|arg| arg.as_str()).map(str::to_string).collect())
+        .map(|args| {
+            args.iter()
+                .filter_map(|arg| arg.as_str())
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     Some((command, args))
 }
@@ -332,7 +369,9 @@ fn parse_connection(text: &str) -> Option<McpConnection> {
         client_version: text_of(client, "version"),
         started: value.get("started").and_then(Value::as_u64).unwrap_or(0),
         last_tool: text_of(last_call, "tool"),
-        last_call: last_call.and_then(|call| call.get("at")).and_then(Value::as_u64),
+        last_call: last_call
+            .and_then(|call| call.get("at"))
+            .and_then(Value::as_u64),
     })
 }
 
@@ -399,8 +438,8 @@ mod tests {
 
     use super::{
         codex_entry, codex_registration, host_of_client, mcp_registration, pid_alive,
-        read_connections, status, HostOutcome, McpHostFileState, McpRegistrationState, McpRegistrationStore,
-        RegistrationRecord, RUNTIME_DIR,
+        read_connections, status, HostOutcome, McpHostFileState, McpRegistrationState,
+        McpRegistrationStore, RegistrationRecord, RUNTIME_DIR,
     };
 
     /// A workspace with the two files written for a command that is a file.
@@ -413,8 +452,14 @@ mod tests {
         let record = RegistrationRecord {
             root: dir.path().to_path_buf(),
             hosts: vec![
-                HostOutcome { host: "claude-code", error: None },
-                HostOutcome { host: "codex", error: None },
+                HostOutcome {
+                    host: "claude-code",
+                    error: None,
+                },
+                HostOutcome {
+                    host: "codex",
+                    error: None,
+                },
             ],
             command,
         };
@@ -442,7 +487,11 @@ mod tests {
         assert!(status.command_resolves);
         assert!(status.problems.is_empty(), "{:?}", status.problems);
         assert_eq!(
-            status.hosts.iter().map(|host| host.host.as_str()).collect::<Vec<_>>(),
+            status
+                .hosts
+                .iter()
+                .map(|host| host.host.as_str())
+                .collect::<Vec<_>>(),
             ["claude-code", "codex"]
         );
         assert!(status.connections.is_empty());
@@ -451,11 +500,17 @@ mod tests {
     #[test]
     fn a_failed_host_is_degraded_with_its_reason() {
         let (dir, mut record) = registered();
-        record.hosts[1] = HostOutcome { host: "codex", error: Some("access denied".into()) };
+        record.hosts[1] = HostOutcome {
+            host: "codex",
+            error: Some("access denied".into()),
+        };
         let status = status(dir.path(), Some(&record), |_| true);
         assert_eq!(status.registration, McpRegistrationState::Degraded);
         assert_eq!(status.hosts[1].state, McpHostFileState::Failed);
-        assert_eq!(status.problems, [".codex/config.toml was not written: access denied"]);
+        assert_eq!(
+            status.problems,
+            [".codex/config.toml was not written: access denied"]
+        );
     }
 
     #[test]
@@ -469,7 +524,10 @@ mod tests {
         let drifted = status(dir.path(), Some(&record), |_| true);
         assert_eq!(drifted.registration, McpRegistrationState::Degraded);
         assert_eq!(drifted.hosts[0].state, McpHostFileState::Drifted);
-        assert_eq!(drifted.hosts[0].detail.as_deref(), Some("the command is `other`"));
+        assert_eq!(
+            drifted.hosts[0].detail.as_deref(),
+            Some("the command is `other`")
+        );
 
         fs::remove_file(dir.path().join(".codex/config.toml")).unwrap();
         fs::remove_file(dir.path().join(".mcp.json")).unwrap();
@@ -525,8 +583,16 @@ mod tests {
     #[test]
     fn a_stale_pid_is_dropped_and_its_file_deleted() {
         let dir = tempfile::tempdir().unwrap();
-        presence(dir.path(), 10, r#"{"pid":10,"started":100,"client":null,"last_call":null}"#);
-        presence(dir.path(), 11, r#"{"pid":11,"started":101,"client":null,"last_call":null}"#);
+        presence(
+            dir.path(),
+            10,
+            r#"{"pid":10,"started":100,"client":null,"last_call":null}"#,
+        );
+        presence(
+            dir.path(),
+            11,
+            r#"{"pid":11,"started":101,"client":null,"last_call":null}"#,
+        );
         presence(dir.path(), 12, "{ half a file");
         fs::write(dir.path().join(RUNTIME_DIR).join(".gitignore"), "*\n").unwrap();
 
@@ -561,7 +627,10 @@ mod tests {
         let entry = codex_entry(
             "[mcp_servers.lmbrain-lite]\ncommand = \"bin\"\nargs = [\"--root\", \"/ws\"]\n",
         );
-        assert_eq!(entry, Some(("bin".into(), vec!["--root".into(), "/ws".into()])));
+        assert_eq!(
+            entry,
+            Some(("bin".into(), vec!["--root".into(), "/ws".into()]))
+        );
         assert_eq!(codex_entry("[mcp_servers.other]\ncommand = \"x\"\n"), None);
     }
 

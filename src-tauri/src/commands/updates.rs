@@ -221,9 +221,7 @@ fn resolve_manifest_endpoint(token: &str) -> Result<String, UpdateBlocker> {
         Err(_) => return Err(UpdateBlocker::Offline),
     };
 
-    let release: Value = body
-        .into_json()
-        .map_err(|_| UpdateBlocker::Unexpected)?;
+    let release: Value = body.into_json().map_err(|_| UpdateBlocker::Unexpected)?;
     if release.get("tag_name").is_none() {
         return Err(UpdateBlocker::NoRelease);
     }

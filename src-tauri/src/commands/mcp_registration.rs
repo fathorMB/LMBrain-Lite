@@ -210,13 +210,11 @@ mod tests {
     fn a_worktree_gets_the_main_tree_tokensave_entry() {
         let root = tempfile::tempdir().unwrap();
         let worktree = tempfile::tempdir().unwrap();
-        let definition =
-            lmbrain_core::code_index::server_definition("/bin/tokensave", root.path());
+        let definition = lmbrain_core::code_index::server_definition("/bin/tokensave", root.path());
         crate::commands::code_index::tests_support::set_entry(root.path(), Some(definition));
         let path =
             register_mcp_server_in(worktree.path(), "lmbrain-lite-mcp", root.path()).unwrap();
-        let value: Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let value: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let entry = &value["mcpServers"]["tokensave"];
         assert!(lmbrain_core::code_index::is_owned_entry(entry));
         assert_eq!(entry["args"][2], root.path().to_string_lossy().as_ref());
@@ -229,7 +227,10 @@ mod tests {
         let value: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(value["otherKey"], 1);
         assert_eq!(value["mcpServers"]["github"]["command"], "gh-mcp");
-        assert_eq!(value["mcpServers"]["lmbrain-lite"]["command"], "lmbrain-lite-mcp");
+        assert_eq!(
+            value["mcpServers"]["lmbrain-lite"]["command"],
+            "lmbrain-lite-mcp"
+        );
     }
 
     #[test]
@@ -243,7 +244,10 @@ mod tests {
     fn replaces_a_non_object_root() {
         let out = build_mcp_config(Some("[]"), "lmbrain-lite-mcp", "/ws").unwrap();
         let value: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(value["mcpServers"]["lmbrain-lite"]["command"], "lmbrain-lite-mcp");
+        assert_eq!(
+            value["mcpServers"]["lmbrain-lite"]["command"],
+            "lmbrain-lite-mcp"
+        );
     }
 
     #[test]
@@ -328,7 +332,8 @@ mod tests {
         let config = build_mcp_config(None, &binary.to_string_lossy(), "/ws").unwrap();
         std::fs::write(dir.path().join(".mcp.json"), config).unwrap();
 
-        let resolved = resolve_mcp_command_for_root_from(dir.path(), "lmbrain-lite-mcp".to_string());
+        let resolved =
+            resolve_mcp_command_for_root_from(dir.path(), "lmbrain-lite-mcp".to_string());
 
         assert_eq!(resolved, binary.to_string_lossy());
     }

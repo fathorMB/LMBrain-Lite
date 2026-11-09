@@ -54,4 +54,3 @@ impl From<lmbrain_core::CoreError> for AppError {
         }
     }
 }
-

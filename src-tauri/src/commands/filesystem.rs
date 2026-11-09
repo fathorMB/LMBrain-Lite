@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use lmbrain_core::path::{PathError, PathGuard as CorePathGuard};
 pub use lmbrain_core::path::clean_path;
+use lmbrain_core::path::{PathError, PathGuard as CorePathGuard};
 
 use crate::errors::AppError;
 use crate::models::file::{DirEntry, FileContent};

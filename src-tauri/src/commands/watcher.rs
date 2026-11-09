@@ -201,7 +201,10 @@ mod tests {
     #[test]
     fn brain_replacement_and_markdown_artifacts_trigger_refresh() {
         let brain = Path::new("C:/workspace/.lmbrain-lite");
-        assert!(is_relevant_path(Path::new("C:/workspace/.lmbrain-lite"), brain));
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite"),
+            brain
+        ));
         assert!(is_relevant_path(
             Path::new("C:/workspace/.lmbrain-lite/specs/backlog/SPEC-001.md"),
             brain

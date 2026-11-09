@@ -470,7 +470,10 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
 
     let total = tasks.len();
     let done = tasks.iter().filter(|t| t.state == TaskState::Done).count();
-    let blocked = tasks.iter().filter(|t| t.state == TaskState::Blocked).count();
+    let blocked = tasks
+        .iter()
+        .filter(|t| t.state == TaskState::Blocked)
+        .count();
     Milestone {
         id,
         title,
@@ -551,7 +554,10 @@ fn project_name(root: &Path) -> String {
         {
             return heading.trim().to_string();
         }
-    } else if let Some(heading) = source.lines().find_map(|line| line.trim().strip_prefix("# ")) {
+    } else if let Some(heading) = source
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("# "))
+    {
         return heading.trim().to_string();
     }
     fallback
@@ -659,7 +665,11 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         kit_version: fs::read_to_string(root.join(KIT_DIR).join("VERSION"))
             .map(|v| v.trim().to_string())
             .unwrap_or_default(),
-        milestones: roadmap.milestones.iter().map(MilestoneSummary::from).collect(),
+        milestones: roadmap
+            .milestones
+            .iter()
+            .map(MilestoneSummary::from)
+            .collect(),
         active_milestone,
         next_milestone,
         open_tasks,
@@ -773,7 +783,9 @@ pub fn note_set(root: impl AsRef<Path>, text: &str, by: &str) -> Result<NoteSetO
         )));
     }
     if !text.is_empty() && text.trim().is_empty() {
-        return Err(LiteError::Invalid("text must contain a note; use an explicit empty string to clear it".into()));
+        return Err(LiteError::Invalid(
+            "text must contain a note; use an explicit empty string to clear it".into(),
+        ));
     }
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
@@ -789,7 +801,9 @@ pub fn note_set(root: impl AsRef<Path>, text: &str, by: &str) -> Result<NoteSetO
     // Parse and validate the complete candidate before replacing the prior hand-off.
     let candidate = Document::parse(&content)?;
     if candidate.body.trim() != text {
-        return Err(LiteError::Invalid("text did not round-trip in the candidate note".into()));
+        return Err(LiteError::Invalid(
+            "text did not round-trip in the candidate note".into(),
+        ));
     }
     let outcome = NoteSetOutcome {
         note: (!text.is_empty()).then(|| Note {
@@ -812,7 +826,10 @@ fn render_milestone_file(
     tasks: &[Task],
     created: &str,
 ) -> String {
-    let mut body = format!("# {id} — {title}\n\n## Outcome\n\n{}\n\n## Tasks\n\n", outcome.trim());
+    let mut body = format!(
+        "# {id} — {title}\n\n## Outcome\n\n{}\n\n## Tasks\n\n",
+        outcome.trim()
+    );
     for task in tasks {
         body.push_str(&render_task_line(task));
         body.push('\n');
@@ -836,7 +853,11 @@ fn validate_milestone(root: &Path, path: &Path) -> Result<Milestone, LiteError> 
         return Err(LiteError::Invalid(format!(
             "{}: {} (file retained for inspection)",
             path.display(),
-            diagnostics.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join("; ")
+            diagnostics
+                .iter()
+                .map(|d| d.message.as_str())
+                .collect::<Vec<_>>()
+                .join("; ")
         )));
     }
     Ok(milestone)
@@ -917,7 +938,11 @@ pub fn milestone_create(
         &input.by,
         Some(&id),
         "milestone",
-        &format!("created '{}' with {} tasks (proposed)", single_line(&input.title), tasks.len()),
+        &format!(
+            "created '{}' with {} tasks (proposed)",
+            single_line(&input.title),
+            tasks.len()
+        ),
     )?;
     render_roadmap_index(root)?;
 
@@ -961,7 +986,11 @@ pub fn milestone_set_status(
     let root = guard.root();
 
     let (path, mut document) = load_milestone_document(root, id)?;
-    let current = document.value("status").unwrap_or_default().trim().to_lowercase();
+    let current = document
+        .value("status")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
     if current == status {
         return validate_milestone(root, &path);
     }
@@ -1062,7 +1091,9 @@ pub fn task_add(
     let root = guard.root();
 
     let (path, mut document) = load_milestone_document(root, milestone_id)?;
-    let milestone_id = document.value("id").unwrap_or_else(|| milestone_id.to_string());
+    let milestone_id = document
+        .value("id")
+        .unwrap_or_else(|| milestone_id.to_string());
     let tasks = parse_tasks(&document.body);
     let next = tasks
         .iter()
@@ -1145,7 +1176,9 @@ pub fn task_set(
     let root = guard.root();
 
     let (path, mut document) = load_milestone_document(root, milestone_id)?;
-    let milestone_id = document.value("id").unwrap_or_else(|| milestone_id.to_string());
+    let milestone_id = document
+        .value("id")
+        .unwrap_or_else(|| milestone_id.to_string());
     let tasks = parse_tasks(&document.body);
     let existing = tasks
         .iter()
@@ -1154,7 +1187,11 @@ pub fn task_set(
         .ok_or_else(|| LiteError::NotFound(format!("task {task_id} in {milestone_id}")))?;
     let updated = Task {
         state,
-        reason: if state == TaskState::Blocked { reason.clone() } else { None },
+        reason: if state == TaskState::Blocked {
+            reason.clone()
+        } else {
+            None
+        },
         ..existing.clone()
     };
     let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
@@ -1192,7 +1229,10 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
         out.push_str("| Priority | ID | Milestone | Status | Tasks | Progress |\n| --- | --- | --- | --- | --- | --- |\n");
         for m in &roadmap.milestones {
             if m.malformed {
-                out.push_str(&format!("| ! | {} | **Malformed** | invalid file | unavailable | unavailable |\n", m.id));
+                out.push_str(&format!(
+                    "| ! | {} | **Malformed** | invalid file | unavailable | unavailable |\n",
+                    m.id
+                ));
                 continue;
             }
             let priority = if m.priority == u32::MAX {
@@ -1218,9 +1258,19 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
         out.push('\n');
         for m in &roadmap.milestones {
             if m.malformed {
-                out.push_str(&format!("## {} — Malformed milestone\n\nFile: `{}`\n\n", m.id, m.path));
-                for diagnostic in roadmap.diagnostics.iter().filter(|d| d.path.as_deref() == Some(m.path.as_str())) {
-                    out.push_str(&format!("> {}\n\n", diagnostic.message.replace('\n', "\n> ")));
+                out.push_str(&format!(
+                    "## {} — Malformed milestone\n\nFile: `{}`\n\n",
+                    m.id, m.path
+                ));
+                for diagnostic in roadmap
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.path.as_deref() == Some(m.path.as_str()))
+                {
+                    out.push_str(&format!(
+                        "> {}\n\n",
+                        diagnostic.message.replace('\n', "\n> ")
+                    ));
                 }
                 continue;
             }
@@ -1229,7 +1279,11 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
                 m.id,
                 m.title,
                 m.status,
-                if m.priority == u32::MAX { "-".to_string() } else { m.priority.to_string() },
+                if m.priority == u32::MAX {
+                    "-".to_string()
+                } else {
+                    m.priority.to_string()
+                },
                 m.id
             ));
             if !m.outcome.is_empty() {
@@ -1280,9 +1334,14 @@ mod tests {
         let dir = workspace();
         let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
         let broken = "---\nid: M-01\ntitle: broken: title\n---\n";
-        let error = write_milestone(dir.path(), &path, broken).unwrap_err().to_string();
+        let error = write_milestone(dir.path(), &path, broken)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(&path.display().to_string()), "{error}");
-        assert!(error.contains("Cannot parse") && error.contains("mapping values"), "{error}");
+        assert!(
+            error.contains("Cannot parse") && error.contains("mapping values"),
+            "{error}"
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), broken);
         let index = render_roadmap_index(dir.path()).unwrap();
         assert!(index.contains("**Malformed**"));
@@ -1319,10 +1378,12 @@ mod tests {
     fn parallel_creates_are_complete_and_serialized() {
         let dir = workspace();
         std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..8).map(|i| {
-                let dir = &dir;
-                scope.spawn(move || create(dir, &format!("Parallel: {i}"), &["One", "Two"]))
-            }).collect();
+            let handles: Vec<_> = (0..8)
+                .map(|i| {
+                    let dir = &dir;
+                    scope.spawn(move || create(dir, &format!("Parallel: {i}"), &["One", "Two"]))
+                })
+                .collect();
             for handle in handles {
                 let milestone = handle.join().unwrap();
                 assert!(!milestone.malformed);
@@ -1365,7 +1426,31 @@ mod tests {
 
     #[test]
     fn free_text_titles_round_trip() {
-        for title in ["Core: foundations", "# hash", "- dash", "[list]", "{map}", "*alias", "&anchor", "!tag", "%directive", "@name", "`code`", "'quote", "\"quote", "true", "false", "null", "~", "123", "2026-09-04", "a\\b", "two\nlines", " padded ", "ends\n"] {
+        for title in [
+            "Core: foundations",
+            "# hash",
+            "- dash",
+            "[list]",
+            "{map}",
+            "*alias",
+            "&anchor",
+            "!tag",
+            "%directive",
+            "@name",
+            "`code`",
+            "'quote",
+            "\"quote",
+            "true",
+            "false",
+            "null",
+            "~",
+            "123",
+            "2026-09-04",
+            "a\\b",
+            "two\nlines",
+            " padded ",
+            "ends\n",
+        ] {
             let dir = workspace();
             let milestone = create(&dir, title, &["One", "Two"]);
             assert_eq!(milestone.title, title);
@@ -1377,7 +1462,10 @@ mod tests {
             project.set("title", title);
             fs::write(dir.path().join(ROADMAP_PATH), project.render()).unwrap();
             let index = render_roadmap_index(dir.path()).unwrap();
-            assert_eq!(Document::parse(&index).unwrap().value("title").as_deref(), Some(title));
+            assert_eq!(
+                Document::parse(&index).unwrap().value("title").as_deref(),
+                Some(title)
+            );
         }
     }
 
@@ -1434,13 +1522,16 @@ mod tests {
 
         let m = milestone_set_status(dir.path(), "M-01", "approved", "operator", None).unwrap();
         assert_eq!(m.status, "approved");
-        let m = milestone_set_status(dir.path(), "M-1", "active", "lead", Some("starting")).unwrap();
+        let m =
+            milestone_set_status(dir.path(), "M-1", "active", "lead", Some("starting")).unwrap();
         assert_eq!(m.status, "active");
         let m = milestone_set_status(dir.path(), "M-01", "done", "lead", None).unwrap();
         assert_eq!(m.status, "done");
 
         let log = log_read(dir.path(), None);
-        assert!(log.iter().any(|e| e.message == "approved -> active: starting"));
+        assert!(log
+            .iter()
+            .any(|e| e.message == "approved -> active: starting"));
         assert!(milestone_set_status(dir.path(), "M-09", "done", "lead", None).is_err());
     }
 
@@ -1451,7 +1542,8 @@ mod tests {
         let task = task_add(dir.path(), "M-01", "second task", "lead").unwrap();
         assert_eq!(task.id, "T-02");
 
-        let error = task_set(dir.path(), "M-01", "T-02", TaskState::Blocked, None, "lead").unwrap_err();
+        let error =
+            task_set(dir.path(), "M-01", "T-02", TaskState::Blocked, None, "lead").unwrap_err();
         assert!(matches!(error, LiteError::Invalid(_)));
 
         let task = task_set(
@@ -1496,7 +1588,8 @@ mod tests {
         create(&dir, "A", &["a"]);
         create(&dir, "B", &["b"]);
         create(&dir, "C", &["c"]);
-        let order = milestones_reorder(dir.path(), &["M-03".into(), "M-01".into()], "operator").unwrap();
+        let order =
+            milestones_reorder(dir.path(), &["M-03".into(), "M-01".into()], "operator").unwrap();
         let ids: Vec<&str> = order.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["M-03", "M-01", "M-02"]);
         assert_eq!(order[0].priority, 1);
@@ -1507,7 +1600,10 @@ mod tests {
     fn note_round_trips_and_clears() {
         let dir = workspace();
         assert!(note_read(dir.path()).is_none());
-        let note = note_set(dir.path(), "  Watch the flaky test.  ", "lead").unwrap().note.unwrap();
+        let note = note_set(dir.path(), "  Watch the flaky test.  ", "lead")
+            .unwrap()
+            .note
+            .unwrap();
         assert_eq!(note.text, "Watch the flaky test.");
         assert_eq!(note.by.as_deref(), Some("lead"));
         assert!(note_set(dir.path(), "", "lead").unwrap().cleared);
@@ -1521,14 +1617,28 @@ mod tests {
         milestone_set_status(dir.path(), "M-01", "approved", "operator", None).unwrap();
         milestone_set_status(dir.path(), "M-01", "active", "lead", None).unwrap();
         task_set(dir.path(), "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
-        task_set(dir.path(), "M-02", "T-01", TaskState::Blocked, Some("later"), "lead").unwrap();
+        task_set(
+            dir.path(),
+            "M-02",
+            "T-01",
+            TaskState::Blocked,
+            Some("later"),
+            "lead",
+        )
+        .unwrap();
         note_set(dir.path(), "hello", "lead").unwrap();
 
         let digest = build_digest(dir.path());
         assert_eq!(digest.project, "Demo project");
         assert_eq!(digest.kit_version, "0.1.0");
-        assert_eq!(digest.active_milestone.as_ref().map(|m| m.id.as_str()), Some("M-01"));
-        assert_eq!(digest.next_milestone.as_ref().map(|m| m.id.as_str()), Some("M-02"));
+        assert_eq!(
+            digest.active_milestone.as_ref().map(|m| m.id.as_str()),
+            Some("M-01")
+        );
+        assert_eq!(
+            digest.next_milestone.as_ref().map(|m| m.id.as_str()),
+            Some("M-02")
+        );
         assert_eq!(digest.open_tasks.len(), 1);
         assert_eq!(digest.open_tasks[0].task_id, "T-02");
         assert_eq!(digest.blocked_tasks.len(), 1);
@@ -1536,7 +1646,10 @@ mod tests {
         assert_eq!((digest.total_tasks, digest.done_tasks), (3, 1));
         assert_eq!(digest.note.as_ref().map(|n| n.text.as_str()), Some("hello"));
         assert!(!digest.recent_log.is_empty());
-        assert!(digest.diagnostics.iter().all(|d| d.severity != DiagnosticSeverity::Error));
+        assert!(digest
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != DiagnosticSeverity::Error));
     }
 
     #[test]
@@ -1563,7 +1676,11 @@ mod tests {
         )
         .unwrap();
         let roadmap = read_roadmap(dir.path());
-        let codes: Vec<&str> = roadmap.diagnostics.iter().map(|d| d.code.as_str()).collect();
+        let codes: Vec<&str> = roadmap
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_str())
+            .collect();
         assert!(codes.contains(&"milestone-malformed"));
         assert!(codes.contains(&"milestone-status-invalid"));
         assert!(codes.contains(&"milestone-priority-invalid"));
