@@ -14,6 +14,11 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: true,
+    watch: {
+      // The Rust crates are not frontend sources. On Windows, cargo locks the
+      // files under target/ while it builds, and a watch on them stops Vite.
+      ignored: ["**/target/**", "**/src-tauri/**", "**/lmbrain-core/**", "**/lmbrain-mcp/**"],
+    },
   },
   build: {
     rollupOptions: {
