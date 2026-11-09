@@ -117,7 +117,7 @@ The app starts no agent. The operator runs `claude` in a terminal at the root of
 
 ## App pages
 
-Pulse · Wiki · Project Memory · Graph · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
+Pulse · Wiki · Project Memory · Roadmap · Dream Journal · Kit Feedback · Design · MCP · Repository · Environment · Skills
 
 - **Code Index** (0.2.3) is a card on **Environment**, with a chip on Pulse and a switch in Settings. The app finds the installed tokensave (configured path, `PATH`, usual install locations), runs `init` with no TTY, merges the brain scope into `.tokensave/config.json`, syncs, and writes the owned `tokensave` entry in each `.mcp.json`. When the binary is missing, the card shows the install commands. See `docs/agent-hosts.md`.
 - **Pulse** is computed from files (`build_digest`): active milestone, progress bar, blocked tasks, last log lines, agent note, diagnostics.

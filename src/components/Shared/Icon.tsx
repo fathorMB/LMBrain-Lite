@@ -27,7 +27,6 @@ const PATHS: Record<string, string> = {
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   wiki: '<path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
   memory: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m16 16 1.5 1.5L21 14"/>',
-  graph: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="17" r="2.2"/><circle cx="12" cy="13" r="2.2"/><path d="M12 7.2v3.6M10.3 14.5 6.7 15.7M13.7 14.5l3.6 1.2"/>',
   roadmap: '<path d="M4 20V4M4 5h12l-2 3 2 3H4"/>',
   dreams: '<path d="M21 13A8 8 0 1 1 11 3a6 6 0 0 0 10 10z"/>',
   feedback: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"/>',
