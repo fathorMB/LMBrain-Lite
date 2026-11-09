@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } from "../../lib/commands";
-import { LMBRAIN_MCP_TOOLS } from "../../lib/mcpCatalog";
-import { connectionHostLabel, describeLastCall, formatStartTime } from "../../lib/mcpStatus";
-import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
+import { getHarnessApprovalStatus, getHarnessDrift, getMcpOtherServers, getMcpToolCatalog, planHarnessConfiguration } from "../../lib/commands";
+import { connectionHostLabel, describeLastCall, formatStartTime, groupToolsByCategory } from "../../lib/mcpStatus";
+import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry, McpServerEntry, McpToolEntry } from "../../types";
 import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
 
 // The app registers the server for both hosts on every open (#31), also
@@ -23,6 +22,11 @@ export function McpView() {
   const [approval, setApproval] = useState<HarnessApprovalStatus | null>(null);
   const [drift, setDrift] = useState<HarnessDriftEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The tools come from the registry of the sidecar (#34): the same names
+  // and the same text that the agent sees in `tools/list`.
+  const [tools, setTools] = useState<McpToolEntry[] | null>(null);
+  const [servers, setServers] = useState<McpServerEntry[]>([]);
+  const toolGroups = useMemo(() => groupToolsByCategory(tools ?? []), [tools]);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,6 +44,36 @@ export function McpView() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMcpToolCatalog()
+      .then((catalog) => {
+        if (!cancelled) setTools(catalog ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setTools([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The registration files change when the app registers the servers
+  // again, thus the list is read again with each new MCP status.
+  useEffect(() => {
+    let cancelled = false;
+    getMcpOtherServers()
+      .then((list) => {
+        if (!cancelled) setServers(list ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setServers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mcpStatus]);
 
   const approvalKind = approval?.state === "approved" ? "approved" : approval?.state === "stale" ? "warn" : approval?.state === "approval-required" ? "proposed" : "neutral";
 
@@ -125,30 +159,68 @@ export function McpView() {
             )}
           </Card>
           <Card className="lt-tw">
-            <Eyebrow>Tools the agent sees</Eyebrow>
-            <table className="lt-table">
-              <thead>
-                <tr>
-                  <th>Tool</th>
-                  <th>Does</th>
-                </tr>
-              </thead>
-              <tbody>
-                {LMBRAIN_MCP_TOOLS.map((tool) => (
-                  <tr key={tool.name}>
-                    <td className="lt-id">{tool.name}</td>
-                    <td>
-                      {tool.description}
-                      {tool.category !== "Lite" && (
-                        <span className="lt-dim" style={{ marginLeft: 8, fontSize: 11 }}>
-                          {tool.category}
-                        </span>
-                      )}
-                    </td>
+            <Eyebrow>Tools the agent sees{tools && tools.length > 0 ? ` · ${tools.length}` : ""}</Eyebrow>
+            {tools && tools.length === 0 ? (
+              <Empty>The tool list of the sidecar is not available.</Empty>
+            ) : (
+              <table className="lt-table">
+                <thead>
+                  <tr>
+                    <th>Tool</th>
+                    <th>Does</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {toolGroups.map((group) => (
+                    <Fragment key={group.category}>
+                      <tr className="lt-table-group">
+                        <td colSpan={2}>
+                          {group.category} · {group.tools.length}
+                        </td>
+                      </tr>
+                      {group.tools.map((tool) => (
+                        <tr key={tool.name}>
+                          <td className="lt-id">{tool.name}</td>
+                          <td>
+                            <span className="lt-clamp" title={tool.description}>
+                              {tool.description}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+          <Card>
+            <Eyebrow>Other MCP servers in this workspace</Eyebrow>
+            <p className="lt-muted" style={{ fontSize: 12.5, margin: "0 0 8px" }}>
+              Read from <code>.mcp.json</code> and <code>.codex/config.toml</code>. The app does not start these servers, thus it shows no tools for them.
+            </p>
+            {servers.length > 0 ? (
+              <div className="lt-list">
+                {servers.map((server) => (
+                  <div className="lt-item" key={`${server.file}:${server.name}`}>
+                    <div className="lt-item-grow" style={{ minWidth: 0 }}>
+                      <div className="lt-item-t">
+                        {server.name}
+                        <span className="lt-dim"> · {HOST_LABELS[server.host] ?? server.host}</span>
+                      </div>
+                      <div className="lt-item-s lt-mono" style={{ overflowWrap: "anywhere" }} title={server.file}>
+                        {[server.command || "no command", ...server.args].join(" ")}
+                      </div>
+                    </div>
+                    <Pill kind={server.written_by === "app" ? "approved" : "neutral"}>
+                      {server.written_by === "app" ? `app · ${server.purpose ?? "written by the app"}` : "operator"}
+                    </Pill>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            ) : (
+              <Empty>No other MCP server is registered.</Empty>
+            )}
           </Card>
         </div>
         <div className="lt-stack">

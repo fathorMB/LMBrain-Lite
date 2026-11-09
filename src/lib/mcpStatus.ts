@@ -1,4 +1,4 @@
-import type { McpConnection, McpStatus } from "../types";
+import type { McpConnection, McpStatus, McpToolEntry } from "../types";
 
 // The MCP chip of the top bar (#32): the registration state first, then the
 // live connections of the sidecar.
@@ -68,4 +68,23 @@ export function describeMcpChip(status: McpStatus | null, nowSeconds: number): M
     return { tone: "good", label: `MCP · ${status.connections.length} connected`, lines: connected };
   }
   return { tone: "idle", label: "MCP idle", lines: ["Registered for Claude Code and Codex.", ...connected] };
+}
+
+export interface McpToolGroup {
+  category: string;
+  tools: McpToolEntry[];
+}
+
+/**
+ * The tools by category (#34). The categories come in the order of their
+ * first tool in the registry, and the tools keep the registry order.
+ */
+export function groupToolsByCategory(tools: McpToolEntry[]): McpToolGroup[] {
+  const groups: McpToolGroup[] = [];
+  for (const tool of tools) {
+    const group = groups.find((candidate) => candidate.category === tool.category);
+    if (group) group.tools.push(tool);
+    else groups.push({ category: tool.category, tools: [tool] });
+  }
+  return groups;
 }

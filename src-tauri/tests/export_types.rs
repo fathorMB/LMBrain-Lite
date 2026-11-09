@@ -19,6 +19,7 @@ use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
+use lmbrain_lib::commands::mcp_catalog::{McpServerEntry, McpServerWriter, McpToolEntry};
 use lmbrain_lib::commands::mcp_status::{
     McpConnection, McpHostFileState, McpHostRegistration, McpRegistrationState, McpStatus,
 };
@@ -95,6 +96,10 @@ fn generate_typescript() -> String {
         McpHostRegistration::decl(),
         McpConnection::decl(),
         McpStatus::decl(),
+        // MCP tool catalog and other servers (#34)
+        McpToolEntry::decl(),
+        McpServerWriter::decl(),
+        McpServerEntry::decl(),
         // Core insights (#21)
         ActorCount::decl(),
         ActivityBucket::decl(),
@@ -155,6 +160,22 @@ fn generate_typescript() -> String {
     out
 }
 
+/// The tool catalog of the sidecar as a TypeScript module, for the `?mock`
+/// UI (#34). The real app reads the catalog with `mcp_tool_catalog`; the
+/// mock has no backend, and a hand-made copy would go out of date.
+const MOCK_TOOL_CATALOG: &str = "src/dev/mcpToolCatalog.generated.ts";
+
+fn generate_mock_tool_catalog() -> String {
+    let catalog = lmbrain_lib::commands::mcp_catalog::tool_catalog();
+    let json = serde_json::to_string_pretty(&catalog).expect("the catalog is plain data");
+    format!(
+        "// ─── Generated from lmbrain-mcp/src/registry.rs ───\n\
+         // DO NOT EDIT DIRECTLY. Run `cargo test --test export_types -- --ignored` to regenerate.\n\n\
+         import type {{ McpToolEntry }} from \"../types\";\n\n\
+         export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = {json};\n"
+    )
+}
+
 #[test]
 #[ignore = "Regenerates src/types/generated.ts; run explicitly when updating bindings."]
 fn export_typescript_types() {
@@ -165,6 +186,22 @@ fn export_typescript_types() {
         .to_path_buf();
     let target = root.join("src/types/generated.ts");
     std::fs::write(&target, &ts_content).expect("Failed to write generated.ts");
+    std::fs::write(root.join(MOCK_TOOL_CATALOG), generate_mock_tool_catalog())
+        .expect("Failed to write the mock tool catalog");
+}
+
+#[test]
+fn mock_tool_catalog_is_in_sync() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let existing = std::fs::read_to_string(root.join(MOCK_TOOL_CATALOG)).unwrap_or_default();
+    assert_eq!(
+        existing.replace("\r\n", "\n"),
+        generate_mock_tool_catalog(),
+        "The mock tool catalog ({MOCK_TOOL_CATALOG}) is out of date. Run `cargo test --test export_types -- --ignored` to regenerate."
+    );
 }
 
 #[test]

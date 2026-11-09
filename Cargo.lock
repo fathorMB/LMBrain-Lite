@@ -2030,6 +2030,7 @@ dependencies = [
  "keyring",
  "libc",
  "lmbrain-core",
+ "lmbrain-lite-mcp",
  "log",
  "notify",
  "once_cell",

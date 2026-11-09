@@ -23,7 +23,9 @@ import type {
   HarnessApprovalStatus,
   HarnessConfigurationPlan,
   HarnessDriftEntry,
+  McpServerEntry,
   McpStatus,
+  McpToolEntry,
   HarnessStatus,
   HarnessUpdateRequest,
   HarnessUpdateResult,
@@ -266,6 +268,16 @@ export async function getHarnessDrift(): Promise<HarnessDriftEntry[]> {
 /** The registration state and the live connections of the MCP sidecar (#32). */
 export async function getMcpStatus(): Promise<McpStatus> {
   return invoke("mcp_status");
+}
+
+/** The tools of the sidecar, from its registry, in registry order (#34). */
+export async function getMcpToolCatalog(): Promise<McpToolEntry[]> {
+  return invoke("mcp_tool_catalog");
+}
+
+/** The other MCP servers in the registration files of the workspace (#34). */
+export async function getMcpOtherServers(): Promise<McpServerEntry[]> {
+  return invoke("mcp_other_servers");
 }
 
 // ─── Code Index (0.2.3) ──────────────────────────────────────────
