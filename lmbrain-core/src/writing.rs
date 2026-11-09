@@ -1,0 +1,392 @@
+//! The writing contract (0.2.3) and a small checker for its mechanical rules.
+//!
+//! The agents talk to the operator in Italian or English. All text that they
+//! write into the brain, the code and its comments is in ASD-STE100
+//! Simplified Technical English. A full STE check needs the STE dictionary,
+//! so this module checks only the rules that a program can find without it.
+//! The checker gives warnings. It never stops a write.
+
+use serde::{Deserialize, Serialize};
+
+/// The two sentences that every session receives in the digest.
+pub const WRITING_RULES: &str = "Talk to the operator in Italian or English: use the language of the operator's last message, or English for other languages. Write all brain text, code, code comments, documentation, commit messages and pull requests in ASD-STE100 Simplified Technical English, as .lmbrain-lite/WRITING.md tells.";
+
+/// The sentence that the sidecar adds to the description of each free-text parameter.
+pub const PARAMETER_RULE: &str = "Write in ASD-STE100 Simplified Technical English (see .lmbrain-lite/WRITING.md).";
+
+/// Maximum words in a descriptive sentence.
+pub const MAX_DESCRIPTIVE_WORDS: usize = 25;
+/// Maximum words in a procedural sentence (an instruction, a task line).
+pub const MAX_PROCEDURAL_WORDS: usize = 20;
+/// Maximum sentences in one paragraph.
+pub const MAX_PARAGRAPH_SENTENCES: usize = 6;
+
+/// Words that show Italian text. The list contains no word that is also a
+/// usual English word.
+const ITALIAN_MARKERS: &[&str] = &[
+    "il", "lo", "gli", "di", "del", "della", "delle", "dei", "degli", "che", "non", "per",
+    "sono", "questo", "questa", "questi", "anche", "nel", "nella", "alla", "alle", "dal",
+    "dalla", "sulla", "sul", "una", "uno", "quando", "dove", "perché", "perche", "però",
+    "fatto", "fatta", "aggiunto", "aggiunta", "corretto", "ancora", "dopo", "prima",
+    "tutti", "tutte", "ogni", "essere", "viene", "vengono", "deve", "devono", "può", "puo",
+];
+
+/// Past participles that are not regular (`-ed`) and are frequent in technical text.
+const IRREGULAR_PARTICIPLES: &[&str] = &[
+    "built", "done", "made", "written", "given", "taken", "found", "sent", "set", "run",
+    "known", "shown", "seen", "kept", "left", "put", "read", "held", "begun", "broken",
+    "chosen", "driven", "frozen", "hidden", "split", "spent", "thrown", "rebuilt", "rewritten",
+    "reset", "rerun", "built-in",
+];
+
+/// Words that end in `-ed` but are not participles after `is` or `are`.
+const NOT_PARTICIPLES: &[&str] = &["red", "need", "feed", "seed", "speed", "bed", "shed"];
+
+/// The kind of text, which sets the sentence limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextKind {
+    /// Descriptions, notes, findings, log lines.
+    Descriptive,
+    /// Instructions and task lines.
+    Procedural,
+}
+
+/// The rule that a warning is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WritingRule {
+    /// The text is not in English. This is a violation of the contract.
+    NotEnglish,
+    /// A sentence has too many words.
+    LongSentence,
+    /// A paragraph has too many sentences.
+    LongParagraph,
+    /// A sentence can be in the passive voice.
+    PassiveVoice,
+}
+
+/// One warning from the checker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WritingWarning {
+    pub rule: WritingRule,
+    /// The argument that contains the text, for example `message` or `tasks[2]`.
+    pub field: String,
+    /// The start of the text that has the problem.
+    pub excerpt: String,
+    pub hint: String,
+}
+
+/// Check one text. The result is sorted: the `not-english` warning is first.
+pub fn check_text(field: &str, text: &str, kind: TextKind) -> Vec<WritingWarning> {
+    let prose = strip_non_prose(text);
+    let mut out = Vec::new();
+
+    let words = words(&prose);
+    let markers = words
+        .iter()
+        .filter(|word| {
+            let lower = word.to_lowercase();
+            ITALIAN_MARKERS.contains(&lower.as_str())
+                || lower.chars().any(|c| matches!(c, 'à' | 'è' | 'é' | 'ì' | 'ò' | 'ù'))
+        })
+        .count();
+    if words.len() >= 3 && markers >= 2 && markers * 100 >= words.len() * 12 {
+        out.push(WritingWarning {
+            rule: WritingRule::NotEnglish,
+            field: field.into(),
+            excerpt: excerpt(&prose),
+            hint: "This text is not in English. The contract is mandatory: write it again in ASD-STE100 Simplified Technical English with a follow-up write.".into(),
+        });
+    }
+
+    let limit = match kind {
+        TextKind::Descriptive => MAX_DESCRIPTIVE_WORDS,
+        TextKind::Procedural => MAX_PROCEDURAL_WORDS,
+    };
+    for paragraph in paragraphs(&prose) {
+        let sentences = sentences(&paragraph);
+        let prose_sentences = sentences
+            .iter()
+            .filter(|sentence| !is_list_item(sentence))
+            .count();
+        if prose_sentences > MAX_PARAGRAPH_SENTENCES {
+            out.push(WritingWarning {
+                rule: WritingRule::LongParagraph,
+                field: field.into(),
+                excerpt: excerpt(&paragraph),
+                hint: format!(
+                    "This paragraph has {prose_sentences} sentences. Use a maximum of {MAX_PARAGRAPH_SENTENCES}, or use a vertical list."
+                ),
+            });
+        }
+        for sentence in &sentences {
+            let count = words_of(sentence);
+            if count > limit {
+                out.push(WritingWarning {
+                    rule: WritingRule::LongSentence,
+                    field: field.into(),
+                    excerpt: excerpt(sentence),
+                    hint: format!(
+                        "This sentence has {count} words. Use a maximum of {limit}: one topic or one instruction in each sentence."
+                    ),
+                });
+            }
+            if is_passive(sentence) {
+                out.push(WritingWarning {
+                    rule: WritingRule::PassiveVoice,
+                    field: field.into(),
+                    excerpt: excerpt(sentence),
+                    hint: "This sentence can be in the passive voice. Use the active voice when you know who does the action.".into(),
+                });
+            }
+        }
+    }
+
+    out.sort_by(|a, b| a.rule.cmp(&b.rule));
+    out
+}
+
+/// Remove the parts of a text that are not prose: fenced code, inline code,
+/// URLs, paths, identifiers with `::`, and Markdown link targets.
+fn strip_non_prose(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_fence = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            out.push('\n');
+            continue;
+        }
+        if in_fence {
+            out.push('\n');
+            continue;
+        }
+        let mut cleaned = String::new();
+        let mut in_code = false;
+        for c in line.chars() {
+            if c == '`' {
+                in_code = !in_code;
+                if !in_code {
+                    cleaned.push_str(" CODE ");
+                }
+                continue;
+            }
+            if !in_code {
+                cleaned.push(c);
+            }
+        }
+        let tokens = cleaned
+            .split_whitespace()
+            .map(|token| {
+                let core = token.trim_matches(|c: char| !c.is_alphanumeric());
+                let technical = token.contains("://")
+                    || token.contains('/')
+                    || token.contains('\\')
+                    || token.contains("::")
+                    || token.contains('_')
+                    || (core.contains('.') && !core.ends_with('.'));
+                if technical {
+                    let trailing: String = token
+                        .chars()
+                        .rev()
+                        .take_while(|c| matches!(c, '.' | '!' | '?' | ',' | ';' | ':'))
+                        .collect();
+                    format!("PATH{}", trailing.chars().rev().collect::<String>())
+                } else {
+                    token.to_string()
+                }
+            })
+            .collect::<Vec<_>>();
+        out.push_str(&tokens.join(" "));
+        out.push('\n');
+    }
+    out
+}
+
+fn paragraphs(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !current.trim().is_empty() {
+                out.push(std::mem::take(&mut current));
+            }
+            current.clear();
+        } else {
+            current.push_str(line);
+            current.push('\n');
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// Split a paragraph into sentences. A line that is a list item or a
+/// heading is a sentence of its own.
+fn sentences(paragraph: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for line in paragraph.lines() {
+        let trimmed = line.trim();
+        let starts_item = is_list_item(trimmed) || trimmed.starts_with('#');
+        if starts_item && !current.trim().is_empty() {
+            out.push(std::mem::take(&mut current));
+        }
+        let chars: Vec<char> = trimmed.chars().collect();
+        for (index, c) in chars.iter().enumerate() {
+            current.push(*c);
+            let at_end = index + 1 == chars.len();
+            let next_is_space = chars.get(index + 1).is_some_and(|n| n.is_whitespace());
+            if matches!(c, '.' | '!' | '?') && (at_end || next_is_space) {
+                out.push(std::mem::take(&mut current));
+            }
+        }
+        current.push(' ');
+        if starts_item && !current.trim().is_empty() {
+            out.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current);
+    }
+    out.into_iter()
+        .map(|sentence| sentence.trim().to_string())
+        .filter(|sentence| words_of(sentence) > 0)
+        .collect()
+}
+
+fn is_list_item(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    trimmed.starts_with("- ")
+        || trimmed.starts_with("* ")
+        || trimmed.starts_with("+ ")
+        || trimmed
+            .split_once(". ")
+            .is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|token| token.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+        .filter(|token| token.chars().any(char::is_alphabetic))
+        .map(str::to_string)
+        .collect()
+}
+
+fn words_of(text: &str) -> usize {
+    words(text).len()
+}
+
+fn is_passive(sentence: &str) -> bool {
+    let words: Vec<String> = words(sentence).iter().map(|word| word.to_lowercase()).collect();
+    words.windows(2).any(|pair| {
+        let auxiliary = matches!(
+            pair[0].as_str(),
+            "is" | "are" | "was" | "were" | "be" | "been" | "being"
+        );
+        let participle = (pair[1].ends_with("ed")
+            && pair[1].len() > 3
+            && !NOT_PARTICIPLES.contains(&pair[1].as_str()))
+            || IRREGULAR_PARTICIPLES.contains(&pair[1].as_str());
+        auxiliary && participle
+    })
+}
+
+fn excerpt(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() <= 12 {
+        words.join(" ")
+    } else {
+        format!("{} …", words[..12].join(" "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules(text: &str, kind: TextKind) -> Vec<WritingRule> {
+        check_text("message", text, kind)
+            .into_iter()
+            .map(|warning| warning.rule)
+            .collect()
+    }
+
+    #[test]
+    fn compliant_ste_has_no_warnings() {
+        let text = "Add the tokensave entry to the MCP file. Run the tests. The tests pass.";
+        assert!(rules(text, TextKind::Procedural).is_empty());
+        let note = "The index is ready.\n\n- Sync runs when the app opens the workspace.\n- The agent reads the brain documents.";
+        assert!(rules(note, TextKind::Descriptive).is_empty());
+    }
+
+    #[test]
+    fn italian_text_is_flagged_first() {
+        let warnings = check_text(
+            "message",
+            "Ho aggiunto il controllo della lingua e sono stati corretti i test per il sidecar.",
+            TextKind::Descriptive,
+        );
+        assert_eq!(warnings[0].rule, WritingRule::NotEnglish);
+        assert_eq!(warnings[0].field, "message");
+        assert!(rules("Corretto il bug nella pagina di login", TextKind::Descriptive)
+            .contains(&WritingRule::NotEnglish));
+    }
+
+    #[test]
+    fn english_with_a_short_word_in_common_is_not_flagged() {
+        assert!(!rules("Fix the bug in the login page and add a test.", TextKind::Procedural)
+            .contains(&WritingRule::NotEnglish));
+    }
+
+    #[test]
+    fn long_sentences_use_the_limit_of_the_kind() {
+        let twenty_two = "Add the new check to the sidecar so that every tool that writes text gives a warning when the text is long.";
+        assert_eq!(words_of(twenty_two), 22);
+        assert!(rules(twenty_two, TextKind::Procedural).contains(&WritingRule::LongSentence));
+        assert!(!rules(twenty_two, TextKind::Descriptive).contains(&WritingRule::LongSentence));
+    }
+
+    #[test]
+    fn long_paragraphs_are_flagged_but_lists_are_not() {
+        let paragraph = "One. Two. Three. Four. Five. Six. Seven.";
+        assert!(rules(paragraph, TextKind::Descriptive).contains(&WritingRule::LongParagraph));
+        let list = "- One.\n- Two.\n- Three.\n- Four.\n- Five.\n- Six.\n- Seven.";
+        assert!(!rules(list, TextKind::Descriptive).contains(&WritingRule::LongParagraph));
+    }
+
+    #[test]
+    fn passive_voice_is_a_hint() {
+        assert!(rules("The file was written by the app.", TextKind::Descriptive)
+            .contains(&WritingRule::PassiveVoice));
+        assert!(rules("The index is rebuilt on open.", TextKind::Descriptive)
+            .contains(&WritingRule::PassiveVoice));
+        assert!(!rules("The app writes the file.", TextKind::Descriptive)
+            .contains(&WritingRule::PassiveVoice));
+        assert!(!rules("The LED is red.", TextKind::Descriptive).contains(&WritingRule::PassiveVoice));
+    }
+
+    #[test]
+    fn code_spans_and_paths_are_not_words() {
+        let text = "Read `lmbrain_core::code_index::apply_mcp_entry` and `.lmbrain-lite/knowledge/architecture/overview.md` then src/commands/mcp_registration.rs first.";
+        assert!(words_of(&strip_non_prose(text)) < 8);
+        assert!(rules(text, TextKind::Procedural).is_empty());
+        let fenced = "Run this:\n```\nquesto è codice che non conta per il controllo della lingua\n```";
+        assert!(rules(fenced, TextKind::Procedural).is_empty());
+    }
+
+    #[test]
+    fn excerpts_are_short() {
+        let long = "word ".repeat(40);
+        let warnings = check_text("brief", &long, TextKind::Descriptive);
+        let warning = warnings
+            .iter()
+            .find(|warning| warning.rule == WritingRule::LongSentence)
+            .unwrap();
+        assert!(warning.excerpt.ends_with('…'));
+        assert_eq!(warning.field, "brief");
+    }
+}
