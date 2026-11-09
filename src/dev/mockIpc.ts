@@ -1,4 +1,5 @@
 import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
+import { codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "./codeAnalysisFixture";
 const visualFeedback = {
   schema_version: "1",
   path: ".lmbrain/reports/lmbrain-kit-feedback.md",
@@ -207,6 +208,10 @@ export function installMockIpc() {
       case "get_git_info": return { branch: "feat/login", is_clean: false, current_commit: "a41c9e2" };
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
+      case "get_code_history": return codeHistoryFixture();
+      case "get_code_snapshot": return codeSnapshotFixture(typeof a.milestone === "string" ? a.milestone : null);
+      case "get_code_note": return codeNoteFixture(typeof a.milestone === "string" ? a.milestone : null);
+      case "open_workspace_file": return null;
       case "get_insights": return {
         generated_at: "2026-09-05T12:00",
         activity: { buckets: [

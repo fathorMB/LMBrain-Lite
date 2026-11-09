@@ -6,6 +6,8 @@ import { Icon } from "../Shared/Icon";
 import { KitMigrationCard } from "./KitMigrationCard";
 import { TakeoverCard } from "./TakeoverCard";
 import { CodeIndexChip } from "../CodeIndex/CodeIndexCard";
+import { CodePulseCard } from "../CodeAnalysis/CodeLinks";
+import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
 
 export function ProjectPulse() {
   const { state, approveMilestone, navigateTo } = useWorkspace();
@@ -26,6 +28,12 @@ export function ProjectPulse() {
       <KitMigrationCard />
       <TakeoverCard />
       <CodeIndexChip onOpen={() => navigateTo("environment")} />
+      <CodePulseCard
+        onOpen={(milestone) => {
+          setCodeAnalysisTarget(milestone);
+          navigateTo("code-analysis");
+        }}
+      />
       <div className="lt-grid lt-g3">
         <Card accent active={Boolean(active)}>
           <Eyebrow>Active milestone</Eyebrow>

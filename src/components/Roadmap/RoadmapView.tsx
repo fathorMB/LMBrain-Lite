@@ -4,10 +4,14 @@ import type { Milestone } from "../../types";
 import { Card, Empty, Eyebrow, Pill, ProgressBar } from "../Shared/Card";
 import { TaskList } from "../Shared/ProjectBits";
 import { Icon } from "../Shared/Icon";
+import { MilestoneCodeLine } from "../CodeAnalysis/CodeLinks";
+import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
+import { useCodeHistory } from "../CodeAnalysis/useCodeAnalysis";
 import "./roadmap.css";
 
 export function RoadmapView() {
-  const { state, approveMilestone, reorderMilestones } = useWorkspace();
+  const { state, approveMilestone, reorderMilestones, navigateTo } = useWorkspace();
+  const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -147,6 +151,14 @@ export function RoadmapView() {
             {expanded && (
               <div className="lt-ms-body">
                 <TaskList tasks={m.tasks} milestoneId={m.id} empty="This milestone has no tasks." />
+                <MilestoneCodeLine
+                  milestone={m.id}
+                  heads={codeHeads}
+                  onOpen={(milestone) => {
+                    setCodeAnalysisTarget(milestone);
+                    navigateTo("code-analysis");
+                  }}
+                />
                 <div className="lt-dim lt-mono" style={{ fontSize: 11, marginTop: 10 }}>
                   {m.path}
                   {m.updated ? ` · updated ${m.updated}` : ""}

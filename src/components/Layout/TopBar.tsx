@@ -10,6 +10,7 @@ const TITLES: Record<AppView, [string, string]> = {
   wiki: ["Wiki", "knowledge/, milestones/, skills/ and root documents"],
   memory: ["Project Memory", "Evidence-backed facts about inspected external repositories · read-only"],
   roadmap: ["Roadmap", "Approve and order milestones · the agent does the rest"],
+  "code-analysis": ["Code analysis", "How the code grows, where the risk is, and what the lead says about it"],
   insights: ["Insights", "How the work is going over time, from the log · every number says what it rests on"],
   dreams: ["Dream Journal", "Tentative observations from invited dreaming sessions"],
   feedback: ["Kit Feedback", "What the agent noticed about LMBrain Lite itself"],
