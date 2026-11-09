@@ -167,6 +167,11 @@ export async function getCodeNote(milestone?: string): Promise<CodeNote | null> 
   return invoke("get_code_note", { milestone: milestone ?? null });
 }
 
+/** Opens an evidence file of a Project Memory record in the local copy of its repository (#42). */
+export async function openMemoryEvidence(memoryId: string, path: string): Promise<void> {
+  return invoke("open_memory_evidence", { memoryId, path });
+}
+
 /** Opens a file of the workspace in the program that the system uses for it. */
 export async function openWorkspaceFile(path: string): Promise<void> {
   return invoke("open_workspace_file", { path });

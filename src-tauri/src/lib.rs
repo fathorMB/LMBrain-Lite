@@ -476,6 +476,24 @@ fn open_workspace_file(state: State<'_, AppState>, path: String) -> Result<(), S
     if !target.is_file() {
         return Err(format!("{path} is not a file"));
     }
+    open_with_system(&target, &path)
+}
+
+/// Opens an evidence file of a Project Memory record in the local copy of
+/// its repository (#42). Only a path that the record lists as evidence.
+#[tauri::command(async)]
+fn open_memory_evidence(
+    state: State<'_, AppState>,
+    memory_id: String,
+    path: String,
+) -> Result<(), String> {
+    let root = workspace_root(&state)?;
+    let target = commands::memory_evidence::evidence_target(&root, &memory_id, &path)?;
+    open_with_system(&target, &path)
+}
+
+/// Opens a file in the program that the system uses for it.
+fn open_with_system(target: &Path, label: &str) -> Result<(), String> {
     let mut command = if cfg!(windows) {
         std::process::Command::new("explorer")
     } else if cfg!(target_os = "macos") {
@@ -483,13 +501,13 @@ fn open_workspace_file(state: State<'_, AppState>, path: String) -> Result<(), S
     } else {
         std::process::Command::new("xdg-open")
     };
-    command.arg(&target);
+    command.arg(target);
     // explorer.exe gives a non-zero exit code also when it opens the file:
     // only a failure to start is an error.
     command
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Could not open {path}: {e}"))
+        .map_err(|e| format!("Could not open {label}: {e}"))
 }
 
 #[tauri::command(async)]
@@ -936,6 +954,7 @@ pub fn run() {
             get_code_snapshot,
             get_code_note,
             open_workspace_file,
+            open_memory_evidence,
             get_design_mockups,
             read_design_mockup_html,
             read_design_mockup_preview_html,

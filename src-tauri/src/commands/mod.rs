@@ -14,6 +14,7 @@ pub mod harnesses;
 pub mod mcp_catalog;
 pub mod mcp_registration;
 pub mod mcp_status;
+pub mod memory_evidence;
 pub mod parser;
 pub mod process;
 pub mod snapshot;
