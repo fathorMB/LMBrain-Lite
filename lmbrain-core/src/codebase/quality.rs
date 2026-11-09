@@ -68,7 +68,7 @@ fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
         .unwrap_or(fallback)
 }
 
-fn open(path: &Path) -> Result<Connection, String> {
+pub(crate) fn open(path: &Path) -> Result<Connection, String> {
     let read_only = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let usable = |connection: Connection| {
         connection

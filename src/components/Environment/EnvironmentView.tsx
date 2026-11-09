@@ -1,171 +1,161 @@
 import "./EnvironmentView.css";
 import { useCallback, useEffect, useState } from "react";
-import { getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration } from "../../lib/commands";
-import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry } from "../../types";
-import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
-import { CodeIndexCard } from "../CodeIndex/CodeIndexCard";
+import { codeIndexSync, getGitVersion, getHarnessApprovalStatus, getHarnessDrift, planHarnessConfiguration, probeHarnesses } from "../../lib/commands";
+import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry, HarnessStatus } from "../../types";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import { useCodeIndexStatus } from "../CodeIndex/useCodeIndex";
+import { RefreshButton } from "../RefreshButton";
+import { CodeIndexPanel, HarnessPanel, ToolDrawer, ToolTileCard } from "./EnvironmentParts";
+import { gitTile, harnessTile, hostTile, tokensaveTile, type ToolId } from "./model";
 
-const HOST_LABELS: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+interface Harness {
+  approval: HarnessApprovalStatus | null;
+  plan: HarnessConfigurationPlan | null;
+  drift: HarnessDriftEntry[];
+  error: string | null;
+}
 
-/**
- * Read-only view of the harness manifest: approval state, the native-file
- * plan per host, and drift. Every mutation is an agent action through the
- * `harness_*` MCP tools and is intentionally unavailable here.
- */
-export function EnvironmentView() {
-  const [approval, setApproval] = useState<HarnessApprovalStatus | null>(null);
-  const [plan, setPlan] = useState<HarnessConfigurationPlan | null>(null);
-  const [drift, setDrift] = useState<HarnessDriftEntry[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface Loaded {
+  hosts: HarnessStatus[];
+  gitVersion: string | null;
+  harness: Harness;
+}
 
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const status = await getHarnessApprovalStatus();
-      setApproval(status);
-      if (status.state === "unconfigured") {
-        setPlan(null);
-        setDrift([]);
-      } else {
-        setPlan(await planHarnessConfiguration());
-        setDrift(await getHarnessDrift());
+function message(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+async function loadEnvironment(): Promise<Loaded> {
+  const [hosts, gitVersion, harness] = await Promise.all([
+    probeHarnesses().catch(() => [] as HarnessStatus[]),
+    getGitVersion().catch(() => null),
+    (async (): Promise<Harness> => {
+      try {
+        const approval = await getHarnessApprovalStatus();
+        if (approval.state === "unconfigured") return { approval, plan: null, drift: [], error: null };
+        const [plan, drift] = await Promise.all([planHarnessConfiguration(), getHarnessDrift()]);
+        return { approval, plan, drift, error: null };
+      } catch (reason) {
+        return { approval: null, plan: null, drift: [], error: message(reason) };
       }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
+    })(),
+  ]);
+  return { hosts: hosts ?? [], gitVersion: gitVersion ?? null, harness };
+}
+
+/** Environment (#49): the toolchain of the workspace, the Code Index and the harness manifest. Read-only for the manifest. */
+export function EnvironmentView() {
+  const { navigateTo } = useWorkspace();
+  const { status: index, error: indexError, refresh: refreshIndex } = useCodeIndexStatus();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<ToolId | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const apply = useCallback((result: Loaded) => {
+    setLoaded(result);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void refresh(), 0);
-    return () => window.clearTimeout(timer);
-  }, [refresh]);
+    let alive = true;
+    void loadEnvironment().then((result) => {
+      if (alive) apply(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [apply]);
 
-  const approvalKind = approval?.state === "approved" ? "approved" : approval?.state === "stale" ? "warn" : approval?.state === "approval-required" ? "proposed" : "neutral";
+  const refresh = () => {
+    setLoading(true);
+    void Promise.all([loadEnvironment().then(apply), refreshIndex()]);
+  };
+
+  const sync = async () => {
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      await codeIndexSync();
+      await refreshIndex();
+    } catch (reason) {
+      setSyncError(message(reason));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const host = (id: "claude" | "codex") => loaded?.hosts.find((candidate) => candidate.host === id) ?? null;
+  const harness = loaded?.harness ?? { approval: null, plan: null, drift: [], error: null };
+  const tiles = [
+    hostTile("claude", host("claude")),
+    hostTile("codex", host("codex")),
+    tokensaveTile(index),
+    gitTile(loaded ? loaded.gitVersion : undefined),
+    harnessTile(harness.approval, harness.drift, harness.plan?.has_conflicts ?? false),
+  ];
+  const ready = tiles.filter((tile) => tile.tone === "ready" || tile.tone === "busy").length;
+  const selectedTile = tiles.find((tile) => tile.id === selected) ?? null;
 
   return (
-    <div  className={["lt-stack", "lt-environment-view-1"].filter(Boolean).join(" ")}>
-      <div className="lt-environment-view-2">
-        <span className={["lt-dim", "lt-environment-view-3"].filter(Boolean).join(" ")} >
-          The harness manifest is read-only here. The agent manages it with the <code>harness_*</code> MCP tools: approve, apply, revoke.
-        </span>
-        <button type="button" className={["lt-btn", "lt-environment-view-4"].filter(Boolean).join(" ")} onClick={() => void refresh()} disabled={busy} >
-          Refresh
-        </button>
-      </div>
+    <div className="lt-env">
+      <div className="lt-env-main">
+        <header className="lt-env-head">
+          <span className="lt-dim">The tools this workspace depends on. The app does not install them: each tile says what makes it ready.</span>
+          <RefreshButton loading={loading} onClick={refresh} />
+        </header>
 
-      <CodeIndexCard />
-
-      {error && (
-        <div role="alert" className="lt-critbox">
-          {error}
-        </div>
-      )}
-      {busy && !approval && (
-        <p role="status" className={["lt-dim", "lt-environment-view-5"].filter(Boolean).join(" ")} >
-          Loading environment status…
-        </p>
-      )}
-
-      {approval?.state === "unconfigured" && (
-        <Card dashed flat>
-          <h3>No harness manifest</h3>
-          <p className={["lt-muted", "lt-environment-view-6"].filter(Boolean).join(" ")} >
-            This project has not opted into governed harness configuration. The agent can create <code>.lmbrain-lite/HARNESSES.json</code> with{" "}
-            <code>harness_config_validate</code> and <code>harness_config_set</code>.
-          </p>
-        </Card>
-      )}
-
-      {approval && approval.state !== "unconfigured" && (
-        <>
-          <div className="lt-grid lt-g21">
-            <Card>
-              <Eyebrow>Approval</Eyebrow>
-              <div className="lt-environment-view-7">
-                <Pill kind={approvalKind}>{approval.state}</Pill>
-                <span className={["lt-mono lt-dim", "lt-environment-view-8"].filter(Boolean).join(" ")} >
-                  {approval.manifest_digest ?? "no digest"}
-                </span>
-              </div>
-              <dl className={["lt-kv", "lt-environment-view-9"].filter(Boolean).join(" ")} >
-                <dt>Approved digest</dt>
-                <dd>{approval.approved_digest ?? "None"}</dd>
-                <dt>Approved at</dt>
-                <dd>{approval.approved_at ?? "Not approved"}</dd>
-                <dt>Approved by</dt>
-                <dd>{approval.approved_by ?? "—"}</dd>
-              </dl>
-            </Card>
-            <Card>
-              <Eyebrow>Drift</Eyebrow>
-              {drift.length === 0 ? (
-                <Empty>No drift. Applied files match the disk.</Empty>
-              ) : (
-                <div className="lt-list">
-                  {drift.map((entry) => (
-                    <div className="lt-item" key={entry.path}>
-                      <Pill kind="warn">{entry.state}</Pill>
-                      <div className={["lt-item-grow lt-mono", "lt-environment-view-10"].filter(Boolean).join(" ")} >
-                        {entry.path}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {plan?.has_conflicts && (
-                <div className={["lt-critbox", "lt-environment-view-11"].filter(Boolean).join(" ")} role="alert">
-                  Native configuration conflicts exist. The agent must resolve them before approval or apply.
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <div className="lt-grid lt-g3e">
-            {plan?.hosts.map((host) => (
-              <Card key={host.host}>
-                <div className="lt-environment-view-12">
-                  <h3>{HOST_LABELS[host.host] ?? host.host}</h3>
-                  <Pill kind={host.ready ? "done" : "warn"}>{host.ready ? "ready" : "needs attention"}</Pill>
-                </div>
-                <div className={["lt-muted", "lt-environment-view-13"].filter(Boolean).join(" ")} >
-                  {host.supported_capabilities.length ? `Capabilities: ${host.supported_capabilities.join(", ")}` : "No extra capabilities"}
-                </div>
-                {host.lsp && (
-                  <div className={["lt-dim", "lt-environment-view-14"].filter(Boolean).join(" ")} >
-                    LSP: {host.lsp.state} · prerequisite {host.lsp.prerequisite_ready ? "ready" : "missing"}
-                  </div>
-                )}
-                {host.browser_mcp && (
-                  <div className={["lt-environment-view-14", (host.browser_mcp.state === "prerequisite-ready" ? "lt-environment-view-15" : "lt-environment-view-16")].filter(Boolean).join(" ")} >
-                    Browser MCP ({host.browser_mcp.provider}): {host.browser_mcp.state} · {host.browser_mcp.detail}
-                  </div>
-                )}
-                {host.tools.length > 0 && (
-                  <div className="lt-environment-view-17">
-                    {host.tools.map((tool) => (
-                      <div key={tool.tool} className={["lt-mono", "lt-environment-view-18", (tool.available ? "lt-environment-view-15" : "lt-environment-view-16")].filter(Boolean).join(" ")} >
-                        {tool.tool}: {tool.available ? "available" : "missing"}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {host.native_files.map((file) => (
-                  <div key={file.path} className="lt-environment-view-19">
-                    <Pill kind={file.action === "conflicted" ? "crit" : file.action === "preserved" ? "neutral" : "approved"}>{file.action}</Pill>{" "}
-                    <span className="lt-mono">{file.path}</span>
-                    <div className={["lt-dim", "lt-environment-view-20"].filter(Boolean).join(" ")} >
-                      {file.detail}
-                    </div>
-                  </div>
-                ))}
-              </Card>
+        <section className="lt-env-section" aria-labelledby="lt-env-toolchain">
+          <header className="lt-env-section-head">
+            <h2 id="lt-env-toolchain">Toolchain</h2>
+            <span className="lt-dim">
+              {ready} of {tiles.length} ready
+            </span>
+          </header>
+          <div className="lt-env-board lt-stagger">
+            {tiles.map((tile) => (
+              <ToolTileCard key={tile.id} tile={tile} selected={selected === tile.id} onOpen={() => setSelected((current) => (current === tile.id ? null : tile.id))} />
             ))}
           </div>
-        </>
+        </section>
+
+        <section className="lt-env-section" aria-labelledby="lt-env-index">
+          <header className="lt-env-section-head">
+            <h2 id="lt-env-index">Code Index</h2>
+            <span className="lt-dim">The agents navigate the code through a local tokensave index.</span>
+          </header>
+          {(indexError || syncError) && (
+            <div className="lt-critbox" role="alert">
+              {syncError ?? indexError}
+            </div>
+          )}
+          <CodeIndexPanel status={index} busy={syncing} onSync={() => void sync()} onSetup={() => setSelected("tokensave")} />
+        </section>
+
+        <section className="lt-env-section" aria-labelledby="lt-env-harness">
+          <header className="lt-env-section-head">
+            <h2 id="lt-env-harness">Harness manifest</h2>
+            <span className="lt-dim">Read-only here. The lead manages it with the harness_* MCP tools.</span>
+          </header>
+          {harness.error && (
+            <div className="lt-critbox" role="alert">
+              {harness.error}
+            </div>
+          )}
+          {loaded && !harness.error && <HarnessPanel approval={harness.approval} plan={harness.plan} drift={harness.drift} />}
+        </section>
+      </div>
+      {selectedTile && (
+        <ToolDrawer
+          key={selectedTile.id}
+          tile={selectedTile}
+          host={selectedTile.id === "claude" || selectedTile.id === "codex" ? host(selectedTile.id) : null}
+          gitVersion={loaded?.gitVersion}
+          approval={harness.approval}
+          onClose={() => setSelected(null)}
+          onOpenHarnesses={() => navigateTo("harnesses")}
+        />
       )}
     </div>
   );

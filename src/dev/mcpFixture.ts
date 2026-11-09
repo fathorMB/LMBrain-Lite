@@ -2,7 +2,7 @@
 // `?mock&mcp=idle`: registered, no sidecar, the manifest waits for approval.
 // `?mock&mcp=degraded`: Codex failed, the command does not resolve, the approval is stale.
 // `?mock&mcp=empty`: no tool list, no other server, no manifest.
-import type { HarnessApprovalStatus, HarnessDriftEntry, McpServerEntry, McpStatus, McpToolEntry } from "../types";
+import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry, McpServerEntry, McpStatus, McpToolEntry } from "../types";
 import { MOCK_MCP_TOOL_CATALOG } from "./mcpToolCatalog.generated";
 
 type McpMode = "live" | "idle" | "degraded" | "empty";
@@ -87,4 +87,44 @@ export function harnessDriftFixture(): HarnessDriftEntry[] {
     { path: ".claude/settings.json", state: "changed", expected_digest: "sha256:4be1c0aa93d2", actual_digest: "sha256:77d0e1f5a8c3" },
     { path: ".codex/hooks.json", state: "missing", expected_digest: "sha256:0c9a4e7b21f6", actual_digest: null },
   ];
+}
+
+export function harnessPlanFixture(): HarnessConfigurationPlan {
+  const current = mode();
+  if (current === "empty") return { manifest_digest: "", hosts: [], has_conflicts: false };
+  const conflicts = current === "degraded";
+  return {
+    manifest_digest: DIGEST,
+    has_conflicts: conflicts,
+    hosts: [
+      {
+        host: "claude-code",
+        effective: { enabled: true, required_tools: ["node", "rust-analyzer"], environment: {}, lsp: { required: true }, browser_mcp: { provider: "playwright", mode: "isolated" } },
+        supported_capabilities: ["lsp", "browser_mcp"],
+        tools: [
+          { tool: "node", available: true, resolved_path: "C:/Program Files/nodejs/node.exe" },
+          { tool: "rust-analyzer", available: true, resolved_path: "C:/Users/dev/.cargo/bin/rust-analyzer.exe" },
+        ],
+        lsp: { configured: true, prerequisite_ready: true, state: "configured" },
+        browser_mcp: { provider: "playwright", package_available: true, package_version: "0.0.41", browser_runtime_found: true, state: "prerequisite-ready", detail: "Chromium found" },
+        native_files: [
+          { path: ".claude/settings.json", owned_paths: ["env", "enabledPlugins"], action: "changed", detail: "Adds the LSP plugin and two environment values." },
+          { path: ".mcp.json", owned_paths: ["mcpServers.playwright"], action: "preserved", detail: "The playwright server is already as planned." },
+        ],
+        ready: true,
+      },
+      {
+        host: "codex",
+        effective: { enabled: true, required_tools: ["node"], environment: {} },
+        supported_capabilities: [],
+        tools: [{ tool: "node", available: !conflicts, resolved_path: conflicts ? null : "C:/Program Files/nodejs/node.exe" }],
+        lsp: null,
+        browser_mcp: null,
+        native_files: [
+          { path: ".codex/hooks.json", owned_paths: ["hooks"], action: conflicts ? "conflicted" : "added", detail: conflicts ? "The file has hooks that the manifest does not own." : "Creates the hooks of the manifest." },
+        ],
+        ready: !conflicts,
+      },
+    ],
+  };
 }

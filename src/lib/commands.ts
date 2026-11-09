@@ -293,6 +293,11 @@ export async function watcherStatus(): Promise<boolean> {
 
 // ─── Harnesses ───────────────────────────────────────────────────
 
+/** The version of the `git` executable, or `null` when git does not run. */
+export async function getGitVersion(): Promise<string | null> {
+  return invoke("get_git_version");
+}
+
 export async function probeHarnesses(): Promise<HarnessStatus[]> {
   return invoke("probe_harnesses");
 }

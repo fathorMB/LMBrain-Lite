@@ -37,7 +37,7 @@ The lead examines the result before it sets the task. In the log, the lines of a
   - During approved work, the lead can record an important fact with evidence. It never changes that external repository.
   - On a different machine, the local paths can be unavailable.
 - **Code analysis**: the size of the code, its areas, its growth through the milestones, and its risk. The lead keeps the data in `codebase/`, and each completed milestone adds one snapshot.
-- **Environment**: the Code Index and the harness manifest.
+- **Environment**: the toolchain, the Code Index and the harness manifest. Each tool has a tile: Claude Code, Codex, tokensave, git and the manifest. A tile that is not ready tells what makes it ready.
 
 All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository. Then the status moves with the code.
 
@@ -45,7 +45,7 @@ All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository.
 
 The app indexes each workspace with **tokensave**. The agents then find code and brain documents through the `tokensave` MCP server, and they read fewer files.
 
-- The Code Index is on by default. To turn it off for one workspace, use the **Code Index** card on **Environment**. To turn it off for all workspaces, use **Settings → General**.
+- The Code Index is on by default. To turn it off for one workspace, open the **tokensave** tile on **Environment**. To turn it off for all workspaces, use **Settings → General**.
 - The app uses the tokensave that is installed on this machine. It looks for it in this order: the path in **Settings → General**, `PATH`, then the usual install locations.
 - If the app cannot find tokensave, the card shows the install commands for your platform. Install it, then select **Check again**. The app does not run installers.
 - The app builds the index in the background when you open the workspace. It never runs `tokensave install`, and it does not change your global tokensave configuration.

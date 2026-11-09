@@ -17,7 +17,7 @@ const TITLES: Record<AppView, [string, string]> = {
   design: ["Design", "Live HTML mockups, device frames and Compare"],
   mcp: ["MCP", "Live hosts, the tools of the sidecar, other servers and the harness manifest"],
   repository: ["Repository", "Working tree, commits, GitHub"],
-  environment: ["Environment", "Harness manifest, approval, and drift for this workspace"],
+  environment: ["Environment", "The toolchain, the Code Index and the harness manifest"],
   skills: ["Skills", "Runbooks the agent reads · never executed by the app"],
   harnesses: ["Settings", "Machine-local preferences · nothing here is written into the kit"],
   settings: ["Settings", "Machine-local preferences · nothing here is written into the kit"],
