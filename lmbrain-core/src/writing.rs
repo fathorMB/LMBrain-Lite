@@ -144,7 +144,7 @@ pub fn check_text(field: &str, text: &str, kind: TextKind) -> Vec<WritingWarning
         }
     }
 
-    out.sort_by(|a, b| a.rule.cmp(&b.rule));
+    out.sort_by_key(|warning| warning.rule);
     out
 }
 

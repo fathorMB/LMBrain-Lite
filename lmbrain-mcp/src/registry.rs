@@ -737,7 +737,7 @@ pub fn writing_warnings(tool: &str, args: &Value) -> Vec<WritingWarning> {
             }
         }
     }
-    out.sort_by(|a, b| a.rule.cmp(&b.rule));
+    out.sort_by_key(|warning| warning.rule);
     out
 }
 
