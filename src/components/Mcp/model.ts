@@ -127,7 +127,7 @@ export function approvalSteps(approval: HarnessApprovalStatus | null, drift: Har
       : state === "stale"
         ? { id: "approved", label: "Approved", state: "warn", detail: `The manifest changed after the approval of ${shortDigest(approval?.approved_digest)}.` }
         : state === "approval-required"
-          ? { id: "approved", label: "Approved", state: "current", detail: "Waits for your approval on the Environment page." }
+          ? { id: "approved", label: "Approved", state: "current", detail: "Waits for the approval of its digest (harness_manifest_approve)." }
           : { id: "approved", label: "Approved", state: "todo", detail: "After a manifest is declared." };
   const applied: ApprovalStep =
     state !== "approved"
