@@ -1349,6 +1349,32 @@ select.app-select {
   fill: none;
   animation: lt-ring-in var(--dur) var(--ease) both;
 }
+.lt-ring-arc--hot {
+  filter: brightness(1.35) drop-shadow(0 0 4px currentColor);
+}
+.lt-ring--hot .lt-ring-arc:not(.lt-ring-arc--hot) {
+  opacity: 0.45;
+}
+.lt-ring-arc {
+  transition: opacity var(--dur-1) var(--ease), filter var(--dur-1) var(--ease);
+}
+/* Interactive segments: transparent sectors over the arcs take the pointer and the focus. */
+.lt-ring-hits {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.lt-ring-hit {
+  fill: transparent;
+  outline: none;
+}
+.lt-ring-hit--button {
+  cursor: pointer;
+}
+.lt-ring-hit:focus-visible {
+  stroke: var(--cyan);
+  stroke-width: 1.5;
+}
 .lt-ring-centre {
   position: absolute;
   inset: 0;

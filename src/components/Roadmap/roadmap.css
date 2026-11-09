@@ -60,3 +60,11 @@
     width: auto;
   }
 }
+
+/* A task that a link from Pulse points to. */
+.lt-task--target {
+  border-radius: 6px;
+  background: var(--cyan-soft);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45);
+  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+}

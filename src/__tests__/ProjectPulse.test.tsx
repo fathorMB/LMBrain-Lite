@@ -7,12 +7,17 @@ const workspace = vi.hoisted(() => ({
   state: { currentWorkspace: { path: "/project" }, pulseData: {
     note: null as null | { text: string; by: string; updated: string },
     active_milestone: null, next_milestone: null, diagnostics: [], recent_log: [], blocked_tasks: [],
+    project: "Project", milestones: [], progress: 0, done_tasks: 0, total_tasks: 0,
   } },
   approveMilestone: vi.fn(), navigateTo: vi.fn(), setWikiPage: vi.fn(), showToast: vi.fn(),
 }));
 vi.mock("../hooks/useWorkspace", () => ({ useWorkspace: () => workspace }));
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("../lib/commands", () => ({
+  getInsights: vi.fn().mockResolvedValue({ activity: { buckets: [] } }),
+  getProjectLog: vi.fn().mockResolvedValue([]),
+  getMcpStatus: vi.fn().mockResolvedValue(null),
   getWikiTree: vi.fn().mockResolvedValue({ root: { name: "root", path: "", kind: "directory", children: [
     { name: "Guide.md", path: "wiki/Guide.md", kind: "file", children: [] },
   ] } }),
@@ -80,7 +85,7 @@ describe("Pulse agent note", () => {
     const text = "Full hand-off note. ".repeat(110).slice(0, 2000);
     workspace.state.pulseData.note = { text, by: "lead", updated: "2026-09-05" };
     const { container } = render(<ProjectPulse />);
-    expect(container.querySelector(".lt-g3")?.children).toHaveLength(3);
+    expect(container.querySelector(".lt-pulse-note")).not.toBeNull();
     expect(container.querySelector(".lt-note-preview")).toHaveTextContent(text.trim());
     const expand = await screen.findByRole("button", { name: "Read full note" });
     expand.focus();

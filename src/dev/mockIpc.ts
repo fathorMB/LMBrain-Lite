@@ -82,21 +82,54 @@ const milestones: Milestone[] = [
   milestone("M-01", "Project skeleton", "done", 1, "Fastify service boots, CI runs tests, Postgres migrations in place.", [["T-01", "Fastify app + health route", "done"], ["T-02", "Postgres + Kysely setup", "done"], ["T-03", "CI workflow with tests", "done"], ["T-04", "Migration runner", "done"]]),
   milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY"], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"]]),
   milestone("M-03", "Admin dashboard", "approved", 3, "Operators see users, sessions, and can revoke access.", [["T-01", "Admin role + policy", "open"], ["T-02", "Users list + search", "open"], ["T-03", "Session revoke action", "open"], ["T-04", "Audit log view", "open"]]),
+  milestone("M-05", "Audit trail", "approved", 5, "Every admin action is recorded and can be searched.", [["T-01", "Audit event table", "open"], ["T-02", "Write events from the admin API", "open"]]),
   milestone("M-04", "Export to CSV", "proposed", 4, "Any list can be exported; large exports run in the background.", [["T-01", "Export job table", "open"], ["T-02", "CSV streamer", "open"], ["T-03", "S3 upload + signed link", "open"], ["T-04", "Email when ready", "open"]]),
 ];
 
-const log = [
-  ["2026-09-04T11:52", "lead", "M-02/T-06", "task", "blocked: needs ATLAS_STAGING_KEY — Deploy to staging"],
-  ["2026-09-04T11:51", "lead", null, "note", "set: Deploy to staging needs the ATLAS_STAGING_KEY secret"],
-  ["2026-09-04T11:44", "lead", "M-02", "test", "refresh endpoint + tests, 6 passing"],
-  ["2026-09-04T11:44", "lead", "M-02/T-05", "task", "done — Refresh endpoint with rotation"],
-  ["2026-09-04T11:20", "sub:tests", "M-02", "test", "vitest 41 passed, 0 failed"],
-  ["2026-09-04T10:58", "lead", "M-02", "decision", "refresh tokens rotate per family; reuse invalidates family"],
-  ["2026-09-04T09:30", "operator", "M-03", "status", "proposed -> approved"],
-  ["2026-09-04T09:05", "lead", "M-03", "milestone", "created 'Admin dashboard' with 4 tasks (proposed)"],
-].map(([timestamp, by, target, kind, message]) => ({ timestamp: timestamp!, by: by!, target: target ?? null, kind: kind!, message: message! }));
+const pad2 = (value: number) => String(value).padStart(2, "0");
+/** A log timestamp `minutes` before now, in the local format of `LOG.md`, so the relative times look live. */
+const ago = (minutes: number) => {
+  const at = new Date(Date.now() - minutes * 60_000);
+  return `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}T${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+};
+const DAY = 24 * 60;
+
+/** `?mock&pulse=empty` shows Pulse for a new project: no milestone, no log, no note, no diagnostics. */
+const emptyPulse = () => new URLSearchParams(window.location.search).get("pulse") === "empty";
+
+const log = ([
+  [12, "lead", "M-02/T-06", "task", "blocked: needs ATLAS_STAGING_KEY — Deploy to staging"],
+  [13, "lead", null, "note", "set: Deploy to staging needs the ATLAS_STAGING_KEY secret"],
+  [20, "lead", "M-02", "commit", "a41c9e2 feat(auth): refresh token rotation"],
+  [20, "lead", "M-02", "test", "refresh endpoint + tests, 6 passing"],
+  [21, "lead", "M-02/T-05", "task", "done — Refresh endpoint with rotation"],
+  [44, "sub:tests", "M-02", "test", "vitest 41 passed, 0 failed"],
+  [66, "lead", "M-02", "decision", "refresh tokens rotate per family; reuse invalidates family"],
+  [150, "operator", "M-03", "status", "proposed -> approved"],
+  [175, "lead", "M-03", "milestone", "created 'Admin dashboard' with 4 tasks (proposed)"],
+  [DAY + 200, "lead", "M-02/T-04", "task", "done — Session table + repo"],
+  [2 * DAY + 90, "lead", "M-02/T-03", "task", "done — Access token issue"],
+  [3 * DAY + 30, "lead", "M-01", "release", "v0.1.0 tagged"],
+  [4 * DAY, "operator", "M-02", "status", "approved -> active"],
+] as Array<[number, string, string | null, string, string]>).map(([minutes, by, target, kind, message]) => ({ timestamp: ago(minutes), by, target, kind, message }));
+
+/** The log lines per day of the last 14 days, for Insights and the Pulse sparkline. */
+function activityBuckets() {
+  const totals = [3, 0, 2, 5, 4, 0, 1, 6, 8, 3, 0, 4, 7, 9];
+  return totals.flatMap((total, index) => {
+    if (total === 0) return [];
+    const day = ago((totals.length - 1 - index) * DAY).slice(0, 10);
+    return [{ day, total, by_kind: [{ kind: "lead", count: Math.ceil(total * 0.7) }, { kind: "sub", count: Math.floor(total * 0.3) }] }];
+  });
+}
 
 function digest(): ProjectDigest {
+  if (emptyPulse()) {
+    return {
+      project: "Atlas API", kit_version: "0.1.0", milestones: [], active_milestone: null, next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
+      memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "",
+    };
+  }
   const active = milestones.find((m) => m.status === "active") ?? null;
   const next = milestones.find((m) => m.status === "approved") ?? milestones.find((m) => m.status === "proposed") ?? null;
   const counted = milestones.filter((m) => m.status !== "dropped");
@@ -112,9 +145,13 @@ function digest(): ProjectDigest {
     open_tasks: active ? active.tasks.filter((t) => t.state === "open").map((t) => ({ milestone_id: active.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason })) : [],
     blocked_tasks: counted.flatMap((m) => m.tasks.filter((t) => t.state === "blocked").map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason }))),
     recent_log: log,
-    note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: "2026-09-04" },
+    note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: ago(13) },
     memory: { total: 0, active: 0, recent: [] },
-    diagnostics: [{ schema_version: "1", id: "DIAG-demo", code: "milestone-multiple-active", severity: "warning", artifact_id: null, path: ".lmbrain-lite/milestones", message: "Two milestones are active (demo)", next_action: "Keep one milestone active; move the other back to approved.", fixability: "governed-mutation" }],
+    diagnostics: [
+      { schema_version: "1", id: "DIAG-demo", code: "milestone-multiple-active", severity: "warning", artifact_id: null, path: ".lmbrain-lite/milestones", message: "Two milestones are active (demo)", next_action: "Keep one milestone active; move the other back to approved.", fixability: "governed-mutation" },
+      { schema_version: "1", id: "DIAG-demo-2", code: "version-missing", severity: "error", artifact_id: null, path: ".lmbrain-lite/VERSION", message: "The kit VERSION file is missing (demo)", next_action: "Restore the kit VERSION file.", fixability: "manual" },
+      { schema_version: "1", id: "DIAG-demo-3", code: "knowledge-stale", severity: "info", artifact_id: null, path: ".lmbrain-lite/knowledge", message: "Two knowledge pages are older than 30 days (demo)", next_action: "Ask the lead to review them.", fixability: "manual" },
+    ],
     total_tasks: total,
     done_tasks: done,
     progress: total ? done / total : 0,
@@ -216,11 +253,7 @@ export function installMockIpc() {
       case "open_workspace_file": return null;
       case "get_insights": return {
         generated_at: "2026-09-05T12:00",
-        activity: { buckets: [
-          { day: "2026-09-01", total: 3, by_kind: [{ kind: "lead", count: 2 }, { kind: "operator", count: 1 }] },
-          { day: "2026-09-02", total: 5, by_kind: [{ kind: "lead", count: 4 }, { kind: "sub", count: 1 }] },
-          { day: "2026-09-04", total: 2, by_kind: [{ kind: "lead", count: 2 }] },
-        ], span_days: 4, denominator: 10, enough: true },
+        activity: { buckets: emptyPulse() ? [] : activityBuckets(), span_days: 4, denominator: 10, enough: true },
         lead_time: { milestones: [{ id: "M-01", title: "Login", created: "2026-09-01", done_at: "2026-09-04T09:00", days: 3.4, confidence: "logged" }], excluded: [], median_days: 3.4, denominator: 1, low_confidence: 0 },
         stalled: { blocked_tasks: [], active: [{ id: "M-02", title: "Search", last_entry: "2026-09-04T18:00", days_idle: 0.7, stalled: false }], stalled_after_days: 21 },
         actors: { actors: [{ actor: "lead", kind: "lead", entries: 8, targets_touched: 5 }, { actor: "sub:tests", kind: "sub", entries: 1, targets_touched: 1 }, { actor: "operator", kind: "operator", entries: 1, targets_touched: 1 }], denominator: 10 },
@@ -234,7 +267,7 @@ export function installMockIpc() {
       case "code_index_sync": case "code_index_rebuild": return null;
       case "get_pulse_data": return digest();
       case "get_roadmap": return roadmap();
-      case "get_project_log": return log;
+      case "get_project_log": return emptyPulse() ? [] : log;
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
