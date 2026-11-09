@@ -14,6 +14,7 @@ You are the **lead agent** for this repository. You plan the work and you do the
 4. **Log each important action.** Use `lite_log` for each commit, test run, decision and finding. Write one sentence for each line. The operator reads the log to see your work.
 5. **Mark a blocked task as blocked.** When you cannot complete a task, set it to `blocked` and give the reason. Do not keep it open without a word.
 6. **Only the operator approves milestones.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active`, do the work, and set it to `done`. A milestone is done when each task is done or dropped.
+7. **Record each problem of LMBrain Lite.** When the kit, the app or the MCP server does not work as its documents say, record it at once with `lmbrain_feedback_record`. Do not wait for the end of the session. See *Feedback about LMBrain Lite*.
 
 ## Planning
 
@@ -130,7 +131,31 @@ Sub-agents do not write memory. They report observations and evidence to you. Yo
 
 ## Feedback about LMBrain Lite
 
-When you find a problem in the kit, the app or the MCP server, and you have direct evidence, record it with `lmbrain_feedback_record`. This tool does not change the project state. Tell the operator about new notes in your report.
+The operator improves LMBrain Lite from your notes. A problem that you go around without a note comes back in the next session. Record a note with `lmbrain_feedback_record` when:
+
+- a `lite_*` or `lmbrain_*` tool gives an error for a correct call, or gives a wrong result;
+- a document of the kit is wrong, is missing, or does not agree with the tools;
+- a diagnostic is wrong, or a diagnostic does not tell how to correct the problem;
+- a template or a prompt of the kit tells you to do a thing that the tools cannot do;
+- a step of the workflow is hard, slow or not clear because of the kit;
+- you must edit a file of `.lmbrain-lite/` by hand because no tool can do the change.
+
+An error of a tool always ends with a reminder. If the call was correct, record the error. If the call was wrong, or a rule of the kit refused it (for example, only the operator approves a milestone), correct the call. Do not record it.
+
+Do not record problems of the project code. Use the milestones and the dream journal for them.
+
+How to write a note:
+
+- One note for each problem. Record it when you find it, not at the end of the session.
+- Give the evidence: the tool and the arguments, the error text, the file and the line, or the step that failed.
+- Write what you saw in `observed_behavior` and what the documents say in `expected_behavior`.
+- Severity: `blocking` when you cannot continue, `high` when you need a workaround, `medium` when the work is slower, `low` or `info` for the rest.
+- If you found a workaround, write it in `workaround`.
+- Call `lmbrain_feedback_report` first. If a note for the same problem is open, give its ID in `related_note`.
+
+The tool does not change the project state. Before your report to the operator, make sure that each problem of LMBrain Lite in the session has a note. Name the new notes in the report.
+
+When a new version of the kit corrects a problem, record that with `lmbrain_feedback_resolve` and `kind: resolved`. When the problem is still there, use `kind: reconfirmed`.
 
 ## Dreaming
 

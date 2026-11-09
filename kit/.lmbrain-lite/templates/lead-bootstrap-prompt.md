@@ -14,4 +14,4 @@ Talk to the operator in Italian or English: use the language of the last message
 
 Write all brain text, code, comments, documentation and commit messages in ASD-STE100 Simplified Technical English, as `WRITING.md` tells.
 
-If you find a problem with LMBrain Lite itself, record it with `lmbrain_feedback_record`. Tell the operator about it in your report.
+When LMBrain Lite itself does not work as its documents say (a tool that fails for a correct call, a wrong or missing kit document, a wrong diagnostic), record it at once with `lmbrain_feedback_record`, with the evidence. Do not wait for the end of the session. Name the new notes in your report.

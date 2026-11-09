@@ -15,13 +15,13 @@ export const STARTERS: Array<{ title: string; hint: string; template: string; te
     title: "Resume the active milestone",
     hint: "Any later session",
     template: "resume-milestone-prompt.md",
-    text: "Call lite_digest, then continue the active milestone task by task. Log as you go.",
+    text: "Call lite_digest, then continue the active milestone task by task. Log as you go. When LMBrain Lite itself does not work as its documents say, record it at once with lmbrain_feedback_record, and name the note in your report.",
   },
   {
     title: "Invite a dreaming session",
     hint: "Bounded observation pass · writes only to the dream journal",
     template: "dreaming-session-prompt.md",
-    text: "You are invited to a bounded dreaming session. Call lite_digest, then look only at the context it returns and the artifacts it names. Capture with dream_capture the technical- and design-debt observations you can ground in a specific file, milestone or task — each one needs its related_artifacts and a rationale that says what you actually saw. Do not create or change milestones or tasks, do not touch code, and do not promote a dream into work. Stop when that context is exhausted and tell me what you captured.",
+    text: "You are invited to a bounded dreaming session. Call lite_digest, then look only at the context it returns and the artifacts it names. Capture with dream_capture the technical- and design-debt observations you can ground in a specific file, milestone or task — each one needs its related_artifacts and a rationale that says what you actually saw. Do not create or change milestones or tasks, do not touch code, and do not promote a dream into work. Stop when that context is exhausted and tell me what you captured. A problem of LMBrain Lite itself is not a dream: record it with lmbrain_feedback_record.",
   },
 ];
 

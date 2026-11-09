@@ -52,7 +52,7 @@ function digest(overrides: Partial<ProjectDigest> = {}): ProjectDigest {
     active_milestone: ACTIVE, next_milestone: summary("M-03", "approved", 3), open_tasks: [],
     blocked_tasks: [{ milestone_id: "M-02", task_id: "T-03", title: "Deploy", state: "blocked", reason: "needs a secret" }],
     recent_log: LOG, note: null, diagnostics: [diagnostic("D-1", "error"), diagnostic("D-2", "warning"), diagnostic("D-3", "warning")],
-    total_tasks: 7, done_tasks: 1, progress: 1 / 7, memory: { total: 0, active: 0, recent: [] }, writing_rules: "",
+    total_tasks: 7, done_tasks: 1, progress: 1 / 7, memory: { total: 0, active: 0, recent: [] }, writing_rules: "", kit_feedback_rule: "",
     ...overrides,
   };
 }

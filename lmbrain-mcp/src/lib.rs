@@ -47,12 +47,23 @@ pub fn reply(id: Value, result: Result<Value, String>) {
     let _ = io::stdout().flush();
 }
 
+/// What the host shows to the agent for the whole session: where to start,
+/// the writing rules, and when to record kit feedback (#45).
+pub fn instructions() -> String {
+    format!(
+        "LMBrain Lite keeps the project brain in .lmbrain-lite/. Start each session with lite_digest, and follow .lmbrain-lite/AGENT.md. {} {}",
+        lmbrain_core::writing::WRITING_RULES,
+        lmbrain_core::KIT_FEEDBACK_RULE
+    )
+}
+
 pub fn handle(root: &Path, request: &Value) -> Result<Value, String> {
     match request.get("method").and_then(Value::as_str) {
         Some("initialize") => Ok(json!({
             "protocolVersion":"2024-11-05",
             "capabilities":{"tools":{}},
-            "serverInfo":{"name":"lmbrain-lite-mcp","version":env!("CARGO_PKG_VERSION")}
+            "serverInfo":{"name":"lmbrain-lite-mcp","version":env!("CARGO_PKG_VERSION")},
+            "instructions": instructions()
         })),
         Some("tools/list") => Ok(json!({ "tools": tools() })),
         Some("tools/call") => call(root, request.get("params").unwrap_or(&Value::Null)),
@@ -113,6 +124,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let init = handle(dir.path(), &json!({"method":"initialize"})).unwrap();
         assert_eq!(init["serverInfo"]["name"], "lmbrain-lite-mcp");
+        // The host shows the instructions to the agent for the whole session (#45).
+        let instructions = init["instructions"].as_str().unwrap();
+        assert!(instructions.contains("lite_digest"));
+        assert!(instructions.contains("ASD-STE100"));
+        assert!(instructions.contains("lmbrain_feedback_record"));
 
         let list = handle(dir.path(), &json!({"method":"tools/list"})).unwrap();
         let names: Vec<&str> = list["tools"]

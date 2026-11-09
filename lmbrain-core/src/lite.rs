@@ -203,6 +203,8 @@ pub struct ProjectDigest {
     pub memory: crate::memory::MemoryDigest,
     /// The language contract (0.2.3). Every session reads it first.
     pub writing_rules: String,
+    /// When to record kit feedback (#45).
+    pub kit_feedback_rule: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -686,6 +688,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         },
         memory: crate::memory::memory_digest(root),
         writing_rules: crate::writing::WRITING_RULES.to_string(),
+        kit_feedback_rule: crate::kit_feedback::KIT_FEEDBACK_RULE.to_string(),
     }
 }
 

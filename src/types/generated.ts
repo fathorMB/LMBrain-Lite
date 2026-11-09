@@ -92,7 +92,11 @@ export type ProjectDigest = { project: string, kit_version: string, milestones: 
 /**
  * The language contract (0.2.3). Every session reads it first.
  */
-writing_rules: string, };
+writing_rules: string, 
+/**
+ * When to record kit feedback (#45).
+ */
+kit_feedback_rule: string, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
