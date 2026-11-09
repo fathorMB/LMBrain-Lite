@@ -58,10 +58,14 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 | `lite_code_metric_set` | Set or remove a custom metric of the code analysis. |
 | `lite_code_note_set` | Write the notes of the lead for a snapshot, as a list of steps. |
 | `dream_capture` | Record a dream during a session that the operator started for dreams. |
-| `lmbrain_feedback_record` / `_report` / `_resolve` | The kit feedback report. |
+| `lmbrain_feedback_record` / `_report` / `_resolve` | The kit feedback report: record a problem of LMBrain Lite, read the report, close or reconfirm a note. |
 | `harness_*` | The harness manifest: intent, approval, plan, apply, drift. |
 
 Each tool that writes accepts `by`: `lead` (the default), `sub:<name>`, or `operator`.
+
+The server gives instructions to the host when it starts. Claude Code and Codex show them to the agent for the whole session. They tell the agent to start with `lite_digest`, to obey the writing rules, and to record each problem of LMBrain Lite with `lmbrain_feedback_record`. The digest has the same rule in `kit_feedback_rule`.
+
+The error of a tool ends with a reminder. If the call was correct, the error is a problem of LMBrain Lite, and the agent records it. The feedback tools do not add the reminder.
 
 Each tool that writes text also checks the writing rules of `WRITING.md`. If the text does not obey a rule, the tool does the write and returns `writing_warnings`. Correct the text with a second write.
 

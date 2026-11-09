@@ -66,7 +66,8 @@ pub use kit_feedback::{
     read_kit_feedback, record_kit_feedback, record_kit_feedback_resolution, KitFeedbackError,
     KitFeedbackInput, KitFeedbackMutation, KitFeedbackNote, KitFeedbackNoteStatus,
     KitFeedbackReport, KitFeedbackResolution, KitFeedbackResolutionInput,
-    KitFeedbackResolutionMutation, KIT_FEEDBACK_REPORT_PATH, KIT_FEEDBACK_SCHEMA_VERSION,
+    KitFeedbackResolutionMutation, KIT_FEEDBACK_ERROR_HINT, KIT_FEEDBACK_REPORT_PATH,
+    KIT_FEEDBACK_RULE, KIT_FEEDBACK_SCHEMA_VERSION,
 };
 pub use kit_migration::{
     kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationError, KitMigrationItem,

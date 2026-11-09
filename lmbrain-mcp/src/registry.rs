@@ -490,7 +490,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lmbrain_feedback_record",
         category: "Feedback",
-        description: "Append one evidence-backed observation about LMBrain Lite itself (kit, app, or MCP) to the portable kit feedback report. Never changes project state.",
+        description: "Record one problem of LMBrain Lite itself (the kit, the app or this MCP server) with its evidence, in the kit feedback report. Use it at once when a lite_* or lmbrain_* tool fails for a correct call or gives a wrong result, when a kit document is wrong, missing or contradicts the tools, when a diagnostic is wrong, or when the workflow of the kit makes a step hard. Not for problems of the project code. It never changes the project state; name the new note in your report to the operator.",
         schema_fn: || json!({
             "type":"object",
             "required":["category","severity","summary","observed_behavior","expected_behavior","impact","evidence","actor"],
@@ -832,6 +832,16 @@ pub fn tools() -> Vec<Value> {
         .collect()
 }
 
+/// The error of a tool, with the reminder to record a problem of LMBrain Lite
+/// (#45). The feedback tools do not get it: a failure there cannot be recorded.
+fn with_feedback_hint(tool: &str, error: String) -> String {
+    if tool.starts_with("lmbrain_feedback_") {
+        error
+    } else {
+        format!("{error}\n\n{}", lmbrain_core::KIT_FEEDBACK_ERROR_HINT)
+    }
+}
+
 pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
     let name = params
         .get("name")
@@ -841,7 +851,8 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
 
     for spec in TOOLS {
         if spec.name == name {
-            let mut result = (spec.handler)(root, args)?;
+            let mut result =
+                (spec.handler)(root, args).map_err(|error| with_feedback_hint(name, error))?;
             let warnings = writing_warnings(name, args);
             if !warnings.is_empty() {
                 if let Some(content) = result.get_mut("content").and_then(Value::as_array_mut) {
@@ -1231,6 +1242,30 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("ASD-STE100"));
+    }
+
+    #[test]
+    fn the_digest_and_a_tool_error_remind_the_lead_to_record_kit_feedback() {
+        let dir = workspace();
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(digest["kit_feedback_rule"]
+            .as_str()
+            .unwrap()
+            .contains("lmbrain_feedback_record"));
+
+        let error = call_tool(
+            dir.path(),
+            "lite_task_set",
+            json!({"milestone_id":"M-99","task_id":"T-01","state":"done"}),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("record it with lmbrain_feedback_record"),
+            "{error}"
+        );
+
+        let feedback = call_tool(dir.path(), "lmbrain_feedback_record", json!({})).unwrap_err();
+        assert!(!feedback.contains("lmbrain_feedback_record"), "{feedback}");
     }
 
     #[test]

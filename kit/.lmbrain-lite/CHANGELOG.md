@@ -19,6 +19,9 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `AGENT.md`: a new **Code analysis** section. The lead keeps the area map, writes the notes at each milestone close, and records the custom metrics (#35).
 - `mcp/README.md`: the tools `lite_code_snapshot`, `lite_code_metric_set` and `lite_code_note_set`, and a new **The code analysis** section. `OPERATOR.md` and `README.md`: the Code analysis page and the `codebase/` directory (#35).
 - `UPGRADING.md`: how a project with its own statistics script moves to the code analysis of the kit (#35).
+- `AGENT.md`: a new rule 7 in **Always**, and a longer **Feedback about LMBrain Lite** section. The section tells when to record a note, how to write it, and to check before the report that each problem of LMBrain Lite has a note (#45).
+- `templates/resume-milestone-prompt.md`, `dreaming-session-prompt.md`, `lead-bootstrap-prompt.md` and `takeover-prompt.md`: the agent records each problem of LMBrain Lite at once (#45).
+- `mcp/README.md`: the server instructions, the `kit_feedback_rule` of the digest, and the reminder at the end of a tool error (#45).
 
 ## 0.2.3 — 2026-11-09
 

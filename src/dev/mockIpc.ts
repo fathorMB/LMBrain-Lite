@@ -137,7 +137,7 @@ function digest(): ProjectDigest {
   if (emptyPulse()) {
     return {
       project: "Atlas API", kit_version: "0.1.0", milestones: [], active_milestone: null, next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
-      memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "",
+      memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "", kit_feedback_rule: "",
     };
   }
   const active = milestones.find((m) => m.status === "active") ?? null;
@@ -165,6 +165,7 @@ function digest(): ProjectDigest {
     total_tasks: total,
     done_tasks: done,
     progress: total ? done / total : 0,
+    kit_feedback_rule: "When LMBrain Lite itself does not work as its documents say, record it at once with lmbrain_feedback_record.",
     writing_rules: "Talk to the operator in Italian or English. Write all brain text, code, code comments, documentation, commit messages and pull requests in ASD-STE100 Simplified Technical English.",
   };
 }

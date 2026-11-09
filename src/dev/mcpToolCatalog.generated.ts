@@ -97,7 +97,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lmbrain_feedback_record",
     "category": "Feedback",
-    "description": "Append one evidence-backed observation about LMBrain Lite itself (kit, app, or MCP) to the portable kit feedback report. Never changes project state."
+    "description": "Record one problem of LMBrain Lite itself (the kit, the app or this MCP server) with its evidence, in the kit feedback report. Use it at once when a lite_* or lmbrain_* tool fails for a correct call or gives a wrong result, when a kit document is wrong, missing or contradicts the tools, when a diagnostic is wrong, or when the workflow of the kit makes a step hard. Not for problems of the project code. It never changes the project state; name the new note in your report to the operator."
   },
   {
     "name": "lmbrain_feedback_report",
