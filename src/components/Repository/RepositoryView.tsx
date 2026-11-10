@@ -12,7 +12,7 @@ import { GitDiffModal } from "./GitDiffModal";
 import { PullCard, RunLane, TokenCard } from "./GitHubParts";
 import { BranchHeader, ChangeMap, CommitTimeline, WorktreeCards } from "./RepositoryParts";
 import { WorkflowRunModal } from "./WorkflowRunModal";
-import { milestoneTags } from "./model";
+import { githubErrorText, milestoneTags } from "./model";
 
 interface LocalData {
   details: GitDetails;
@@ -230,7 +230,7 @@ export function RepositoryView() {
                 {remote && <TokenCard hasToken={remote.hasToken} onChanged={loadAll} />}
                 {remote?.error && (
                   <div className="lt-critbox" role="alert">
-                    GitHub did not answer: {remote.error}
+                    {githubErrorText(remote.error, remote.hasToken, `${details.owner}/${details.repo}`)}
                   </div>
                 )}
                 <div className="lt-repo-lanes">
@@ -241,7 +241,7 @@ export function RepositoryView() {
                     {!remote ? (
                       <Skeleton lines={3} label="Loading the pull requests" />
                     ) : !remote.dashboard ? (
-                      <EmptyState compact title="No pull request data" hint="GitHub did not give the data. Without a token, the public limit is 60 requests an hour." />
+                      <EmptyState compact title="No pull request data" hint={remote.error ? "The message above says why." : "GitHub did not give the data."} />
                     ) : remote.dashboard.pull_requests.length === 0 ? (
                       <EmptyState compact title="No open pull requests" />
                     ) : (
@@ -259,7 +259,7 @@ export function RepositoryView() {
                     {!remote ? (
                       <Skeleton lines={3} label="Loading the runs" />
                     ) : !remote.dashboard ? (
-                      <EmptyState compact title="No workflow run data" hint="GitHub did not give the data." />
+                      <EmptyState compact title="No workflow run data" hint={remote.error ? "The message above says why." : "GitHub did not give the data."} />
                     ) : (
                       <RunLane runs={remote.dashboard.workflow_runs} onOpen={setSelectedRun} />
                     )}

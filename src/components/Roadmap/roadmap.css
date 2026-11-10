@@ -392,9 +392,12 @@ span.lt-ms-burn {
 .lt-flow-reason {
   grid-column: 2 / -1;
   justify-self: start;
-  padding: 1px 8px;
-  border-radius: 999px;
+  /* A long reason wraps: a pill shape would cut the corners of the text. */
+  padding: 3px 9px;
+  border-radius: 8px;
   font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
   color: var(--crit);
   background: rgba(248, 113, 113, 0.12);
   border: 1px solid rgba(248, 113, 113, 0.35);

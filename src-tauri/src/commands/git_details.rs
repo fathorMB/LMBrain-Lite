@@ -225,9 +225,11 @@ fn add_line_counts(repo_path: &str, files: &mut [GitFile]) {
         .map(|out| parse_numstat(&out))
         .unwrap_or_default();
     for file in files.iter_mut() {
+        // A file that git reports as changed but that numstat does not list
+        // has no line change: only its mode or its line endings changed.
         let counts = match file.diff_target.as_str() {
-            "staged" => staged.get(&file.path).copied(),
-            "unstaged" => unstaged.get(&file.path).copied(),
+            "staged" => Some(staged.get(&file.path).copied().unwrap_or(Some((0, 0)))),
+            "unstaged" => Some(unstaged.get(&file.path).copied().unwrap_or(Some((0, 0)))),
             "untracked" => {
                 count_lines(Path::new(repo_path), &file.path).map(|lines| Some((lines, 0)))
             }
@@ -667,6 +669,7 @@ mod tests {
             .find(|f| f.path == "tracked.txt")
             .unwrap();
         assert_eq!((tracked.additions, tracked.deletions), (Some(2), Some(1)));
+        assert!(details.files.iter().all(|f| f.additions.is_some()));
         let new = details.files.iter().find(|f| f.path == "new.txt").unwrap();
         assert_eq!((new.additions, new.deletions), (Some(3), Some(0)));
     }
