@@ -87,7 +87,8 @@ describe("Environment (#49)", () => {
     await screen.findByRole("button", { name: /^git: installed, version 2\.47\.1/ });
     expect(screen.getByRole("button", { name: /^Claude Code: installed, version 2\.1\.206/ }).className).toContain("lt-env-tile--ready");
     expect(screen.getByRole("button", { name: /^Codex: not found/ }).className).toContain("lt-env-tile--absent");
-    expect(screen.getByRole("button", { name: /^tokensave: ready, version 7\.16\.0/ })).toBeDefined();
+    // The Code Index status comes from its own hook: wait for it too.
+    expect(await screen.findByRole("button", { name: /^tokensave: ready, version 7\.16\.0/ })).toBeDefined();
     expect(screen.getByRole("button", { name: /^Harness manifest: 1 drifted/ }).className).toContain("lt-env-tile--degraded");
     expect(screen.getByText("3 of 5 ready")).toBeDefined();
   });
