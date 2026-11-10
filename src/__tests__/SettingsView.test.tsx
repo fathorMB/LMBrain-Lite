@@ -64,7 +64,9 @@ afterEach(() => {
 });
 
 describe("Settings (#51)", () => {
-  it("shows General as section cards with an icon, a title and a purpose", async () => {
+  // The first render of the file loads the whole Settings tree: a slow CI
+  // runner needs more than the default 5 seconds.
+  it("shows General as section cards with an icon, a title and a purpose", { timeout: 20_000 }, async () => {
     renderWithWorkspace(<SettingsView />);
     for (const title of ["Claude Code", "Code Index", "GitHub", "Appearance"]) {
       expect(screen.getByRole("region", { name: title })).toBeDefined();
