@@ -398,6 +398,20 @@ export type McpToolParameter = { name: string,
  */
 kind: string, required: boolean, description: string | null, };
 
+export type KitRelease = { 
+/**
+ * The version, for example `1.0.0`.
+ */
+version: string, 
+/**
+ * The date of the heading, for example `2026-11-09`.
+ */
+date: string | null, 
+/**
+ * One Markdown item for each change.
+ */
+changes: Array<string>, };
+
 export type McpToolEntry = { name: string, category: string, description: string, 
 /**
  * The parameters of the input schema: the required ones first, then by name.

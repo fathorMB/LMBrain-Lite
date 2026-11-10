@@ -566,6 +566,15 @@ fn get_git_version() -> Option<String> {
     lmbrain_core::codebase::git::version()
 }
 
+/// The releases of the bundled kit, newest first (Settings → About).
+#[tauri::command(async)]
+fn get_kit_changelog(app: AppHandle) -> Result<Vec<commands::kit_changelog::KitRelease>, String> {
+    let bundled = bundled_kit_path(&app).map_err(|error| error.to_string())?;
+    let text =
+        std::fs::read_to_string(bundled.join("CHANGELOG.md")).map_err(|error| error.to_string())?;
+    Ok(commands::kit_changelog::parse_changelog(&text))
+}
+
 // ─── Wiki ─────────────────────────────────────────────────────────
 
 #[tauri::command(async)]
@@ -981,6 +990,7 @@ pub fn run() {
             read_design_mockup_html,
             get_design_mockup_details,
             get_git_version,
+            get_kit_changelog,
             read_design_mockup_preview_html,
             get_wikilink_index,
             get_wiki_overview,

@@ -10,6 +10,7 @@ import type {
   TakeoverResult,
   DesignMockup,
   DesignMockupDetails,
+  KitRelease,
   DesignMockupHtml,
   DirEntry,
   Dream,
@@ -292,6 +293,11 @@ export async function watcherStatus(): Promise<boolean> {
 }
 
 // ─── Harnesses ───────────────────────────────────────────────────
+
+/** The releases of the kit that the app bundles, newest first. */
+export async function getKitChangelog(): Promise<KitRelease[]> {
+  return invoke("get_kit_changelog");
+}
 
 /** The version of the `git` executable, or `null` when git does not run. */
 export async function getGitVersion(): Promise<string | null> {

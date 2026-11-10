@@ -138,6 +138,7 @@ fn generate_typescript() -> String {
         McpStatus::decl(),
         // MCP tool catalog and other servers (#34)
         McpToolParameter::decl(),
+        lmbrain_lib::commands::kit_changelog::KitRelease::decl(),
         McpToolEntry::decl(),
         McpServerWriter::decl(),
         McpServerEntry::decl(),

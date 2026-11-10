@@ -7,6 +7,7 @@ import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
 import { skillsFixture, skillsLogFixture } from "./skillsFixture";
+import { harnessUpdateFixture, kitChangelogFixture, kitVersionsFixture, updateStatusFixture } from "./settingsFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
 import { harnessApprovalFixture, harnessDriftFixture, harnessPlanFixture, mcpCatalogFixture, mcpServersFixture, mcpStatusFixture } from "./mcpFixture";
 const visualHarnesses = [
@@ -216,7 +217,7 @@ const wikilinkIndex: Record<string, string[]> = {
 
 const workspace: WorkspaceInfo = {
   path: "C:\\Git\\atlas-api", name: "atlas-api", kit_version: "0.1.0", health: "ok", diagnostics: [], branch: "feat/login", is_clean: false,
-  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: "0.1.0", bundled_kit_version: "0.1.0", bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: "up-to-date", standard_project: null,
+  milestone_count: 4, task_count: 20, active_milestone: "M-02", project_kit_version: kitVersionsFixture().project, bundled_kit_version: kitVersionsFixture().bundled, bundled_kit_path: "kit/.lmbrain-lite", kit_migration_status: kitVersionsFixture().status, standard_project: null,
 };
 const recent: WorkspaceSummary[] = [
   { path: "C:\\Git\\atlas-api", name: "atlas-api", health: "ok", last_opened: "today 11:52", branch: null, is_clean: null },
@@ -295,7 +296,19 @@ export function installMockIpc() {
       case "get_github_dashboard": return githubDashboardFixture();
       case "get_git_file_diff": return gitFileDiffFixture(String(a.path));
       case "get_claude_eli5_preference": return { enabled: false };
+      case "set_claude_eli5_preference": return { enabled: Boolean(a.enabled) };
       case "probe_harnesses": return visualHarnesses;
+      case "update_harness": {
+        const host = (a.request as { host: string }).host;
+        const status = visualHarnesses.find((item) => item.host === host)!;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return harnessUpdateFixture(status as Parameters<typeof harnessUpdateFixture>[0]);
+      }
+      case "get_kit_changelog": return kitChangelogFixture();
+      case "check_for_update": return updateStatusFixture();
+      case "get_update_settings": return { check_on_launch: true, last_checked: null };
+      case "set_update_check_on_launch": return { check_on_launch: Boolean(a.enabled), last_checked: null };
+      case "install_update": await new Promise((resolve) => setTimeout(resolve, 3000)); throw new Error("The mock does not install updates.");
       default:
         console.warn("[mock] unhandled command", cmd, args);
         return null;
