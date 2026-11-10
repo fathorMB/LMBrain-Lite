@@ -101,7 +101,9 @@ function LineBar({ additions, deletions, largest, label }: { additions: number |
 }
 
 function counts(additions: number | null, deletions: number | null): string {
-  return additions === null ? "binary" : `+${additions} −${deletions ?? 0}`;
+  if (additions === null) return "binary";
+  if (additions === 0 && !deletions) return "no line change";
+  return `+${additions} −${deletions ?? 0}`;
 }
 
 export function ChangeMap({ files, scopeLabel, onOpen }: { files: GitFile[]; scopeLabel: string; onOpen: (file: GitFile) => void }) {

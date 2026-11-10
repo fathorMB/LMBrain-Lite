@@ -216,6 +216,10 @@ export function CalendarHeatmap({ cells, selected, onSelect }: { cells: HeatCell
 // ─── Lead time: dot strip ────────────────────────────────────────
 
 const STRIP_HEIGHT = 96;
+/** The vertical step between two rows of dots. */
+const DOT_ROW = 26;
+/** Room above the top row for its label and the median label. */
+const STRIP_TOP = 40;
 
 function LeadDot({ milestone, cx, cy, row, onOpen }: { milestone: MilestoneLeadTime; cx: number; cy: number; row: number; onOpen: () => void }) {
   const tooltip = useTooltip(
@@ -278,13 +282,16 @@ export function LeadTimeStrip({ milestones, median, onOpen }: { milestones: Mile
     rows.push(row);
   }
   const sorted = [...milestones].sort((a, b) => a.days - b.days);
-  const axisY = STRIP_HEIGHT - 20;
+  // Many milestones with a near lead time make tall stacks: the chart grows with them.
+  const topRow = rows.length > 0 ? Math.max(...rows) : 0;
+  const height = Math.max(STRIP_HEIGHT, 20 + 16 + topRow * DOT_ROW + STRIP_TOP);
+  const axisY = height - 20;
   return (
     <div ref={ref} className="lt-lead" role="group" aria-label={`Lead time of ${milestones.length} done milestones${median !== null ? `, median ${median} days` : ""}`}>
-      <svg width={width} height={STRIP_HEIGHT}>
+      <svg width={width} height={height}>
         <line className="lt-ins-gridline" x1={x(0)} x2={x(max)} y1={axisY} y2={axisY} />
         {x.ticks(5).map((tick) => (
-          <text key={tick} className="lt-ins-tick" x={x(tick)} y={STRIP_HEIGHT - 4} textAnchor="middle">
+          <text key={tick} className="lt-ins-tick" x={x(tick)} y={height - 4} textAnchor="middle">
             {tick}d
           </text>
         ))}
@@ -297,7 +304,7 @@ export function LeadTimeStrip({ milestones, median, onOpen }: { milestones: Mile
           </g>
         )}
         {sorted.map((milestone, index) => (
-          <LeadDot key={milestone.id} milestone={milestone} cx={placed[index]!.cx} cy={axisY - 16 - rows[index]! * 26} row={index} onOpen={() => onOpen(milestone.id)} />
+          <LeadDot key={milestone.id} milestone={milestone} cx={placed[index]!.cx} cy={axisY - 16 - rows[index]! * DOT_ROW} row={index} onOpen={() => onOpen(milestone.id)} />
         ))}
       </svg>
     </div>

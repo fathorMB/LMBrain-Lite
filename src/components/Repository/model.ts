@@ -147,3 +147,23 @@ export function runTone(run: GitHubWorkflowRun): RunTone {
   if (run.conclusion && ["failure", "timed_out", "startup_failure", "action_required"].includes(run.conclusion)) return "failure";
   return "neutral";
 }
+
+/**
+ * A sentence that the operator can act on for a failed GitHub call. GitHub
+ * answers 404 for a private repository when the token is missing or cannot
+ * see it, so a 404 is not always a missing repository.
+ */
+export function githubErrorText(error: string, hasToken: boolean, repository: string): string {
+  const status = /status (\d{3})/.exec(error)?.[1];
+  if (status === "404") {
+    return hasToken
+      ? `GitHub does not show ${repository} to the stored token. Give the token read access to this repository.`
+      : `GitHub does not show ${repository} without a token. The repository is private, or it does not exist. Set up a token with read access to it.`;
+  }
+  if (status === "401") return "GitHub refused the stored token. It is expired or revoked: replace it.";
+  if (status === "403" || status === "429") {
+    return hasToken ? "GitHub refused the request: the token has no access, or the rate limit is used up. Try again later." : "GitHub refused the request: the public limit of 60 requests an hour is used up. Set up a token, or try again later.";
+  }
+  if (/connection failed|dns|timed out|network/i.test(error)) return "GitHub could not be reached. Check the connection and select Refresh.";
+  return `GitHub did not answer: ${error.split(": {")[0]}`;
+}

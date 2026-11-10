@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RepositoryView } from "../components/Repository/RepositoryView";
-import { barShare, changeKind, checksVerdict, groupByFolder, isReleaseTag, milestoneTags, runTone, syncState } from "../components/Repository/model";
+import { barShare, changeKind, checksVerdict, githubErrorText, groupByFolder, isReleaseTag, milestoneTags, runTone, syncState } from "../components/Repository/model";
 import { takeRoadmapTarget } from "../components/Roadmap/target";
 import * as commands from "../lib/commands";
 import type { GitCommit, GitDetails, GitFile, GitHubDashboard, GitHubWorkflowRun, LogEntry } from "../types";
@@ -240,6 +240,15 @@ describe("Repository (#48)", () => {
     confirmSpy.mockRestore();
   });
 
+  it("explains a private repository that GitHub hides without a token", async () => {
+    vi.mocked(commands.getGitHubPatConfigured).mockResolvedValue(false);
+    vi.mocked(commands.getGitHubDashboard).mockRejectedValue("GitHub API Pulls request failed with status 404: {\"message\":\"Not Found\"}");
+    render(<RepositoryView />);
+    const alert = await screen.findByText(/without a token/);
+    expect(alert.textContent).toContain("fathorMB/LMBrain");
+    expect(alert.textContent).not.toContain("{");
+  });
+
   it("explains a remote that is not on GitHub", async () => {
     vi.mocked(commands.getGitDetails).mockResolvedValue({ ...mockGitDetails, owner: null, repo: null, remote_url: "git@gitlab.example.com:a/b.git" });
     render(<RepositoryView />);
@@ -282,6 +291,13 @@ describe("Repository model", () => {
     expect(tags.get(COMMITS[0]!.hash)).toEqual(["M-03"]);
     expect(tags.get(COMMITS[2]!.hash)).toEqual(["M-02"]);
     expect(tags.has(COMMITS[1]!.hash)).toBe(false);
+  });
+
+  it("turns the GitHub errors into sentences", () => {
+    expect(githubErrorText("failed with status 404: {}", true, "a/b")).toContain("does not show a/b to the stored token");
+    expect(githubErrorText("failed with status 401: {}", true, "a/b")).toContain("refused the stored token");
+    expect(githubErrorText("failed with status 403: {}", false, "a/b")).toContain("60 requests an hour");
+    expect(githubErrorText("GitHub API Runs connection failed: dns error", false, "a/b")).toContain("could not be reached");
   });
 
   it("knows release tags, sync states, check verdicts and run tones", () => {
