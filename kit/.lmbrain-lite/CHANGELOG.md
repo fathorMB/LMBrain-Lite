@@ -27,6 +27,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `OPERATOR.md`: the Environment page shows a tile for each tool of the toolchain. The Code Index is turned off on the **tokensave** tile (#49).
 - `skills/README.md`: write the id of a skill in the log line when you use it. The Skills page shows the log lines that name each skill (#50).
 - `OPERATOR.md`: **Settings → About** shows the kit history and marks the releases that the project kit does not have (#51).
+- `UPGRADING.md`: the preview knows the files of each released kit, and the line endings do not count. A manual or agent upgrade that leaves an old `.kit-baseline.json` no longer shows false local changes.
 
 ## 0.2.3 — 2026-11-09
 
