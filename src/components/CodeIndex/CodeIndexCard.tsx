@@ -1,5 +1,5 @@
 import "./CodeIndex.css";
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState } from "react";
 import {
   codeIndexCheckAgain,
   codeIndexRebuild,
@@ -335,54 +335,5 @@ export function CodeIndexChip({ onOpen }: { onOpen: () => void }) {
       <span className="lt-dim">Code index</span>
       <Pill kind={view.pill}>{view.label}</Pill>
     </button>
-  );
-}
-
-type SwitchComponent = ComponentType<{ checked: boolean; disabled?: boolean; onChange: (next: boolean) => void; label: string }>;
-
-/** Settings → General: the global switch and the machine's tokensave path. */
-export function CodeIndexSettingsSection({ Switch }: { Switch: SwitchComponent }) {
-  const [settings, setSettings] = useState<CodeIndexSettings | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    getCodeIndexSettings()
-      .then((value) => alive && setSettings(value))
-      .catch((reason) => alive && setError(message(reason)));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const toggle = async (next: boolean) => {
-    setError(null);
-    try {
-      setSettings(await setCodeIndexEnabled("global", next));
-    } catch (reason) {
-      setError(message(reason));
-    }
-  };
-
-  return (
-    <>
-      <div className="lt-setting">
-        <div>
-          <div className="lt-setting-t">Code index (tokensave)</div>
-          <div className="lt-setting-s">
-            On by default. The app indexes each workspace with the tokensave on this machine and registers the
-            <code> tokensave</code> server for the agents. Off removes only the entry that LMBrain Lite wrote; the index stays.
-          </div>
-        </div>
-        <Switch
-          checked={settings?.enabled ?? true}
-          disabled={settings === null}
-          onChange={(next) => void toggle(next)}
-          label="Code index for every workspace"
-        />
-      </div>
-      <TokensavePath onSaved={setSettings} />
-      {error && <div role="alert" className="lt-code-index-field-error">{error}</div>}
-    </>
   );
 }

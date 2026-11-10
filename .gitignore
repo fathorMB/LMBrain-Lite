@@ -31,15 +31,14 @@ Thumbs.db
 .lmbrain-lite/.mutation.lock
 .lmbrain-lite/*.audit.jsonl
 .lmbrain-lite/approvals/
-.lmbrain-lite/sessions/
 .lmbrain-lite/*-stage-*
 .lmbrain-lite/*-backup-*
 
 # Generated, machine-specific MCP host registration (written by the app on open)
 /AGENTS.md
 /.mcp.json
+/.codex/
 /.claude/
-/.diorama/
 
 # Local dogfooding kit state for this checkout (never versioned)
 /.lmbrain-lite/

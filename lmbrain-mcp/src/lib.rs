@@ -1,3 +1,4 @@
+pub mod presence;
 pub mod registry;
 
 use std::{
@@ -7,7 +8,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-pub use registry::{call, refuse_nested_dispatch, tools, ToolSpec, SUBAGENT_SESSION_ENV, TOOLS};
+pub use registry::{call, tools, ToolSpec, TOOLS};
 
 /// Resolve the workspace root: explicit `--root <path>`/`--root=<path>` wins, then
 /// `LMBRAIN_ROOT`, then the launch directory.
@@ -46,12 +47,23 @@ pub fn reply(id: Value, result: Result<Value, String>) {
     let _ = io::stdout().flush();
 }
 
+/// What the host shows to the agent for the whole session: where to start,
+/// the writing rules, and when to record kit feedback (#45).
+pub fn instructions() -> String {
+    format!(
+        "LMBrain Lite keeps the project brain in .lmbrain-lite/. Start each session with lite_digest, and follow .lmbrain-lite/AGENT.md. {} {}",
+        lmbrain_core::writing::WRITING_RULES,
+        lmbrain_core::KIT_FEEDBACK_RULE
+    )
+}
+
 pub fn handle(root: &Path, request: &Value) -> Result<Value, String> {
     match request.get("method").and_then(Value::as_str) {
         Some("initialize") => Ok(json!({
             "protocolVersion":"2024-11-05",
             "capabilities":{"tools":{}},
-            "serverInfo":{"name":"lmbrain-lite-mcp","version":env!("CARGO_PKG_VERSION")}
+            "serverInfo":{"name":"lmbrain-lite-mcp","version":env!("CARGO_PKG_VERSION")},
+            "instructions": instructions()
         })),
         Some("tools/list") => Ok(json!({ "tools": tools() })),
         Some("tools/call") => call(root, request.get("params").unwrap_or(&Value::Null)),
@@ -77,13 +89,21 @@ mod tests {
 
     #[test]
     fn flag_space_form_wins() {
-        let root = resolve_root(args(&["--root", "/ws"]), Some("/env".into()), Some(PathBuf::from("/cwd")));
+        let root = resolve_root(
+            args(&["--root", "/ws"]),
+            Some("/env".into()),
+            Some(PathBuf::from("/cwd")),
+        );
         assert_eq!(root, PathBuf::from("/ws"));
     }
 
     #[test]
     fn flag_equals_form_wins() {
-        let root = resolve_root(args(&["--root=/ws"]), Some("/env".into()), Some(PathBuf::from("/cwd")));
+        let root = resolve_root(
+            args(&["--root=/ws"]),
+            Some("/env".into()),
+            Some(PathBuf::from("/cwd")),
+        );
         assert_eq!(root, PathBuf::from("/ws"));
     }
 
@@ -104,6 +124,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let init = handle(dir.path(), &json!({"method":"initialize"})).unwrap();
         assert_eq!(init["serverInfo"]["name"], "lmbrain-lite-mcp");
+        // The host shows the instructions to the agent for the whole session (#45).
+        let instructions = init["instructions"].as_str().unwrap();
+        assert!(instructions.contains("lite_digest"));
+        assert!(instructions.contains("ASD-STE100"));
+        assert!(instructions.contains("lmbrain_feedback_record"));
 
         let list = handle(dir.path(), &json!({"method":"tools/list"})).unwrap();
         let names: Vec<&str> = list["tools"]
@@ -127,19 +152,24 @@ mod tests {
             "lite_log",
             "lite_log_read",
             "lite_note_set",
-            "lite_subagent_request",
-            "lite_subagent_list",
             "dream_capture",
             "lmbrain_feedback_record",
             "harness_config_get",
         ] {
             assert!(names.contains(&expected), "missing {expected}");
         }
-        assert!(!names.iter().any(|name| name.starts_with("spec_") || name.starts_with("review_")));
+        assert!(!names
+            .iter()
+            .any(|name| name.starts_with("spec_") || name.starts_with("review_")));
+        // The app-side sub-agent dispatch went in 1.0.0 (#29).
+        assert!(!names.iter().any(|name| name.contains("subagent")));
 
         let unknown = handle(dir.path(), &json!({"method":"nope"}));
         assert_eq!(unknown, Err("method not found".into()));
-        let missing: Result<Value, String> = handle(dir.path(), &json!({"method":"tools/call","params":{"name":"nope"}}));
+        let missing: Result<Value, String> = handle(
+            dir.path(),
+            &json!({"method":"tools/call","params":{"name":"nope"}}),
+        );
         assert_eq!(missing, Err("unknown tool".into()));
     }
 }

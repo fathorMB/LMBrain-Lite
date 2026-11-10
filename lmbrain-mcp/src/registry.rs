@@ -13,33 +13,17 @@ use lmbrain_core::harness_environment::{
     default_harness_approval_store_path, harness_approval_status, plan_harness_configuration,
     revoke_harness_approval,
 };
-use lmbrain_core::{
-    archive_memory, build_digest, canonical_manifest_digest, capture_dream, list_memories,
-    load_harness_manifest, log_append, log_read, milestone_create, milestone_set_status,
-    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
-    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, subagent_list, subagent_read, subagent_request, task_add, task_set,
-    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
-    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
-    SubagentRequestInput, SubagentState, SubagentTier, TaskState, MILESTONE_STATUSES,
-};
 use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
-
-/// Set by the app on every session it dispatches for a sub-agent request
-/// (#17). The sidecar inherits it from the host and uses it to refuse a
-/// second level of dispatch: a sub-agent cannot ask for sub-agents.
-pub const SUBAGENT_SESSION_ENV: &str = "LMBRAIN_SUBAGENT";
-
-/// One level only. The app enforces it through the environment it gives the
-/// dispatched session; this is the check the tool makes against that value.
-pub fn refuse_nested_dispatch(subagent_session: Option<&str>) -> Result<(), String> {
-    match subagent_session.map(str::trim).filter(|value| !value.is_empty()) {
-        Some(request) => Err(format!(
-            "this session serves sub-agent request {request}; sub-agents cannot request sub-agents (one level only). Report to the lead instead."
-        )),
-        None => Ok(()),
-    }
-}
+use lmbrain_core::{
+    archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
+    code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
+    log_append, log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
+    parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
+    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_set,
+    CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
+    MemoryTrigger, MilestoneCreate, TaskState, MILESTONE_STATUSES,
+};
 
 pub struct ToolSpec {
     pub name: &'static str,
@@ -140,14 +124,14 @@ pub static TOOLS: &[ToolSpec] = &[
         category: "Memory",
         description: "Create or update evidence-backed memory about an external local Git repository. The repository is only read; sub-agents must report observations to the lead.",
         schema_fn: || json!({"type":"object","required":["repository_path","observation","evidence"],"properties":{"repository_path":{"type":"string"},"memory_id":{"type":["string","null"]},"relationship":{"enum":["dependency","consumer","integration","upstream","sibling","tooling","reference","other"]},"summary":{"type":"string"},"relevance":{"type":"string"},"observation":{"type":"string"},"evidence":{"type":"array","minItems":1,"items":{"type":"object","required":["path","note"],"properties":{"path":{"type":"string"},"note":{"type":"string"}},"additionalProperties":false}},"tags":{"type":"array","items":{"type":"string"}},"context":{"type":"string"},"trigger":{"enum":["explicit","autonomous"],"default":"explicit"},"by": by_property()},"additionalProperties":false}),
-        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; let evidence:Vec<MemoryEvidence>=serde_json::from_value(args.get("evidence").cloned().ok_or("evidence missing")?).map_err(|e|format!("evidence invalid: {e}"))?; let relationship=opt_str(args,"relationship").map(|v|match v {"dependency"=>Ok(MemoryRelationship::Dependency),"consumer"=>Ok(MemoryRelationship::Consumer),"integration"=>Ok(MemoryRelationship::Integration),"upstream"=>Ok(MemoryRelationship::Upstream),"sibling"=>Ok(MemoryRelationship::Sibling),"tooling"=>Ok(MemoryRelationship::Tooling),"reference"=>Ok(MemoryRelationship::Reference),"other"=>Ok(MemoryRelationship::Other),_=>Err("relationship invalid")}).transpose()?; let trigger=match opt_str(args,"trigger").unwrap_or("explicit") {"explicit"=>MemoryTrigger::Explicit,"autonomous"=>MemoryTrigger::Autonomous,_=>return Err("trigger invalid".into())}; let tags=args.get("tags").map(|_|req_str_vec(args,"tags")).transpose()?.unwrap_or_default(); remember_project(root,MemoryRememberInput{repository_path:req_str(args,"repository_path")?.into(),memory_id:args.get("memory_id").and_then(Value::as_str).map(str::to_string),relationship,summary:opt_str(args,"summary").map(str::to_string),relevance:opt_str(args,"relevance").map(str::to_string),observation:req_str(args,"observation")?.into(),evidence,tags,context:opt_str(args,"context").map(str::to_string),trigger,by:by(args).into()}).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
+        handler: |root,args| { let evidence:Vec<MemoryEvidence>=serde_json::from_value(args.get("evidence").cloned().ok_or("evidence missing")?).map_err(|e|format!("evidence invalid: {e}"))?; let relationship=opt_str(args,"relationship").map(|v|match v {"dependency"=>Ok(MemoryRelationship::Dependency),"consumer"=>Ok(MemoryRelationship::Consumer),"integration"=>Ok(MemoryRelationship::Integration),"upstream"=>Ok(MemoryRelationship::Upstream),"sibling"=>Ok(MemoryRelationship::Sibling),"tooling"=>Ok(MemoryRelationship::Tooling),"reference"=>Ok(MemoryRelationship::Reference),"other"=>Ok(MemoryRelationship::Other),_=>Err("relationship invalid")}).transpose()?; let trigger=match opt_str(args,"trigger").unwrap_or("explicit") {"explicit"=>MemoryTrigger::Explicit,"autonomous"=>MemoryTrigger::Autonomous,_=>return Err("trigger invalid".into())}; let tags=args.get("tags").map(|_|req_str_vec(args,"tags")).transpose()?.unwrap_or_default(); remember_project(root,MemoryRememberInput{repository_path:req_str(args,"repository_path")?.into(),memory_id:args.get("memory_id").and_then(Value::as_str).map(str::to_string),relationship,summary:opt_str(args,"summary").map(str::to_string),relevance:opt_str(args,"relevance").map(str::to_string),observation:req_str(args,"observation")?.into(),evidence,tags,context:opt_str(args,"context").map(str::to_string),trigger,by:by(args).into()}).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
     },
     ToolSpec {
         name: "lite_memory_archive",
         category: "Memory",
         description: "Archive a project memory while preserving its provenance. The external repository is never modified.",
         schema_fn: || json!({"type":"object","required":["memory_id","reason","actor"],"properties":{"memory_id":{"type":"string","pattern":"^MEM-[0-9]{3,}$"},"reason":{"type":"string"},"actor":{"type":"string"}},"additionalProperties":false}),
-        handler: |root,args| { refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?; archive_memory(root,req_str(args,"memory_id")?,req_str(args,"reason")?,req_str(args,"actor")?).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
+        handler: |root,args| { archive_memory(root,req_str(args,"memory_id")?,req_str(args,"reason")?,req_str(args,"actor")?).map(|m|text(json!(m))).map_err(|e|e.to_string()) },
     },
     ToolSpec {
         name: "lite_roadmap",
@@ -216,15 +200,137 @@ pub static TOOLS: &[ToolSpec] = &[
             "additionalProperties":false
         }),
         handler: |root, args| {
-            milestone_set_status(
+            let milestone = milestone_set_status(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "status")?,
                 by(args),
                 opt_str(args, "reason"),
             )
-            .map(|milestone| text(json!(milestone)))
+            .map_err(|error| error.to_string())?;
+            let mut result = json!(milestone);
+            if milestone.status == "done" {
+                // The milestone is done. A snapshot that fails must not undo that.
+                match code_snapshot(root, Some(&milestone.id), by(args)) {
+                    Ok(outcome) => result["code_snapshot"] = json!(outcome),
+                    Err(error) => {
+                        result["code_snapshot_warning"] = json!(format!(
+                            "The milestone is done, but the code snapshot failed: {error}. Correct the cause, then call lite_code_snapshot with this milestone."
+                        ));
+                    }
+                }
+            }
+            Ok(text(result))
+        },
+    },
+    ToolSpec {
+        name: "lite_code_snapshot",
+        category: "Lite",
+        description: "Compute the code analysis snapshot of the workspace and keep it in .lmbrain-lite/codebase/. The snapshot has the lines by language and category, the tests, the areas of codebase/areas.json, the git churn and change coupling, the dependencies, and the quality data of the tokensave index if there is one. With `milestone`, the snapshot is also kept as the record of that milestone. A milestone that goes to `done` gets its snapshot automatically. With `rebuild_history: true`, the tool makes no new snapshot: it recreates the snapshots of the past milestones from the `commit` lines of the kit log, and gives all the snapshots the areas of the current area map.",
+        schema_fn: || json!({
+            "type":"object",
+            "properties":{
+                "milestone":{"type":"string","description":"M-NN. Keep the snapshot as the record of this milestone."},
+                "rebuild_history":{"type":"boolean","description":"Recreate the history of the snapshots. Do not use it together with `milestone`."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let rebuild = args.get("rebuild_history").and_then(Value::as_bool).unwrap_or(false);
+            if rebuild {
+                if opt_str(args, "milestone").is_some() {
+                    return Err("rebuild_history and milestone cannot be used together".into());
+                }
+                return code_history_rebuild(root, by(args))
+                    .map(|outcome| text(json!(outcome)))
+                    .map_err(|error| error.to_string());
+            }
+            code_snapshot(root, opt_str(args, "milestone"), by(args))
+                .map(|outcome| text(json!(outcome)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_code_metric_set",
+        category: "Lite",
+        description: "Set a custom metric of the code analysis: a figure that the sidecar cannot compute, for example a benchmark result or a bundle size. The metric is kept in .lmbrain-lite/codebase/metrics.json and each new snapshot records its value. Set `value` to null to remove the metric.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["key","label","value"],
+            "properties":{
+                "key":{"type":"string","description":"The stable id of the metric: lower-case letters, digits, `_`, `.` and `-`. Example: perf.open_ms"},
+                "label":{"type":"string","description":"The name that the page shows."},
+                "value":{"type":["number","null"],"description":"The figure. null removes the metric."},
+                "unit":{"type":"string","description":"Example: ms, KB, %"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let value = match args.get("value") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_f64().ok_or("value must be a number or null")?),
+            };
+            code_metric_set(
+                root,
+                req_str(args, "key")?,
+                opt_str(args, "label").unwrap_or_default(),
+                value,
+                opt_str(args, "unit"),
+                by(args),
+            )
+            .map(|metrics| text(json!({"metrics": metrics})))
             .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_code_note_set",
+        category: "Lite",
+        description: "Write the notes of the lead for a code snapshot: 1 to 12 steps that tell the operator what the figures mean. Each step points to a place of the code analysis page. The new notes replace the old ones. With `milestone`, the notes are for the snapshot of that milestone. With no milestone, they are for the current snapshot.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["steps"],
+            "properties":{
+                "milestone":{"type":"string","description":"M-NN"},
+                "steps":{
+                    "type":"array","minItems":1,"maxItems":12,
+                    "items":{
+                        "type":"object",
+                        "required":["title","body","focus"],
+                        "properties":{
+                            "title":{"type":"string","description":"The finding, in one short sentence."},
+                            "body":{"type":"string","description":"Why the finding is important and what to do about it."},
+                            "figure":{"type":"string","description":"The figure that the step shows. Example: 42 493 lines"},
+                            "focus":{
+                                "type":"object",
+                                "required":["chapter"],
+                                "properties":{
+                                    "chapter":{"enum": lmbrain_core::codebase::NOTE_CHAPTERS},
+                                    "lens":{"enum": lmbrain_core::codebase::NOTE_LENSES},
+                                    "area":{"type":"string","description":"An area id of codebase/areas.json"},
+                                    "file":{"type":"string","description":"A file path, relative to the workspace root"},
+                                    "function":{"type":"string"},
+                                    "pair":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":2,"description":"Two file paths that change together"}
+                                },
+                                "additionalProperties":false
+                            }
+                        },
+                        "additionalProperties":false
+                    }
+                },
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let steps: Vec<CodeNoteStep> = serde_json::from_value(
+                args.get("steps").cloned().ok_or("steps missing")?,
+            )
+            .map_err(|error| format!("steps are not valid: {error}"))?;
+            code_note_set(root, opt_str(args, "milestone"), steps, by(args))
+                .map(|note| text(json!(note)))
+                .map_err(|error| error.to_string())
         },
     },
     ToolSpec {
@@ -351,81 +457,6 @@ pub static TOOLS: &[ToolSpec] = &[
                 .map_err(|error| error.to_string())
         },
     },
-    // Sub-agents (#17)
-    ToolSpec {
-        name: "lite_subagent_request",
-        category: "Lite",
-        description: "Ask the operator to dispatch a sub-agent for one bounded job. Writes a pending request under .lmbrain-lite/subagents/; the app shows it in Sessions with Dispatch and Decline, nothing starts on its own. State `tier` as the kind of work (implementation, mechanical, research): the app picks the model and never the expensive one. For rework, pass `rework_of` with the earlier request id and put only the review feedback in `brief`: the rework goes back to the sub-agent that did the work, and task, files, tier, done_when and the name are inherited. Sub-agents cannot call this.",
-        schema_fn: || json!({
-            "type":"object",
-            "required":["brief"],
-            "properties":{
-                "task":{"type":"string","description":"M-NN or M-NN/T-NN the job serves. Must exist. Required unless rework_of is given."},
-                "title":{"type":"string","description":"Short title; the session label is derived from it. Required unless rework_of is given."},
-                "brief":{"type":"string","description":"Self-contained: what to build, the contract to respect, what is already decided. The sub-agent sees nothing else. For a rework: only what changed, the review feedback."},
-                "files":{"type":"array","items":{"type":"string"},"description":"Workspace-relative paths the sub-agent may touch. Empty means: the scope the brief describes (or, for a rework, the original's files)."},
-                "done_when":{"type":"string","description":"How the sub-agent can tell it is done (tests, a command, an observable result). Required unless rework_of is given."},
-                "tier":{"enum": SubagentTier::ALL, "description":"Required unless rework_of is given."},
-                "rework_of":{"type":"string","description":"SA-NN of the earlier request this reworks. Read the outcome's `route` and `context_reused` back with lite_subagent_list: when context was not reused, restate what matters."},
-                "by": by_property()
-            },
-            "additionalProperties":false
-        }),
-        handler: |root, args| {
-            refuse_nested_dispatch(std::env::var(SUBAGENT_SESSION_ENV).ok().as_deref())?;
-            let rework_of = opt_str(args, "rework_of").map(str::to_string);
-            let tier = match opt_str(args, "tier") {
-                Some(value) => SubagentTier::parse(value)
-                    .ok_or("tier must be implementation, mechanical, or research")?,
-                None => match &rework_of {
-                    Some(original) => subagent_read(root, original).map_err(|error| error.to_string())?.tier,
-                    None => return Err("tier missing".into()),
-                },
-            };
-            let required_unless_rework = |key: &str| -> Result<String, String> {
-                match opt_str(args, key) {
-                    Some(value) => Ok(value.to_string()),
-                    None if rework_of.is_some() => Ok(String::new()),
-                    None => Err(format!("{key} missing")),
-                }
-            };
-            let input = SubagentRequestInput {
-                task: required_unless_rework("task")?,
-                title: required_unless_rework("title")?,
-                brief: req_str(args, "brief")?.to_string(),
-                files: match args.get("files") {
-                    Some(_) => req_str_vec(args, "files")?,
-                    None if rework_of.is_some() => Vec::new(),
-                    None => return Err("files missing".into()),
-                },
-                done_when: required_unless_rework("done_when")?,
-                tier,
-                by: by(args).to_string(),
-                rework_of,
-            };
-            subagent_request(root, input)
-                .map(|request| text(json!(request)))
-                .map_err(|error| error.to_string())
-        },
-    },
-    ToolSpec {
-        name: "lite_subagent_list",
-        category: "Lite",
-        description: "Read every sub-agent request with its state (pending, dispatched, declined, closed), the session and model that served it, the reason when declined, whether it is awaiting review, and for a rework the route taken and `context_reused`. Read-only; use it to wait, retry, or replan.",
-        schema_fn: || json!({
-            "type":"object",
-            "properties":{"state":{"enum":["pending","dispatched","declined","closed"],"description":"Optional filter."}},
-            "additionalProperties":false
-        }),
-        handler: |root, args| {
-            let filter = opt_str(args, "state").and_then(SubagentState::parse);
-            let requests: Vec<_> = subagent_list(root)
-                .into_iter()
-                .filter(|request| filter.map_or(true, |state| request.state == state))
-                .collect();
-            Ok(text(json!(requests)))
-        },
-    },
     // Dream journal
     ToolSpec {
         name: "dream_capture",
@@ -459,7 +490,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lmbrain_feedback_record",
         category: "Feedback",
-        description: "Append one evidence-backed observation about LMBrain Lite itself (kit, app, or MCP) to the portable kit feedback report. Never changes project state.",
+        description: "Record one problem of LMBrain Lite itself (the kit, the app or this MCP server) with its evidence, in the kit feedback report. Use it at once when a lite_* or lmbrain_* tool fails for a correct call or gives a wrong result, when a kit document is wrong, missing or contradicts the tools, when a diagnostic is wrong, or when the workflow of the kit makes a step hard. Not for problems of the project code. It never changes the project state; name the new note in your report to the operator.",
         schema_fn: || json!({
             "type":"object",
             "required":["category","severity","summary","observed_behavior","expected_behavior","impact","evidence","actor"],
@@ -657,17 +688,61 @@ pub static TOOLS: &[ToolSpec] = &[
 /// a list; `name[].key` is a key of each object in a list. Each one carries
 /// the STE sentence in its schema and is checked after a successful write.
 pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
-    ("lite_milestone_create", &[("title", TextKind::Procedural), ("outcome", TextKind::Descriptive), ("tasks[]", TextKind::Procedural)]),
-    ("lite_milestone_status", &[("reason", TextKind::Descriptive)]),
+    (
+        "lite_milestone_create",
+        &[
+            ("title", TextKind::Procedural),
+            ("outcome", TextKind::Descriptive),
+            ("tasks[]", TextKind::Procedural),
+        ],
+    ),
+    (
+        "lite_milestone_status",
+        &[("reason", TextKind::Descriptive)],
+    ),
+    ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
+    (
+        "lite_code_note_set",
+        &[
+            ("steps[].title", TextKind::Descriptive),
+            ("steps[].body", TextKind::Descriptive),
+        ],
+    ),
     ("lite_task_add", &[("title", TextKind::Procedural)]),
     ("lite_task_set", &[("reason", TextKind::Descriptive)]),
     ("lite_log", &[("message", TextKind::Descriptive)]),
     ("lite_note_set", &[("text", TextKind::Descriptive)]),
-    ("lite_memory_remember", &[("summary", TextKind::Descriptive), ("relevance", TextKind::Descriptive), ("observation", TextKind::Descriptive), ("context", TextKind::Descriptive), ("evidence[].note", TextKind::Descriptive)]),
+    (
+        "lite_memory_remember",
+        &[
+            ("summary", TextKind::Descriptive),
+            ("relevance", TextKind::Descriptive),
+            ("observation", TextKind::Descriptive),
+            ("context", TextKind::Descriptive),
+            ("evidence[].note", TextKind::Descriptive),
+        ],
+    ),
     ("lite_memory_archive", &[("reason", TextKind::Descriptive)]),
-    ("lite_subagent_request", &[("title", TextKind::Procedural), ("brief", TextKind::Descriptive), ("done_when", TextKind::Procedural)]),
-    ("dream_capture", &[("title", TextKind::Descriptive), ("rationale", TextKind::Descriptive), ("suggested_disposition", TextKind::Descriptive)]),
-    ("lmbrain_feedback_record", &[("summary", TextKind::Descriptive), ("observed_behavior", TextKind::Descriptive), ("expected_behavior", TextKind::Descriptive), ("impact", TextKind::Descriptive), ("evidence", TextKind::Descriptive), ("workaround", TextKind::Descriptive), ("suggested_improvement", TextKind::Descriptive)]),
+    (
+        "dream_capture",
+        &[
+            ("title", TextKind::Descriptive),
+            ("rationale", TextKind::Descriptive),
+            ("suggested_disposition", TextKind::Descriptive),
+        ],
+    ),
+    (
+        "lmbrain_feedback_record",
+        &[
+            ("summary", TextKind::Descriptive),
+            ("observed_behavior", TextKind::Descriptive),
+            ("expected_behavior", TextKind::Descriptive),
+            ("impact", TextKind::Descriptive),
+            ("evidence", TextKind::Descriptive),
+            ("workaround", TextKind::Descriptive),
+            ("suggested_improvement", TextKind::Descriptive),
+        ],
+    ),
 ];
 
 fn writing_fields(tool: &str) -> &'static [(&'static str, TextKind)] {
@@ -727,7 +802,10 @@ pub fn writing_warnings(tool: &str, args: &Value) -> Vec<WritingWarning> {
                     .enumerate()
                 {
                     let (text, name) = match key {
-                        Some(key) => (item.get(key).and_then(Value::as_str), format!("{top}[{index}].{key}")),
+                        Some(key) => (
+                            item.get(key).and_then(Value::as_str),
+                            format!("{top}[{index}].{key}"),
+                        ),
                         None => (item.as_str(), format!("{top}[{index}]")),
                     };
                     if let Some(text) = text {
@@ -754,6 +832,16 @@ pub fn tools() -> Vec<Value> {
         .collect()
 }
 
+/// The error of a tool, with the reminder to record a problem of LMBrain Lite
+/// (#45). The feedback tools do not get it: a failure there cannot be recorded.
+fn with_feedback_hint(tool: &str, error: String) -> String {
+    if tool.starts_with("lmbrain_feedback_") {
+        error
+    } else {
+        format!("{error}\n\n{}", lmbrain_core::KIT_FEEDBACK_ERROR_HINT)
+    }
+}
+
 pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
     let name = params
         .get("name")
@@ -763,7 +851,8 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
 
     for spec in TOOLS {
         if spec.name == name {
-            let mut result = (spec.handler)(root, args)?;
+            let mut result =
+                (spec.handler)(root, args).map_err(|error| with_feedback_hint(name, error))?;
             let warnings = writing_warnings(name, args);
             if !warnings.is_empty() {
                 if let Some(content) = result.get_mut("content").and_then(Value::as_array_mut) {
@@ -904,6 +993,118 @@ mod tests {
     }
 
     #[test]
+    fn a_done_milestone_gets_its_code_snapshot() {
+        let dir = workspace();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(
+            dir.path().join("src/main.rs"),
+            "fn main() {\n    run();\n}\n",
+        )
+        .unwrap();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users can log in","tasks":["Form"]}),
+        )
+        .unwrap();
+        for (status, by) in [("approved", "operator"), ("active", "lead")] {
+            call_tool(
+                dir.path(),
+                "lite_milestone_status",
+                json!({"milestone_id":"M-01","status":status,"by":by}),
+            )
+            .unwrap();
+        }
+        call_tool(
+            dir.path(),
+            "lite_task_set",
+            json!({"milestone_id":"M-01","task_id":"T-01","state":"done"}),
+        )
+        .unwrap();
+        let active = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(active.get("code_snapshot").is_none());
+
+        let done = payload(
+            &call_tool(
+                dir.path(),
+                "lite_milestone_status",
+                json!({"milestone_id":"M-01","status":"done","by":"operator"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(done["status"], "done");
+        assert_eq!(done["code_snapshot"]["milestone"], "M-01", "{done}");
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/codebase/snapshots/M-01.json")
+            .is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/codebase/current.json")
+            .is_file());
+    }
+
+    #[test]
+    fn code_tools_write_the_snapshot_the_metrics_and_the_notes() {
+        let dir = workspace();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+
+        let metrics = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_metric_set",
+                json!({"key":"perf.open_ms","label":"Open time","value":12.5,"unit":"ms"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(metrics["metrics"][0]["value"], 12.5);
+
+        let snapshot = payload(&call_tool(dir.path(), "lite_code_snapshot", json!({})).unwrap());
+        assert!(snapshot["totals"]["prod_code"].as_u64().unwrap() >= 1);
+
+        let refused = call_tool(
+            dir.path(),
+            "lite_code_snapshot",
+            json!({"milestone":"M-01","rebuild_history":true}),
+        )
+        .unwrap_err();
+        assert!(refused.contains("together"));
+
+        let note = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_note_set",
+                json!({"steps":[{
+                    "title":"The code is small",
+                    "body":"There is one source file.",
+                    "focus":{"chapter":"map","lens":"area"}
+                }]}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(note["steps"][0]["focus"]["chapter"], "map");
+
+        let bad = call_tool(
+            dir.path(),
+            "lite_code_note_set",
+            json!({"steps":[{"title":"x","body":"y","focus":{"chapter":"nowhere"}}]}),
+        )
+        .unwrap_err();
+        assert!(bad.contains("chapter"), "{bad}");
+
+        let removed = payload(
+            &call_tool(
+                dir.path(),
+                "lite_code_metric_set",
+                json!({"key":"perf.open_ms","label":"Open time","value":null}),
+            )
+            .unwrap(),
+        );
+        assert!(removed["metrics"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
     fn note_argument_errors_preserve_previous_bytes() {
         let dir = workspace();
         let path = dir.path().join(".lmbrain-lite/NOTE.md");
@@ -961,100 +1162,6 @@ mod tests {
     }
 
     #[test]
-    fn subagent_requests_are_written_listed_and_never_nested() {
-        let dir = workspace();
-        call_tool(
-            dir.path(),
-            "lite_milestone_create",
-            json!({"title":"Login","outcome":"Users can log in","tasks":["Form","API"]}),
-        )
-        .unwrap();
-        let request = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_request",
-                json!({"task":"M-01/T-02","title":"API client","brief":"Write the client.","files":["src/api.ts"],"done_when":"vitest passes","tier":"mechanical"}),
-            )
-            .unwrap(),
-        );
-        assert_eq!(request["id"], "SA-01");
-        assert_eq!(request["state"], "pending");
-        assert_eq!(request["tier"], "mechanical");
-        assert!(
-            request["model"].is_null(),
-            "no model is chosen by the agent"
-        );
-
-        let bad_tier = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"opus"}),
-        )
-        .unwrap_err();
-        assert!(bad_tier.contains("tier"));
-        let from_sub = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"task":"M-01","title":"x","brief":"y","files":[],"done_when":"z","tier":"research","by":"sub:api"}),
-        )
-        .unwrap_err();
-        assert!(from_sub.contains("sub-agent"));
-
-        let listed = payload(&call_tool(dir.path(), "lite_subagent_list", json!({})).unwrap());
-        assert_eq!(listed.as_array().unwrap().len(), 1);
-        // A rework of work that was never dispatched is refused; one of
-        // dispatched work inherits the original's shape (#22).
-        let premature = call_tool(
-            dir.path(),
-            "lite_subagent_request",
-            json!({"rework_of":"SA-01","brief":"Handle 401s."}),
-        )
-        .unwrap_err();
-        assert!(premature.contains("never dispatched"), "{premature}");
-        lmbrain_core::subagent_mark_dispatched(
-            dir.path(),
-            "SA-01",
-            &lmbrain_core::SubagentDispatch {
-                session_id: "s".into(),
-                host: "claude".into(),
-                model: "haiku".into(),
-                host_session_id: Some("s".into()),
-                route: None,
-                worktree: None,
-            },
-        )
-        .unwrap();
-        let rework = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_request",
-                json!({"rework_of":"SA-01","brief":"Handle 401s."}),
-            )
-            .unwrap(),
-        );
-        assert_eq!(rework["id"], "SA-02");
-        assert_eq!(rework["rework_of"], "SA-01");
-        assert_eq!(rework["task"], "M-01/T-02");
-        assert_eq!(rework["tier"], "mechanical");
-        assert_eq!(rework["name"], "api-client");
-        assert_eq!(rework["files"], json!(["src/api.ts"]));
-        let none = payload(
-            &call_tool(
-                dir.path(),
-                "lite_subagent_list",
-                json!({"state":"declined"}),
-            )
-            .unwrap(),
-        );
-        assert!(none.as_array().unwrap().is_empty());
-
-        assert!(refuse_nested_dispatch(None).is_ok());
-        assert!(refuse_nested_dispatch(Some("  ")).is_ok());
-        let nested = refuse_nested_dispatch(Some("SA-01")).unwrap_err();
-        assert!(nested.contains("SA-01") && nested.contains("one level"));
-    }
-
-    #[test]
     fn writing_tools_warn_but_still_write() {
         let dir = workspace();
         let result = call_tool(
@@ -1064,15 +1171,25 @@ mod tests {
         )
         .unwrap();
         let warnings: Value = serde_json::from_str(
-            result["content"][1]["text"].as_str().expect("a warnings item"),
+            result["content"][1]["text"]
+                .as_str()
+                .expect("a warnings item"),
         )
         .unwrap();
         assert_eq!(warnings["writing_warnings"][0]["rule"], "not-english");
         assert_eq!(warnings["writing_warnings"][0]["field"], "message");
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
-        assert!(log[0]["message"].as_str().unwrap().starts_with("Ho aggiunto"));
+        assert!(log[0]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ho aggiunto"));
 
-        let clean = call_tool(dir.path(), "lite_log", json!({"message":"Ran the tests. They pass."})).unwrap();
+        let clean = call_tool(
+            dir.path(),
+            "lite_log",
+            json!({"message":"Ran the tests. They pass."}),
+        )
+        .unwrap();
         assert_eq!(clean["content"].as_array().unwrap().len(), 1);
     }
 
@@ -1112,7 +1229,7 @@ mod tests {
                 );
             }
         }
-        for name in ["lite_log", "lite_note_set", "lite_task_add", "lite_subagent_request"] {
+        for name in ["lite_log", "lite_note_set", "lite_task_add"] {
             assert!(WRITING_FIELDS.iter().any(|(tool, _)| *tool == name));
         }
     }
@@ -1121,7 +1238,34 @@ mod tests {
     fn the_digest_carries_the_writing_rules() {
         let dir = workspace();
         let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
-        assert!(digest["writing_rules"].as_str().unwrap().contains("ASD-STE100"));
+        assert!(digest["writing_rules"]
+            .as_str()
+            .unwrap()
+            .contains("ASD-STE100"));
+    }
+
+    #[test]
+    fn the_digest_and_a_tool_error_remind_the_lead_to_record_kit_feedback() {
+        let dir = workspace();
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert!(digest["kit_feedback_rule"]
+            .as_str()
+            .unwrap()
+            .contains("lmbrain_feedback_record"));
+
+        let error = call_tool(
+            dir.path(),
+            "lite_task_set",
+            json!({"milestone_id":"M-99","task_id":"T-01","state":"done"}),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("record it with lmbrain_feedback_record"),
+            "{error}"
+        );
+
+        let feedback = call_tool(dir.path(), "lmbrain_feedback_record", json!({})).unwrap_err();
+        assert!(!feedback.contains("lmbrain_feedback_record"), "{feedback}");
     }
 
     #[test]

@@ -1,9 +1,9 @@
 use std::{
     collections::hash_map::DefaultHasher,
     fs::{self, File, OpenOptions},
+    hash::{Hash, Hasher},
     io,
     path::Path,
-    hash::{Hash, Hasher},
     thread,
     time::{Duration, Instant},
 };

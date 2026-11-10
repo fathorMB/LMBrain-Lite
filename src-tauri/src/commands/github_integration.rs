@@ -14,7 +14,27 @@ pub struct GitHubPullRequest {
     pub draft: bool,
     pub created_at: String,
     pub updated_at: String,
+    pub head_branch: String,
+    pub head_sha: String,
+    /// `approved`, `changes_requested`, `commented` or `review_required`.
+    /// `None` when the app did not read the reviews (no token, or an error).
+    pub review_state: Option<String>,
+    /// The check runs of the head commit. `None` when the app did not read them.
+    pub checks: Option<GitHubChecks>,
 }
+
+/// The check runs of a commit, by outcome.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitHubChecks {
+    pub passed: u32,
+    pub failed: u32,
+    pub pending: u32,
+    pub skipped: u32,
+}
+
+/// The app reads the reviews and the checks of this many pull requests, to
+/// keep the number of API calls small.
+const DETAILED_PULLS: usize = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubWorkflowRun {
@@ -92,7 +112,34 @@ pub fn get_github_dashboard(owner: &str, repo: &str) -> Result<GitHubDashboard, 
     let token = get_github_pat()?;
     let has_token = token.is_some();
 
-    let prs = fetch_pull_requests(owner, repo, token.as_deref())?;
+    let mut prs = fetch_pull_requests(owner, repo, token.as_deref())?;
+    // Without a token the rate limit is 60 calls an hour: read no details.
+    if let Some(token) = token.as_deref().filter(|token| !token.is_empty()) {
+        for pr in prs.iter_mut().take(DETAILED_PULLS) {
+            let reviews = get_json(
+                &format!(
+                    "https://api.github.com/repos/{owner}/{repo}/pulls/{}/reviews?per_page=100",
+                    pr.number
+                ),
+                Some(token),
+            );
+            if let Ok(reviews) = reviews {
+                pr.review_state = Some(review_state(&reviews, pr.review_state.is_some()));
+            }
+            if !pr.head_sha.is_empty() {
+                let runs = get_json(
+                    &format!(
+                        "https://api.github.com/repos/{owner}/{repo}/commits/{}/check-runs?per_page=100",
+                        pr.head_sha
+                    ),
+                    Some(token),
+                );
+                if let Ok(runs) = runs {
+                    pr.checks = Some(check_counts(&runs));
+                }
+            }
+        }
+    }
     let runs = fetch_workflow_runs(owner, repo, token.as_deref())?;
     Ok(GitHubDashboard {
         has_token,
@@ -174,6 +221,24 @@ fn fetch_pull_requests(
                 .unwrap_or("")
                 .to_string();
 
+            let head = item.get("head");
+            let head_branch = head
+                .and_then(|h| h.get("ref"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let head_sha = head
+                .and_then(|h| h.get("sha"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            // A requested reviewer marks a pull request that waits for a review.
+            // `fetch` replaces this marker with the state of the reviews.
+            let requested = item
+                .get("requested_reviewers")
+                .and_then(|v| v.as_array())
+                .is_some_and(|reviewers| !reviewers.is_empty());
+
             prs.push(GitHubPullRequest {
                 number,
                 title,
@@ -183,11 +248,84 @@ fn fetch_pull_requests(
                 draft,
                 created_at,
                 updated_at,
+                head_branch,
+                head_sha,
+                review_state: requested.then(|| "review_required".to_string()),
+                checks: None,
             });
         }
     }
 
     Ok(prs)
+}
+
+fn get_json(url: &str, token: Option<&str>) -> Result<serde_json::Value, String> {
+    let mut req = ureq::get(url)
+        .set("Accept", "application/vnd.github+json")
+        .set("User-Agent", "lmbrain");
+    if let Some(t) = token.filter(|t| !t.is_empty()) {
+        req = req.set("Authorization", &format!("Bearer {t}"));
+    }
+    req.call()
+        .map_err(|error| error.to_string())?
+        .into_json()
+        .map_err(|error| error.to_string())
+}
+
+/// The review state of a pull request from its reviews: the last decision of
+/// each reviewer counts. A change request wins over an approval.
+pub fn review_state(reviews: &serde_json::Value, requested: bool) -> String {
+    let mut latest: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut commented = false;
+    for review in reviews.as_array().into_iter().flatten() {
+        let user = review
+            .get("user")
+            .and_then(|u| u.get("login"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let state = review.get("state").and_then(|v| v.as_str()).unwrap_or("");
+        match state {
+            "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED" => {
+                latest.insert(user, state.to_string());
+            }
+            "COMMENTED" => commented = true,
+            _ => {}
+        }
+    }
+    if latest.values().any(|state| state == "CHANGES_REQUESTED") {
+        "changes_requested".into()
+    } else if latest.values().any(|state| state == "APPROVED") {
+        "approved".into()
+    } else if requested || !commented {
+        "review_required".into()
+    } else {
+        "commented".into()
+    }
+}
+
+/// The check runs of a commit by outcome.
+pub fn check_counts(runs: &serde_json::Value) -> GitHubChecks {
+    let mut checks = GitHubChecks::default();
+    for run in runs
+        .get("check_runs")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let status = run.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        let conclusion = run.get("conclusion").and_then(|v| v.as_str()).unwrap_or("");
+        if status != "completed" {
+            checks.pending += 1;
+            continue;
+        }
+        match conclusion {
+            "success" | "neutral" => checks.passed += 1,
+            "skipped" => checks.skipped += 1,
+            _ => checks.failed += 1,
+        }
+    }
+    checks
 }
 
 fn fetch_workflow_runs(
@@ -324,6 +462,50 @@ fn fetch_workflow_runs(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
+    use super::{check_counts, review_state, GitHubChecks};
+
+    #[test]
+    fn the_last_decision_of_each_reviewer_counts() {
+        let reviews = json!([
+            {"user": {"login": "a"}, "state": "CHANGES_REQUESTED"},
+            {"user": {"login": "a"}, "state": "APPROVED"},
+            {"user": {"login": "b"}, "state": "COMMENTED"}
+        ]);
+        assert_eq!(review_state(&reviews, false), "approved");
+        let blocked = json!([
+            {"user": {"login": "a"}, "state": "APPROVED"},
+            {"user": {"login": "b"}, "state": "CHANGES_REQUESTED"}
+        ]);
+        assert_eq!(review_state(&blocked, false), "changes_requested");
+        let comments = json!([{"user": {"login": "b"}, "state": "COMMENTED"}]);
+        assert_eq!(review_state(&comments, false), "commented");
+        assert_eq!(review_state(&comments, true), "review_required");
+        assert_eq!(review_state(&json!([]), false), "review_required");
+    }
+
+    #[test]
+    fn the_check_runs_are_counted_by_outcome() {
+        let runs = json!({"check_runs": [
+            {"status": "completed", "conclusion": "success"},
+            {"status": "completed", "conclusion": "failure"},
+            {"status": "completed", "conclusion": "timed_out"},
+            {"status": "completed", "conclusion": "skipped"},
+            {"status": "in_progress", "conclusion": null},
+            {"status": "queued", "conclusion": null}
+        ]});
+        assert_eq!(
+            check_counts(&runs),
+            GitHubChecks {
+                passed: 1,
+                failed: 2,
+                pending: 2,
+                skipped: 1
+            }
+        );
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn native_windows_credential_store_persists_across_entries() {

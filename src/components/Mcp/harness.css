@@ -1,0 +1,148 @@
+/* The harness approval stepper and the drift list. The MCP and the Environment pages use them. */
+
+.lt-mcp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+}
+
+.lt-mcp-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lt-mcp-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 30px;
+  right: -6px;
+  height: 2px;
+  background: var(--line-2);
+}
+
+.lt-mcp-step--done:not(:last-child)::after {
+  background: var(--good);
+}
+
+.lt-mcp-step-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--dim);
+  background: var(--bg-2);
+}
+
+.lt-mcp-step--done .lt-mcp-step-mark {
+  color: var(--on-cyan);
+  background: var(--good);
+  border-color: var(--good);
+}
+
+.lt-mcp-step--current .lt-mcp-step-mark {
+  color: var(--cyan-light);
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan-soft);
+}
+
+.lt-mcp-step--warn .lt-mcp-step-mark {
+  color: var(--on-cyan);
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.lt-mcp-step-label {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.lt-mcp-step--todo .lt-mcp-step-label {
+  color: var(--muted);
+}
+
+.lt-mcp-step-detail {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.lt-mcp-step--warn .lt-mcp-step-detail {
+  color: var(--warn);
+}
+
+.lt-mcp-drift {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.lt-mcp-drift-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 7px 10px;
+  background: rgba(251, 191, 36, 0.05);
+  border-left: 3px solid var(--warn);
+}
+
+.lt-mcp-drift-row + .lt-mcp-drift-row {
+  border-top: 1px solid var(--line);
+}
+
+.lt-mcp-drift-row--missing {
+  background: rgba(248, 113, 113, 0.06);
+  border-left-color: var(--crit);
+}
+
+.lt-mcp-drift-sign {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--warn);
+}
+
+.lt-mcp-drift-row--missing .lt-mcp-drift-sign,
+.lt-mcp-drift-row--missing .lt-mcp-drift-state {
+  color: var(--crit);
+}
+
+.lt-mcp-drift-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.lt-mcp-drift-state {
+  color: var(--warn);
+  font-size: 11px;
+}
+
+.lt-mcp-drift-digest {
+  grid-column: 2 / -1;
+  font-size: 10.5px;
+  color: var(--dim);
+}
+
+.lt-mcp-drift-digest del {
+  color: var(--muted);
+}
+
+.lt-mcp-drift-digest ins {
+  text-decoration: none;
+  color: var(--soft);
+}

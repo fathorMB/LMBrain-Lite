@@ -1,19 +1,20 @@
 import { useEffect, useRef } from "react";
+import { useMotion } from "../Viz/motion";
 
 /**
  * Slow-drifting dot grid behind the app. Dots near the cursor brighten to cyan
- * and a diamond connects the nearest ring. Stops entirely under
- * `prefers-reduced-motion`.
+ * and a diamond connects the nearest ring. It does not move with motion off
+ * (the "Background motion" setting, or `prefers-reduced-motion`).
  */
 export function DotGrid({ enabled = true }: { enabled?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const reduce = !useMotion().enabled;
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || !enabled) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const dpr = window.devicePixelRatio || 1;
     let w = 0;
     let h = 0;
@@ -88,7 +89,7 @@ export function DotGrid({ enabled = true }: { enabled?: boolean }) {
       window.removeEventListener("mousemove", move);
       document.removeEventListener("mouseleave", leave);
     };
-  }, [enabled]);
+  }, [enabled, reduce]);
 
   if (!enabled) return null;
   return (

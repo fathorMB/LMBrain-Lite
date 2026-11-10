@@ -11,9 +11,11 @@
 //! the same and a migration would quietly discard work.
 
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use serde::{Deserialize, Serialize};
@@ -71,6 +73,22 @@ const PROTECTED: &[&str] = &[
 
 const BASELINE_FILE: &str = ".kit-baseline.json";
 
+/// Kit-owned files that an earlier kit shipped and 1.0.0 retired together with
+/// the app-side sub-agent dispatch (#29). A migration deletes the project copy
+/// when the bundled kit no longer ships the file.
+const RETIRED_FILES: &[&str] = &[
+    "templates/subagent-brief.md",
+    "templates/carve-out-prompt.md",
+];
+
+/// The folder of the request files of the app-side sub-agent dispatch, which
+/// 1.0.0 removed (#29). A migration deletes it, unless a request is still in
+/// flight: then the operator closes that request first.
+const RETIRED_REQUESTS_DIR: &str = "subagents";
+
+/// The plan removes this path instead of writing it.
+pub const ACTION_DELETE: &str = "delete";
+
 /// The workspace copy still matches what the kit shipped; realignment is lossless.
 pub const CLASS_KIT_OWNED: &str = "kit-owned";
 /// The workspace copy was edited after installation; realignment discards it.
@@ -81,7 +99,8 @@ pub const CLASS_KIT_OWNED_UNVERIFIED: &str = "kit-owned-unverified";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct KitMigrationItem {
     pub path: String,
-    /// `add` when the project does not have the file, `update` when it differs.
+    /// `add` when the project does not have the file, `update` when it differs,
+    /// `delete` when the kit retired the path.
     pub action: String,
     pub classification: String,
     pub description: String,
@@ -117,23 +136,88 @@ struct KitBaseline {
     files: BTreeMap<String, String>,
 }
 
+/// The area map of the code analysis, relative to the kit folder.
+const CODE_AREAS_FILE: &str = "codebase/areas.json";
+
 struct PlannedWrite {
     item: KitMigrationItem,
     relative: PathBuf,
     content: Vec<u8>,
 }
 
+struct PlannedRemoval {
+    item: KitMigrationItem,
+    relative: PathBuf,
+}
+
 struct MigrationPlan {
     preview: KitMigrationPreview,
     writes: Vec<PlannedWrite>,
+    removals: Vec<PlannedRemoval>,
+    /// Log lines to append once the migration is live, one per deletion that
+    /// removes project history from the working tree.
+    log: Vec<String>,
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────
 
+/// The bytes with CRLF line endings changed to LF. Git can check the kit out
+/// with CRLF (`core.autocrlf`), and that is not a local edit.
+fn normalized(bytes: &[u8]) -> Cow<'_, [u8]> {
+    if !bytes.windows(2).any(|pair| pair == b"\r\n") {
+        return Cow::Borrowed(bytes);
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            index += 1;
+            continue;
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    Cow::Owned(out)
+}
+
+/// The SHA-256 of a kit file, independent of its line endings.
 fn digest(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(bytes);
+    hasher.update(normalized(bytes));
     format!("{:x}", hasher.finalize())
+}
+
+/// The digests of each file of each released kit, from the git tags of
+/// LMBrain Lite, and of the kit that this build bundles. `scripts/kit-history.mjs`
+/// writes the file.
+#[derive(Debug, Deserialize)]
+struct KitHistory {
+    versions: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+fn kit_history() -> &'static KitHistory {
+    static HISTORY: OnceLock<KitHistory> = OnceLock::new();
+    HISTORY.get_or_init(|| {
+        serde_json::from_str(include_str!("kit_history.json")).unwrap_or(KitHistory {
+            versions: BTreeMap::new(),
+        })
+    })
+}
+
+/// The answer of the kit history for one file: `Some(true)` when the digest
+/// is the one of a release, `Some(false)` when releases ship the file with
+/// other digests only, `None` when no release ships the file.
+fn released_copy(relative: &str, file_digest: &str) -> Option<bool> {
+    let mut shipped = false;
+    for files in kit_history().versions.values() {
+        if let Some(known) = files.get(relative) {
+            if known == file_digest {
+                return Some(true);
+            }
+            shipped = true;
+        }
+    }
+    shipped.then_some(false)
 }
 
 fn clean_version(raw: String) -> String {
@@ -141,7 +225,9 @@ fn clean_version(raw: String) -> String {
 }
 
 fn read_version(kit: &Path) -> Option<String> {
-    fs::read_to_string(kit.join("VERSION")).ok().map(clean_version)
+    fs::read_to_string(kit.join("VERSION"))
+        .ok()
+        .map(clean_version)
 }
 
 /// Resolve a bundled kit path that may or may not already point inside
@@ -189,6 +275,8 @@ pub fn is_protected(relative: &str) -> bool {
         || (normalized.starts_with("reports/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("design/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("memory/") && normalized != "memory/README.md")
+        // The area map, the snapshots, the notes and the metrics.
+        || normalized.starts_with("codebase/")
 }
 
 fn load_baseline(kit: &Path) -> Option<KitBaseline> {
@@ -222,17 +310,24 @@ fn plan_digest(from: &str, to: &str, items: &[KitMigrationItem]) -> String {
 }
 
 /// Decide whether replacing this file is lossless, destructive, or unknowable.
+///
+/// A file is a pristine kit copy when it matches the baseline of the project,
+/// or the copy of any released kit. The second test keeps the plan right
+/// after a manual or agent migration, which does not write the baseline.
 fn classify(project_file: &Path, relative: &str, baseline: Option<&KitBaseline>) -> &'static str {
-    let Some(baseline) = baseline else {
+    let Ok(bytes) = fs::read(project_file) else {
         return CLASS_KIT_OWNED_UNVERIFIED;
     };
-    let Some(shipped) = baseline.files.get(relative) else {
-        return CLASS_KIT_OWNED_UNVERIFIED;
-    };
-    match fs::read(project_file) {
-        Ok(bytes) if &digest(&bytes) == shipped => CLASS_KIT_OWNED,
-        Ok(_) => CLASS_KIT_OWNED_MODIFIED,
-        Err(_) => CLASS_KIT_OWNED_UNVERIFIED,
+    let file_digest = digest(&bytes);
+    let baseline_digest = baseline.and_then(|baseline| baseline.files.get(relative));
+    if baseline_digest == Some(&file_digest) {
+        return CLASS_KIT_OWNED;
+    }
+    match released_copy(relative, &file_digest) {
+        Some(true) => CLASS_KIT_OWNED,
+        Some(false) => CLASS_KIT_OWNED_MODIFIED,
+        None if baseline_digest.is_some() => CLASS_KIT_OWNED_MODIFIED,
+        None => CLASS_KIT_OWNED_UNVERIFIED,
     }
 }
 
@@ -248,6 +343,69 @@ fn copy_tree(source: &Path, destination: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The value of a one-line front matter field, without quotes.
+fn front_matter_value(line: &str, key: &str) -> Option<String> {
+    let value = line.strip_prefix(key)?.strip_prefix(':')?;
+    Some(value.trim().trim_matches(['"', '\'']).to_string())
+}
+
+/// The request files in the retired `subagents/` folder: how many there are,
+/// and which of them are still in flight. A request is in flight while its
+/// state is `dispatched`, which includes one that is `awaiting_review`. The
+/// module that owned this format is gone, so the migration reads the front
+/// matter itself.
+fn retired_requests(dir: &Path) -> (usize, Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return (0, Vec::new());
+    };
+    let mut total = 0;
+    let mut active = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+        if !id.starts_with("SA-") || path.extension().and_then(|ext| ext.to_str()) != Some("md") {
+            continue;
+        }
+        total += 1;
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut lines = text.lines();
+        if lines
+            .next()
+            .map(|line| line.trim_start_matches('\u{feff}').trim())
+            != Some("---")
+        {
+            continue;
+        }
+        let mut dispatched = false;
+        let mut awaiting_review = false;
+        for line in lines {
+            if line.trim_end() == "---" {
+                break;
+            }
+            if let Some(state) = front_matter_value(line, "state") {
+                dispatched = state == "dispatched";
+            }
+            if let Some(flag) = front_matter_value(line, "awaiting_review") {
+                awaiting_review = flag == "true";
+            }
+        }
+        if dispatched {
+            let state = if awaiting_review {
+                "awaiting_review"
+            } else {
+                "dispatched"
+            };
+            active.push(format!("{id} ({state})"));
+        }
+    }
+    active.sort();
+    (total, active)
 }
 
 // ─── Planning ─────────────────────────────────────────────────────
@@ -287,13 +445,19 @@ fn build_plan(
             blocker_reason: Some(reason.to_string()),
         },
         writes: Vec::new(),
+        removals: Vec::new(),
+        log: Vec::new(),
     };
 
     if project_kit.canonicalize()? == bundled.canonicalize()? {
-        return Ok(blocked("the bundled kit resolves to this workspace's own kit"));
+        return Ok(blocked(
+            "the bundled kit resolves to this workspace's own kit",
+        ));
     }
     if from_version == to_version {
-        return Ok(blocked("this workspace is already on the bundled kit version"));
+        return Ok(blocked(
+            "this workspace is already on the bundled kit version",
+        ));
     }
     // A project kit ahead of the bundled one means the app is behind, not the
     // project. Planning here would overwrite newer kit files with older ones and
@@ -309,9 +473,27 @@ fn build_plan(
         }
     }
 
+    // The requests of the retired dispatch are project history. One that is
+    // still in flight is work in progress, and the operator closes it first.
+    let requests_dir = project_kit.join(RETIRED_REQUESTS_DIR);
+    let retire_requests = requests_dir.is_dir() && !bundled.join(RETIRED_REQUESTS_DIR).exists();
+    let (request_count, active_requests) = if retire_requests {
+        retired_requests(&requests_dir)
+    } else {
+        (0, Vec::new())
+    };
+    if !active_requests.is_empty() {
+        return Ok(blocked(&format!(
+            "the sub-agent request {} is still active, and this kit removes the app-side sub-agent dispatch. Close it first: finish its review, then set `state: closed` in its file under {KIT_DIR}/{RETIRED_REQUESTS_DIR}/, or close it in the app version that dispatched it. Then migrate again",
+            active_requests.join(", ")
+        )));
+    }
+
     let baseline = load_baseline(&project_kit);
     let mut items = Vec::new();
     let mut writes = Vec::new();
+    let mut removals = Vec::new();
+    let mut log = Vec::new();
     let mut locally_modified = Vec::new();
 
     for relative in kit_owned_paths(&bundled) {
@@ -321,13 +503,17 @@ fn build_plan(
             continue;
         };
         let existing = fs::read(&project_file).ok();
-        if existing.as_deref() == Some(content.as_slice()) {
+        // Only the line endings differ: the file is already the bundled one.
+        if existing.as_deref().map(normalized) == Some(normalized(&content)) {
             continue;
         }
 
         let (action, classification) = match existing {
             None => ("add", CLASS_KIT_OWNED),
-            Some(_) => ("update", classify(&project_file, &relative, baseline.as_ref())),
+            Some(_) => (
+                "update",
+                classify(&project_file, &relative, baseline.as_ref()),
+            ),
         };
         if classification == CLASS_KIT_OWNED_MODIFIED {
             locally_modified.push(relative.clone());
@@ -356,6 +542,67 @@ fn build_plan(
             content,
         });
         items.push(item);
+    }
+
+    // The code analysis data is the project's. The kit only gives the empty
+    // area map to a workspace that has none.
+    if !project_kit.join(CODE_AREAS_FILE).exists() {
+        let item = KitMigrationItem {
+            path: format!("{KIT_DIR}/{CODE_AREAS_FILE}"),
+            action: "add".to_string(),
+            classification: CLASS_KIT_OWNED.to_string(),
+            description: format!(
+                "Add {CODE_AREAS_FILE}, the empty area map of the code analysis. The lead fills it"
+            ),
+        };
+        writes.push(PlannedWrite {
+            item: item.clone(),
+            relative: PathBuf::from(CODE_AREAS_FILE),
+            content: crate::codebase::CodeAreasConfig::empty_text().into_bytes(),
+        });
+        items.push(item);
+    }
+
+    for relative in RETIRED_FILES {
+        let project_file = project_kit.join(relative);
+        if !project_file.is_file() || bundled.join(relative).exists() {
+            continue;
+        }
+        let classification = classify(&project_file, relative, baseline.as_ref());
+        if classification == CLASS_KIT_OWNED_MODIFIED {
+            locally_modified.push((*relative).to_string());
+        }
+        let item = KitMigrationItem {
+            path: format!("{KIT_DIR}/{relative}"),
+            action: ACTION_DELETE.to_string(),
+            classification: classification.to_string(),
+            description: format!("Delete {relative}, which the kit no longer ships"),
+        };
+        removals.push(PlannedRemoval {
+            item: item.clone(),
+            relative: PathBuf::from(relative),
+        });
+        items.push(item);
+    }
+
+    if retire_requests {
+        let plural = if request_count == 1 { "" } else { "s" };
+        let item = KitMigrationItem {
+            path: format!("{KIT_DIR}/{RETIRED_REQUESTS_DIR}"),
+            action: ACTION_DELETE.to_string(),
+            classification: CLASS_KIT_OWNED.to_string(),
+            description: format!(
+                "Delete {RETIRED_REQUESTS_DIR}/ ({request_count} request file{plural}, none active) — the app-side sub-agent dispatch is gone, and git keeps the history"
+            ),
+        };
+        removals.push(PlannedRemoval {
+            item: item.clone(),
+            relative: PathBuf::from(RETIRED_REQUESTS_DIR),
+        });
+        items.push(item);
+        log.push(format!(
+            "kit migration {from_version} -> {to_version} deleted {KIT_DIR}/{RETIRED_REQUESTS_DIR}/ ({request_count} request file{plural}, none active): the app-side sub-agent dispatch was removed; git keeps the history"
+        ));
     }
 
     // VERSION is written last so a partially applied kit never claims to be
@@ -391,6 +638,8 @@ fn build_plan(
             blocker_reason,
         },
         writes,
+        removals,
+        log,
     })
 }
 
@@ -484,17 +733,34 @@ pub fn kit_migrate(
             let relative = write.relative.to_string_lossy().replace('\\', "/");
             // Defence in depth: the planner never emits a protected path, and
             // the writer refuses one anyway.
-            if is_protected(&relative) {
+            let target = stage.join(&write.relative);
+            // The one exception: the empty area map, when the project has none.
+            let new_area_map = relative == CODE_AREAS_FILE && !target.exists();
+            if is_protected(&relative) && !new_area_map {
                 return Err(KitMigrationError::Preflight(format!(
                     "refusing to write the project-owned file {relative}"
                 )));
             }
-            let target = stage.join(&write.relative);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
             fs::write(&target, &write.content)?;
             updated_items.push(write.item.path.clone());
+        }
+        for removal in &plan.removals {
+            let relative = removal.relative.to_string_lossy().replace('\\', "/");
+            if is_protected(&relative) {
+                return Err(KitMigrationError::Preflight(format!(
+                    "refusing to delete the project-owned path {relative}"
+                )));
+            }
+            let target = stage.join(&removal.relative);
+            if target.is_dir() {
+                fs::remove_dir_all(&target)?;
+            } else if target.exists() {
+                fs::remove_file(&target)?;
+            }
+            updated_items.push(removal.item.path.clone());
         }
         Ok(())
     })();
@@ -521,6 +787,11 @@ pub fn kit_migrate(
 
     // The kit is now the bundled one, so the baseline describes it.
     let _ = record_kit_baseline(guard.root(), bundled_kit_root);
+
+    // The operator confirmed the migration, so the deletions are logged as theirs.
+    for message in &plan.log {
+        let _ = crate::lite::append_log_line(guard.root(), "operator", None, "kit", message);
+    }
 
     Ok(KitMigrationResult {
         previous_version: plan.preview.from_version,
@@ -557,7 +828,10 @@ mod tests {
         write(&kit.join("milestones/README.md"), "# Milestones\n");
         write(&kit.join("knowledge/README.md"), "# Knowledge\n");
         for template in templates {
-            write(&kit.join("templates").join(template), &format!("# {template}\n"));
+            write(
+                &kit.join("templates").join(template),
+                &format!("# {template}\n"),
+            );
         }
         dir
     }
@@ -578,7 +852,10 @@ mod tests {
         // Project-owned state that must survive untouched.
         write(&kit.join("PROJECT.md"), "---\ntitle: Real project\n---\n");
         write(&kit.join("ROADMAP.md"), "generated roadmap\n");
-        write(&kit.join("LOG.md"), "2026-09-05 | lead | - | note | started\n");
+        write(
+            &kit.join("LOG.md"),
+            "2026-09-05 | lead | - | note | started\n",
+        );
         write(&kit.join("NOTE.md"), "---\nby: lead\n---\nhand-off\n");
         write(&kit.join("HARNESSES.json"), "{}\n");
         write(&kit.join("milestones/M-01.md"), "---\nid: M-01\n---\n");
@@ -593,11 +870,30 @@ mod tests {
     }
 
     #[test]
+    fn the_area_map_of_the_project_is_never_replaced() {
+        let project = project("0.1.1");
+        let areas = project.path().join(KIT_DIR).join(CODE_AREAS_FILE);
+        fs::create_dir_all(areas.parent().unwrap()).unwrap();
+        fs::write(&areas, "{\"areas\": []}").unwrap();
+        let bundled = bundled_kit("0.1.2", &["milestone.md"]);
+        let preview = preview_of(&project, &bundled);
+        assert!(!preview.items.iter().any(|i| i.path.contains("codebase/")));
+        assert!(
+            is_protected("codebase/areas.json") && is_protected("codebase/snapshots/M-01.json")
+        );
+    }
+
+    #[test]
     fn protected_paths_are_never_planned() {
         let project = project("0.1.1");
         let bundled = bundled_kit("0.1.2", &["milestone.md", "carve-out-prompt.md"]);
         let preview = preview_of(&project, &bundled);
-        for item in &preview.items {
+        let areas = format!("{KIT_DIR}/{CODE_AREAS_FILE}");
+        assert!(preview
+            .items
+            .iter()
+            .any(|i| i.path == areas && i.action == "add"));
+        for item in preview.items.iter().filter(|i| i.path != areas) {
             assert!(
                 !is_protected(item.path.trim_start_matches(&format!("{KIT_DIR}/"))),
                 "planned a protected path: {}",
@@ -633,8 +929,14 @@ mod tests {
             .join("memory/projects/MEM-001-diorama.md");
         write(&record, "---\nid: MEM-001\n---\nevidence\n");
         let bundled = bundled_kit("0.2.3", &["milestone.md"]);
-        write(&bundled.path().join(KIT_DIR).join("WRITING.md"), "# Writing rules\n");
-        write(&bundled.path().join(KIT_DIR).join("memory/README.md"), "# Project Memory\n");
+        write(
+            &bundled.path().join(KIT_DIR).join("WRITING.md"),
+            "# Writing rules\n",
+        );
+        write(
+            &bundled.path().join(KIT_DIR).join("memory/README.md"),
+            "# Project Memory\n",
+        );
 
         let preview = preview_of(&project, &bundled);
         let writing = preview
@@ -643,14 +945,20 @@ mod tests {
             .find(|item| item.path.ends_with("WRITING.md"))
             .expect("WRITING.md is planned");
         assert_eq!(writing.action, "add");
-        assert!(preview.items.iter().all(|item| !item.path.contains("memory/projects")));
+        assert!(preview
+            .items
+            .iter()
+            .all(|item| !item.path.contains("memory/projects")));
 
         kit_migrate(project.path(), bundled.path(), &preview.digest, true).unwrap();
         assert_eq!(
             fs::read_to_string(project.path().join(KIT_DIR).join("WRITING.md")).unwrap(),
             "# Writing rules\n"
         );
-        assert_eq!(fs::read_to_string(&record).unwrap(), "---\nid: MEM-001\n---\nevidence\n");
+        assert_eq!(
+            fs::read_to_string(&record).unwrap(),
+            "---\nid: MEM-001\n---\nevidence\n"
+        );
     }
 
     #[test]
@@ -676,16 +984,104 @@ mod tests {
     }
 
     #[test]
-    fn without_a_baseline_differences_are_unverified_rather_than_assumed_safe() {
+    fn without_a_baseline_a_file_that_no_release_ships_is_unverified() {
         let project = project("0.1.1");
-        let bundled = bundled_kit("0.1.2", &["milestone.md"]);
+        write(
+            &project
+                .path()
+                .join(KIT_DIR)
+                .join("templates/custom-note.md"),
+            "# an older custom note\n",
+        );
+        let bundled = bundled_kit("0.1.2", &["custom-note.md"]);
         let preview = preview_of(&project, &bundled);
         let updated = preview
             .items
             .iter()
-            .find(|item| item.action == "update")
-            .expect("something differs between the kits");
+            .find(|item| item.path.ends_with("templates/custom-note.md"))
+            .expect("the template differs between the kits");
         assert_eq!(updated.classification, CLASS_KIT_OWNED_UNVERIFIED);
+    }
+
+    #[test]
+    fn without_a_baseline_the_kit_history_tells_a_release_copy_from_an_edit() {
+        // The kit of this build, checked out with CRLF line endings: a copy
+        // of a release, so a manual migration left it pristine.
+        let released = include_str!("../../kit/.lmbrain-lite/AGENT.md").replace('\n', "\r\n");
+        let project = project("0.2.3");
+        write(&project.path().join(KIT_DIR).join("AGENT.md"), &released);
+        // A kit file that no release ever shipped with this text.
+        write(
+            &project.path().join(KIT_DIR).join("OPERATOR.md"),
+            "# Operator, edited by hand\n",
+        );
+        let bundled = bundled_kit("9.0.0", &[]);
+        let preview = preview_of(&project, &bundled);
+        let class_of = |name: &str| {
+            preview
+                .items
+                .iter()
+                .find(|item| item.path.ends_with(name))
+                .map(|item| item.classification.clone())
+        };
+        assert_eq!(class_of("/AGENT.md").as_deref(), Some(CLASS_KIT_OWNED));
+        assert_eq!(
+            class_of("/OPERATOR.md").as_deref(),
+            Some(CLASS_KIT_OWNED_MODIFIED)
+        );
+        assert!(preview
+            .locally_modified
+            .contains(&"OPERATOR.md".to_string()));
+        assert!(!preview.locally_modified.contains(&"AGENT.md".to_string()));
+    }
+
+    #[test]
+    fn a_file_that_differs_only_in_its_line_endings_is_not_planned() {
+        let project = project("0.1.1");
+        write(
+            &project.path().join(KIT_DIR).join("OPERATOR.md"),
+            "# Operator\r\n",
+        );
+        let bundled = bundled_kit("0.1.2", &[]);
+        let preview = preview_of(&project, &bundled);
+        assert!(preview
+            .items
+            .iter()
+            .all(|item| !item.path.ends_with("/OPERATOR.md")));
+        assert_eq!(digest(b"a\r\nb\r\n"), digest(b"a\nb\n"));
+    }
+
+    #[test]
+    fn the_kit_history_has_the_digests_of_the_bundled_kit() {
+        fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                if entry.path().is_dir() {
+                    walk(&entry.path(), files);
+                } else {
+                    files.push(entry.path());
+                }
+            }
+        }
+        let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kit/.lmbrain-lite");
+        let version = read_version(&kit).expect("the kit has a VERSION");
+        let history = kit_history().versions.get(&version).unwrap_or_else(|| {
+            panic!("kit_history.json has no {version}: run node scripts/kit-history.mjs")
+        });
+        let mut files = Vec::new();
+        walk(&kit, &mut files);
+        for file in files {
+            let relative = file
+                .strip_prefix(&kit)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            assert_eq!(
+                history.get(&relative),
+                Some(&digest(&fs::read(&file).unwrap())),
+                "kit_history.json is old for {relative}: run node scripts/kit-history.mjs"
+            );
+        }
+        assert!(kit_history().versions.contains_key("0.2.3"));
     }
 
     #[test]
@@ -756,7 +1152,12 @@ mod tests {
         );
 
         for (path, bytes) in protected {
-            assert_eq!(fs::read(&path).unwrap(), bytes, "{} was modified", path.display());
+            assert_eq!(
+                fs::read(&path).unwrap(),
+                bytes,
+                "{} was modified",
+                path.display()
+            );
         }
 
         // The previous kit is kept, not discarded.
@@ -789,6 +1190,103 @@ mod tests {
             .find(|item| item.path.ends_with("AGENT.md"))
             .unwrap();
         assert_eq!(agent.classification, CLASS_KIT_OWNED_MODIFIED);
+    }
+
+    fn request(project: &TempDir, id: &str, front_matter: &str) {
+        write(
+            &project
+                .path()
+                .join(KIT_DIR)
+                .join("subagents")
+                .join(format!("{id}.md")),
+            &format!("---\nid: {id}\n{front_matter}---\n\nThe brief.\n"),
+        );
+    }
+
+    /// #29: 1.0.0 removed the app-side dispatch. Its request folder and its two
+    /// templates go with the migration, and the log says so.
+    #[test]
+    fn a_migration_deletes_an_inactive_request_folder_and_logs_it() {
+        let project = project("0.2.3");
+        let kit = project.path().join(KIT_DIR);
+        request(&project, "SA-01", "state: pending\n");
+        request(&project, "SA-02", "state: closed\nawaiting_review: true\n");
+        write(&kit.join("templates/subagent-brief.md"), "# brief\n");
+        let bundled = bundled_kit("1.0.0", &["milestone.md"]);
+
+        let preview = preview_of(&project, &bundled);
+        assert!(preview.can_migrate, "{:?}", preview.blocker_reason);
+        let deleted: Vec<&str> = preview
+            .items
+            .iter()
+            .filter(|item| item.action == ACTION_DELETE)
+            .map(|item| item.path.as_str())
+            .collect();
+        assert_eq!(
+            deleted,
+            vec![
+                ".lmbrain-lite/templates/subagent-brief.md",
+                ".lmbrain-lite/subagents"
+            ]
+        );
+
+        let result = kit_migrate(project.path(), bundled.path(), &preview.digest, true).unwrap();
+        assert!(!kit.join("subagents").exists());
+        assert!(!kit.join("templates/subagent-brief.md").exists());
+        assert!(result
+            .updated_items
+            .contains(&".lmbrain-lite/subagents".to_string()));
+
+        let log = fs::read_to_string(kit.join("LOG.md")).unwrap();
+        assert!(
+            log.starts_with("2026-09-05 | lead | - | note | started\n"),
+            "{log}"
+        );
+        let line = log.lines().last().unwrap();
+        assert!(line.contains("by:operator"), "{line}");
+        assert!(
+            line.contains("deleted .lmbrain-lite/subagents/ (2 request files"),
+            "{line}"
+        );
+
+        // The backup still holds the requests.
+        assert!(project
+            .path()
+            .join(&result.backed_up_to)
+            .join("subagents/SA-01.md")
+            .is_file());
+    }
+
+    #[test]
+    fn a_migration_stops_on_an_active_request_and_names_it() {
+        let project = project("0.2.3");
+        let kit = project.path().join(KIT_DIR);
+        request(&project, "SA-01", "state: closed\n");
+        request(&project, "SA-02", "state: dispatched\n");
+        request(
+            &project,
+            "SA-03",
+            "state: \"dispatched\"\nawaiting_review: true\n",
+        );
+        let bundled = bundled_kit("1.0.0", &["milestone.md"]);
+
+        let preview = preview_of(&project, &bundled);
+        assert!(!preview.can_migrate);
+        assert!(preview.items.is_empty());
+        let reason = preview.blocker_reason.unwrap();
+        assert!(
+            reason.contains("SA-02 (dispatched), SA-03 (awaiting_review)"),
+            "{reason}"
+        );
+        assert!(!reason.contains("SA-01"), "{reason}");
+
+        let refused = kit_migrate(project.path(), bundled.path(), &preview.digest, true);
+        let Err(KitMigrationError::Preflight(message)) = refused else {
+            panic!("an active request must stop the migration");
+        };
+        assert!(message.contains("SA-02"), "{message}");
+        assert!(kit.join("subagents/SA-02.md").is_file());
+        assert_eq!(read_version(&kit).as_deref(), Some("0.2.3"));
     }
 
     #[test]

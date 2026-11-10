@@ -2,42 +2,50 @@ use std::path::PathBuf;
 use ts_rs::TS;
 
 use lmbrain_core::insights::{
-    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence, Count,
-    DelegationReport, Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime,
-    Reliability, StalledReport, WorktreeReport,
+    ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence,
+    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime, RangeTotals,
+    Reliability, StalledReport,
+};
+use lmbrain_core::{
+    CodeAreaDef, CodeAreaMatrix, CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns,
+    CodeDeadFunction, CodeDependencies, CodeFile, CodeFunction, CodeGit, CodeHealth,
+    CodeHistoryRebuild, CodeHistorySkip, CodeLanguageRow, CodeLanguageShare, CodeMetric,
+    CodeMilestones, CodeNote, CodeNoteFocus, CodeNoteStep, CodePair, CodeQuality, CodeSnapshot,
+    CodeSnapshotHead, CodeSnapshotOutcome, CodeStatusCount, CodeTestCounter, CodeTotals,
 };
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
     KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
     MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
-    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary,
-    ReworkRoute, Roadmap, SubagentRequest, SubagentState, SubagentTier, Task, TaskRef, TaskState,
+    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap,
+    Task, TaskRef, TaskState, WorkspaceCard,
 };
 
-use lmbrain_lib::commands::browser::{
-    BrowserFramePayload, BrowserState, BrowserStatus, NavigationEntry,
-};
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
-use lmbrain_lib::commands::harnesses::{BinarySource, HarnessSettings};
-use lmbrain_lib::commands::subagents::{DispatchTarget, SubagentDispatchOutcome, SubagentSettings};
+use lmbrain_lib::commands::mcp_catalog::{
+    McpServerEntry, McpServerWriter, McpToolEntry, McpToolParameter,
+};
+use lmbrain_lib::commands::mcp_status::{
+    McpConnection, McpHostFileState, McpHostRegistration, McpRegistrationState, McpStatus,
+};
 use lmbrain_lib::commands::takeover::{
     FamilyCount, StandardMilestone, StandardProjectInventory, TakeoverResult,
 };
 use lmbrain_lib::models::{
-    design::{DesignMockup, DesignMockupHtml, DesignMockupKind},
+    design::{
+        DesignMockup, DesignMockupDetails, DesignMockupFile, DesignMockupHtml, DesignMockupKind,
+    },
     file::{DirEntry, FileContent, FileEvent, FileEventKind, GitInfo, ParsedDocument},
-    harness::{HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult},
-    session::{
-        AgentHost, ClaudeModel, ModelRoute, OllamaModel, SessionExitPayload, SessionInfo,
-        SessionOutputPayload, SessionStartRequest, SessionStatus,
+    harness::{
+        AgentHost, HarnessProbeState, HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult,
     },
     skill::Skill,
     statistics::{ProjectStatistics, StatusCount},
-    wiki::{WikiNode, WikiNodeKind, WikiPage, WikiTree},
+    wiki::{WikiBacklink, WikiDocument, WikiNode, WikiNodeKind, WikiOverview, WikiPage, WikiTree},
     workspace::{
         KitHealth, KitMigrationStatus, WorkspaceInfo, WorkspaceRegistry, WorkspaceSnapshot,
         WorkspaceSummary,
@@ -85,6 +93,35 @@ fn generate_typescript() -> String {
         Note::decl(),
         TaskRef::decl(),
         ProjectDigest::decl(),
+        // Code analysis
+        CodeAreaDef::decl(),
+        CodeCategoryPatterns::decl(),
+        CodeTestCounter::decl(),
+        CodeAreasConfig::decl(),
+        CodeTotals::decl(),
+        CodeLanguageRow::decl(),
+        CodeLanguageShare::decl(),
+        CodeAreaRow::decl(),
+        CodeFunction::decl(),
+        CodeFile::decl(),
+        CodePair::decl(),
+        CodeGit::decl(),
+        CodeHealth::decl(),
+        CodeDeadFunction::decl(),
+        CodeAreaMatrix::decl(),
+        CodeQuality::decl(),
+        CodeDependencies::decl(),
+        CodeStatusCount::decl(),
+        CodeMilestones::decl(),
+        CodeMetric::decl(),
+        CodeSnapshot::decl(),
+        CodeSnapshotHead::decl(),
+        CodeSnapshotOutcome::decl(),
+        CodeHistorySkip::decl(),
+        CodeHistoryRebuild::decl(),
+        CodeNoteFocus::decl(),
+        CodeNoteStep::decl(),
+        CodeNote::decl(),
         // Code Index (0.2.3)
         EntryOwnership::decl(),
         IndexFacts::decl(),
@@ -93,11 +130,18 @@ fn generate_typescript() -> String {
         TokensaveSource::decl(),
         TokensaveProbe::decl(),
         CodeIndexStatus::decl(),
-        // Core sub-agents (#17)
-        SubagentTier::decl(),
-        SubagentState::decl(),
-        ReworkRoute::decl(),
-        SubagentRequest::decl(),
+        // MCP sidecar monitor (#32)
+        McpRegistrationState::decl(),
+        McpHostFileState::decl(),
+        McpHostRegistration::decl(),
+        McpConnection::decl(),
+        McpStatus::decl(),
+        // MCP tool catalog and other servers (#34)
+        McpToolParameter::decl(),
+        lmbrain_lib::commands::kit_changelog::KitRelease::decl(),
+        McpToolEntry::decl(),
+        McpServerWriter::decl(),
+        McpServerEntry::decl(),
         // Core insights (#21)
         ActorCount::decl(),
         ActivityBucket::decl(),
@@ -111,16 +155,16 @@ fn generate_typescript() -> String {
         ActorStat::decl(),
         ActorSplit::decl(),
         Cadence::decl(),
-        Count::decl(),
-        DelegationReport::decl(),
-        WorktreeReport::decl(),
         Reliability::decl(),
+        RangeTotals::decl(),
         InsightsData::decl(),
         // Tauri models
         Skill::decl(),
         DesignMockupKind::decl(),
         DesignMockup::decl(),
         DesignMockupHtml::decl(),
+        DesignMockupFile::decl(),
+        DesignMockupDetails::decl(),
         FileContent::decl(),
         DirEntry::decl(),
         FileEventKind::decl(),
@@ -128,30 +172,19 @@ fn generate_typescript() -> String {
         GitInfo::decl(),
         ParsedDocument::decl(),
         AgentHost::decl(),
-        ClaudeModel::decl(),
-        ModelRoute::decl(),
-        SessionStatus::decl(),
-        SessionStartRequest::decl(),
-        SessionInfo::decl(),
-        SessionOutputPayload::decl(),
-        SessionExitPayload::decl(),
-        OllamaModel::decl(),
-        DispatchTarget::decl(),
-        SubagentSettings::decl(),
-        SubagentDispatchOutcome::decl(),
-        BrowserState::decl(),
-        NavigationEntry::decl(),
-        BrowserStatus::decl(),
-        BrowserFramePayload::decl(),
         StatusCount::decl(),
         ProjectStatistics::decl(),
         WikiNodeKind::decl(),
         WikiNode::decl(),
         WikiPage::decl(),
         WikiTree::decl(),
+        WikiBacklink::decl(),
+        WikiDocument::decl(),
+        WikiOverview::decl(),
         KitHealth::decl(),
         KitMigrationStatus::decl(),
         WorkspaceSummary::decl(),
+        WorkspaceCard::decl(),
         FamilyCount::decl(),
         StandardMilestone::decl(),
         StandardProjectInventory::decl(),
@@ -160,8 +193,6 @@ fn generate_typescript() -> String {
         WorkspaceRegistry::decl(),
         WorkspaceSnapshot::decl(),
         HarnessProbeState::decl(),
-        BinarySource::decl(),
-        HarnessSettings::decl(),
         HarnessStatus::decl(),
         HarnessUpdateRequest::decl(),
         HarnessUpdateResult::decl(),
@@ -178,6 +209,22 @@ fn generate_typescript() -> String {
     out
 }
 
+/// The tool catalog of the sidecar as a TypeScript module, for the `?mock`
+/// UI (#34). The real app reads the catalog with `mcp_tool_catalog`; the
+/// mock has no backend, and a hand-made copy would go out of date.
+const MOCK_TOOL_CATALOG: &str = "src/dev/mcpToolCatalog.generated.ts";
+
+fn generate_mock_tool_catalog() -> String {
+    let catalog = lmbrain_lib::commands::mcp_catalog::tool_catalog();
+    let json = serde_json::to_string_pretty(&catalog).expect("the catalog is plain data");
+    format!(
+        "// ─── Generated from lmbrain-mcp/src/registry.rs ───\n\
+         // DO NOT EDIT DIRECTLY. Run `cargo test --test export_types -- --ignored` to regenerate.\n\n\
+         import type {{ McpToolEntry }} from \"../types\";\n\n\
+         export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = {json};\n"
+    )
+}
+
 #[test]
 #[ignore = "Regenerates src/types/generated.ts; run explicitly when updating bindings."]
 fn export_typescript_types() {
@@ -188,6 +235,22 @@ fn export_typescript_types() {
         .to_path_buf();
     let target = root.join("src/types/generated.ts");
     std::fs::write(&target, &ts_content).expect("Failed to write generated.ts");
+    std::fs::write(root.join(MOCK_TOOL_CATALOG), generate_mock_tool_catalog())
+        .expect("Failed to write the mock tool catalog");
+}
+
+#[test]
+fn mock_tool_catalog_is_in_sync() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let existing = std::fs::read_to_string(root.join(MOCK_TOOL_CATALOG)).unwrap_or_default();
+    assert_eq!(
+        existing.replace("\r\n", "\n"),
+        generate_mock_tool_catalog(),
+        "The mock tool catalog ({MOCK_TOOL_CATALOG}) is out of date. Run `cargo test --test export_types -- --ignored` to regenerate."
+    );
 }
 
 #[test]

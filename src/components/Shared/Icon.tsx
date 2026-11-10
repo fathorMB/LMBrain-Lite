@@ -25,10 +25,8 @@ const PATHS: Record<string, string> = {
   maximize: '<rect x="4" y="4" width="16" height="16"/>',
   restore: '<path d="M8 3h13v13M3 8h13v13H3z"/>',
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-  sessions: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   wiki: '<path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
   memory: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m16 16 1.5 1.5L21 14"/>',
-  graph: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="17" r="2.2"/><circle cx="12" cy="13" r="2.2"/><path d="M12 7.2v3.6M10.3 14.5 6.7 15.7M13.7 14.5l3.6 1.2"/>',
   roadmap: '<path d="M4 20V4M4 5h12l-2 3 2 3H4"/>',
   dreams: '<path d="M21 13A8 8 0 1 1 11 3a6 6 0 0 0 10 10z"/>',
   feedback: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"/>',
@@ -56,7 +54,9 @@ const PATHS: Record<string, string> = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hex: '<path d="M12 3 21 8v8l-9 5-9-5V8z"/>',
   insights: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
-  browser: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/><circle cx="12" cy="14.5" r="3"/><path d="M9 14.5h6M12 11.5c1.2 1 1.2 5 0 6M12 11.5c-1.2 1-1.2 5 0 6"/>',
+  code_analysis: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h11M14 3v18M14 15h7"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
 };
 
 PATHS.hourglass_top = PATHS.hourglass_bottom!;
@@ -67,6 +67,13 @@ PATHS.folder_special = PATHS.folder!;
 PATHS.folder_open = PATHS.folder!;
 PATHS.chevron_right = PATHS.right!;
 PATHS.expand_more = PATHS.down!;
+PATHS.device_desktop = '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>';
+PATHS.device_tablet = '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/>';
+PATHS.device_mobile = '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>';
+PATHS.compare = '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>';
+PATHS.light_mode = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+PATHS.dark_mode = '<path d="M20 15A8 8 0 1 1 9 4a7 7 0 0 0 11 11z"/>';
+PATHS.grid_view = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>';
 PATHS.arrow_downward = PATHS.down!;
 PATHS.cycle = PATHS.refresh!;
 PATHS.schema = PATHS.repository!;

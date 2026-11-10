@@ -1,19 +1,19 @@
 import "./InsightsView.css";
 import { useCallback, useEffect, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { getInsights } from "../../lib/commands";
-import type { ActivitySeries, ActorSplit, InsightsData } from "../../types";
-import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
-import { PageHeader, PageShell } from "../Shared/PageLayout";
+import { getInsights, getProjectLog } from "../../lib/commands";
+import { relativeTime } from "../../lib/logTime";
+import type { InsightsData, LogEntry } from "../../types";
 import { RefreshButton } from "../RefreshButton";
+import { setRoadmapTarget } from "../Roadmap/target";
+import { blockedSince, ageDays } from "../Pulse/model";
+import { ChipFilter, EmptyState, KpiTile, Skeleton, actorColor } from "../Viz";
+import { ActivityArea, ActorDonut, AgeingList, CalendarHeatmap, KindLegend, LeadTimeStrip } from "./InsightsCharts";
+import { RANGES, dailySeries, dayLabel, delta, entriesOfDay, heatmapCells, type AgeItem } from "./model";
 
-/** Actor kinds, in a fixed order with fixed tokens, so every chart on the page agrees. */
-const KINDS: Array<{ kind: string; label: string; color: string }> = [
-  { kind: "lead", label: "lead", color: "var(--cyan)" },
-  { kind: "sub", label: "sub-agents", color: "var(--violet)" },
-  { kind: "operator", label: "operator", color: "var(--good)" },
-  { kind: "other", label: "other", color: "var(--muted)" },
-];
+/** A blocked task is a problem after this many days. */
+const BLOCKED_ALERT_DAYS = 3;
+const LOG_DEPTH = 5000;
 
 function errorMessage(value: unknown, fallback: string): string {
   if (typeof value === "string" && value.trim()) return value;
@@ -21,328 +21,252 @@ function errorMessage(value: unknown, fallback: string): string {
   return fallback;
 }
 
-function days(value: number): string {
-  return `${value} day${value === 1 ? "" : "s"}`;
-}
-
 function hours(value: number): string {
   if (value >= 48) return `${(value / 24).toFixed(1)} days`;
   return `${value} h`;
 }
 
-/** Stacked bars per day, hand-rolled SVG on the existing tokens. */
-export function ActivityChart({ series }: { series: ActivitySeries }) {
-  const width = 640;
-  const height = 160;
-  const pad = { top: 8, right: 8, bottom: 22, left: 28 };
-  const max = Math.max(1, ...series.buckets.map((bucket) => bucket.total));
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
-  const slot = innerW / Math.max(1, series.buckets.length);
-  const barW = Math.max(3, Math.min(28, slot * 0.7));
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="lt-insights-chart" role="img" aria-label={`Log entries per day, ${series.buckets.length} days`}>
-      <line x1={pad.left} y1={pad.top + innerH} x2={width - pad.right} y2={pad.top + innerH} className="lt-insights-axis" />
-      <text x={pad.left - 6} y={pad.top + 10} className="lt-insights-tick" textAnchor="end">
-        {max}
-      </text>
-      <text x={pad.left - 6} y={pad.top + innerH} className="lt-insights-tick" textAnchor="end">
-        0
-      </text>
-      {series.buckets.map((bucket, index) => {
-        const x = pad.left + index * slot + (slot - barW) / 2;
-        let y = pad.top + innerH;
-        const first = index === 0;
-        const last = index === series.buckets.length - 1;
-        return (
-          <g key={bucket.day}>
-            <title>{`${bucket.day}: ${bucket.total} ${bucket.total === 1 ? "entry" : "entries"}`}</title>
-            {KINDS.map(({ kind, color }) => {
-              const count = bucket.by_kind.find((entry) => entry.kind === kind)?.count ?? 0;
-              if (count === 0) return null;
-              const h = (count / max) * innerH;
-              y -= h;
-              return <rect key={kind} x={x} y={y} width={barW} height={h} fill={color} rx={1.5} />;
-            })}
-            {(first || last) && (
-              <text x={x + barW / 2} y={height - 6} className="lt-insights-tick" textAnchor={first ? "start" : "end"}>
-                {bucket.day.slice(5)}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function ActorBars({ split }: { split: ActorSplit }) {
-  return (
-    <div className="lt-insights-bars">
-      {split.actors.map((actor) => {
-        const color = KINDS.find((entry) => entry.kind === actor.kind)?.color ?? "var(--muted)";
-        const share = split.denominator === 0 ? 0 : actor.entries / split.denominator;
-        return (
-          <div className="lt-insights-bar-row" key={actor.actor}>
-            <span className="lt-mono lt-insights-bar-label" title={actor.actor}>
-              {actor.actor}
-            </span>
-            <div className="lt-insights-bar-track" role="img" aria-label={`${actor.actor}: ${actor.entries} of ${split.denominator} entries`}>
-              <div className="lt-insights-bar-fill" style={{ width: `${Math.round(share * 100)}%`, background: color }} />
-            </div>
-            <span className="lt-dim lt-insights-bar-value">
-              {actor.entries}/{split.denominator} · {actor.targets_touched} target{actor.targets_touched === 1 ? "" : "s"}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
- * Insights (#21): how the work is actually going over time, from the log.
- * Every number says what it rests on; unknown is never drawn as zero; a
- * section without enough history says so instead of drawing a flat line.
+ * Insights (#21, #43): how the work goes over time, from the log. Every
+ * number says what it rests on; an unknown is never drawn as zero; a section
+ * without enough history says so instead of drawing a flat line.
  */
 export function InsightsView() {
-  const { state } = useWorkspace();
+  const { state, navigateTo } = useWorkspace();
+  const [range, setRange] = useState("30");
   const [data, setData] = useState<InsightsData | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const rangeDays = RANGES.find((option) => option.value === range)?.days ?? null;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setData(await getInsights());
+      const [insights, entries] = await Promise.all([getInsights(rangeDays ?? undefined), getProjectLog(LOG_DEPTH).catch(() => [] as LogEntry[])]);
+      setData(insights);
+      setLog(entries ?? []);
     } catch (reason) {
       setError(errorMessage(reason, "Unable to compute insights."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [rangeDays]);
 
-  // Recompute when the kit changes on disk: pulseData is refreshed by the watcher.
+  // Compute again when the kit changes on disk: the watcher refreshes pulseData.
   useEffect(() => {
     void Promise.resolve().then(() => load());
   }, [load, state.pulseData]);
 
+  const openRoadmap = (milestone: string, task: string | null = null) => {
+    setRoadmapTarget(milestone, task);
+    navigateTo("roadmap");
+  };
+
+  const header = (
+    <header className="lt-ins-head">
+      <ChipFilter
+        label="Range"
+        hideLabel
+        value={range}
+        onChange={(value) => {
+          setRange(value);
+          setDay(null);
+        }}
+        options={RANGES.map((option) => ({ value: option.value, label: option.label }))}
+      />
+      <RefreshButton loading={loading} onClick={() => void load()} />
+    </header>
+  );
+
   if (error) {
     return (
-      <PageShell archetype="dense">
-        <PageHeader title="Insights" actions={<RefreshButton loading={loading} onClick={() => void load()} />} />
+      <div className="lt-ins">
+        {header}
         <div className="lt-critbox" role="alert">
           {error}
         </div>
-      </PageShell>
+      </div>
     );
   }
 
   if (!data) {
     return (
-      <PageShell archetype="dense">
-        <PageHeader title="Insights" actions={<RefreshButton loading={loading} onClick={() => void load()} />} />
-        <Empty>Reading the log…</Empty>
-      </PageShell>
+      <div className="lt-ins">
+        {header}
+        <Skeleton variant="block" height={96} label="Reading the log" />
+        <Skeleton variant="block" height={220} />
+      </div>
     );
   }
 
-  const { activity, lead_time, stalled, actors, cadence, delegation, worktrees, reliability } = data;
+  const { activity, lead_time, stalled, actors, cadence, reliability, totals, previous } = data;
+  const points = dailySeries(activity.buckets, data.range_days);
+  const heatPoints = data.range_days && data.range_days < 35 ? dailySeries(activity.buckets, 35) : points;
+  const dayEntries = day ? entriesOfDay(log, day) : [];
+  const stuck: AgeItem[] = [
+    ...stalled.blocked_tasks.map((task) => ({
+      key: `${task.milestone_id}/${task.task_id}`,
+      label: `${task.milestone_id}/${task.task_id}`,
+      title: task.title,
+      detail: task.reason,
+      age: ageDays(blockedSince({ ...task, state: "blocked" }, log)),
+      threshold: BLOCKED_ALERT_DAYS,
+      milestone: task.milestone_id,
+      task: task.task_id,
+    })),
+    ...stalled.active.map((milestone) => ({
+      key: milestone.id,
+      label: milestone.id,
+      title: milestone.title,
+      detail: milestone.last_entry ? `idle since ${relativeTime(milestone.last_entry)}` : "nothing logged against it",
+      age: milestone.days_idle === null ? null : Math.floor(milestone.days_idle),
+      threshold: stalled.stalled_after_days,
+      milestone: milestone.id,
+      task: null,
+    })),
+  ].sort((a, b) => (b.age ?? -1) - (a.age ?? -1));
+  const stalledCount = stalled.blocked_tasks.length + stalled.active.filter((milestone) => milestone.stalled).length;
+  const rangeLabel = data.range_days ? `vs the ${data.range_days} days before` : undefined;
 
   return (
-    <PageShell archetype="dense">
-      <PageHeader title="Insights" actions={<RefreshButton loading={loading} onClick={() => void load()} />} />
-      <div className="lt-insights-grid">
-        <Card flat className="lt-insights-span">
-          <Eyebrow>
-            Activity over time · {activity.denominator} timestamped entr{activity.denominator === 1 ? "y" : "ies"}
-            {activity.buckets.length > 0 ? ` over ${days(activity.span_days)}` : ""}
-          </Eyebrow>
-          {activity.enough ? (
-            <>
-              <ActivityChart series={activity} />
-              <div className="lt-insights-legend">
-                {KINDS.map(({ kind, label, color }) => (
-                  <span key={kind}>
-                    <i style={{ background: color }} /> {label}
-                  </span>
-                ))}
-              </div>
-            </>
-          ) : (
-            <Empty>
-              {activity.denominator === 0
-                ? "No log entries yet. The rhythm appears once the agent starts logging."
-                : `Only ${activity.buckets.length} day${activity.buckets.length === 1 ? "" : "s"} with entries so far; the chart needs three before it says anything about rhythm.`}
-            </Empty>
-          )}
-        </Card>
+    <div className="lt-ins">
+      {header}
 
-        <Card flat>
-          <Eyebrow>
-            Milestone lead time · {lead_time.milestones.length} of {lead_time.denominator} done milestone{lead_time.denominator === 1 ? "" : "s"}
-          </Eyebrow>
-          {lead_time.milestones.length === 0 ? (
-            <Empty>{lead_time.denominator === 0 ? "No milestone is done yet." : "Every done milestone lacks a usable date; see the reliability notes."}</Empty>
-          ) : (
-            <>
-              <div className="lt-insights-stat">
-                median {lead_time.median_days !== null ? days(lead_time.median_days) : "—"}
-                <span className="lt-dim"> from created to done, over {lead_time.milestones.length}</span>
-              </div>
-              <div className="lt-list">
-                {lead_time.milestones.map((milestone) => (
-                  <div className="lt-item" key={milestone.id}>
-                    <span className="lt-mono lt-dim">{milestone.id}</span>
-                    <div className="lt-item-grow">
-                      <div className="lt-item-t">{milestone.title}</div>
-                      <div className="lt-item-s">
-                        {milestone.created} → {milestone.done_at}
-                      </div>
-                    </div>
-                    <span className="lt-mono">{days(milestone.days)}</span>
-                    {milestone.confidence === "updated-date" && <Pill kind="warn">lower confidence</Pill>}
-                  </div>
-                ))}
-              </div>
-              {lead_time.excluded.length > 0 && (
-                <div className="lt-dim lt-insights-note">
-                  Excluded {lead_time.excluded.length}: {lead_time.excluded.map((item) => `${item.id} (${item.reason})`).join("; ")}.
-                </div>
-              )}
-            </>
-          )}
-        </Card>
+      <div className="lt-ins-kpis lt-stagger">
+        <KpiTile label="Log entries" value={totals.entries} delta={delta(totals.entries, previous?.entries)} deltaLabel={rangeLabel} hint={data.range_days ? undefined : "the whole history"} />
+        <KpiTile
+          label="Median lead time"
+          value={totals.median_lead_days ?? 0}
+          format={(value) => (totals.median_lead_days === null ? "—" : `${value.toFixed(1)} d`)}
+          delta={delta(totals.median_lead_days, previous?.median_lead_days)}
+          deltaLabel={rangeLabel}
+          deltaGood="down"
+          color="var(--status-done)"
+          hint={totals.median_lead_days === null ? "no milestone done in the range" : `${totals.done_milestones} milestone${totals.done_milestones === 1 ? "" : "s"} done`}
+        />
+        <KpiTile label="Stalled" value={stalledCount} color={stalledCount > 0 ? "var(--crit)" : "var(--good)"} hint={`blocked tasks and milestones idle ${stalled.stalled_after_days}+ days`} />
+        <KpiTile label="Active days" value={totals.active_days} delta={delta(totals.active_days, previous?.active_days)} deltaLabel={rangeLabel} color="var(--violet)" hint="days with log entries" />
+      </div>
 
-        <Card flat>
-          <Eyebrow>What is stuck</Eyebrow>
-          {stalled.blocked_tasks.length === 0 && stalled.active.length === 0 ? (
-            <Empty>No blocked task and no active milestone.</Empty>
-          ) : (
-            <>
-              {stalled.active.map((milestone) => (
-                <div className="lt-item" key={milestone.id}>
-                  <span className="lt-mono lt-dim">{milestone.id}</span>
-                  <div className="lt-item-grow">
-                    <div className="lt-item-t">{milestone.title}</div>
-                    <div className="lt-item-s">
-                      {milestone.last_entry ? `last entry ${milestone.last_entry}` : "nothing logged against it"}
-                    </div>
-                  </div>
-                  {milestone.days_idle !== null ? (
-                    <Pill kind={milestone.stalled ? "crit" : "neutral"}>
-                      {milestone.stalled ? "stalled · " : "idle "}
-                      {days(milestone.days_idle)}
-                    </Pill>
-                  ) : (
-                    <Pill kind="warn">no dates</Pill>
-                  )}
-                </div>
+      <section className="lt-ins-card lt-ins-wide" aria-label="Activity">
+        <div className="lt-ins-card-head">
+          <div className="lt-ins-label">Activity · {activity.denominator} timestamped entr{activity.denominator === 1 ? "y" : "ies"}</div>
+          <KindLegend />
+        </div>
+        {activity.denominator === 0 ? (
+          <EmptyState compact title="No log entries in this range" hint="The rhythm appears once the agent logs its work." />
+        ) : (
+          <>
+            {!activity.enough && <div className="lt-dim lt-ins-note">Only {activity.buckets.length} day(s) with entries: too few to say anything about rhythm yet.</div>}
+            <ActivityArea key={range} points={points} selected={day} onSelect={setDay} />
+          </>
+        )}
+        {day && (
+          <div className="lt-ins-day">
+            <div className="lt-ins-day-head">
+              <b>{dayLabel(day)}</b> · {dayEntries.length} {dayEntries.length === 1 ? "entry" : "entries"}
+              <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setDay(null)}>
+                Clear the day
+              </button>
+            </div>
+            <ol>
+              {dayEntries.slice(0, 12).map((entry, index) => (
+                <li key={`${entry.timestamp}-${index}`}>
+                  <span className="lt-mono lt-dim">{entry.timestamp.slice(11, 16)}</span>
+                  <span style={{ color: actorColor(entry.by) }}>{entry.by}</span>
+                  <span className="lt-dim">{entry.kind}</span>
+                  <span>{entry.message}</span>
+                </li>
               ))}
-              {stalled.blocked_tasks.map((task) => (
-                <div className="lt-item" key={`${task.milestone_id}/${task.task_id}`}>
-                  <span className="lt-mono lt-dim">
-                    {task.milestone_id}/{task.task_id}
-                  </span>
-                  <div className="lt-item-grow">
-                    <div className="lt-item-t">{task.title}</div>
-                    {task.reason && <div className="lt-item-s">{task.reason}</div>}
-                  </div>
-                  <Pill kind="crit">blocked</Pill>
-                </div>
-              ))}
-              <div className="lt-dim lt-insights-note">An active milestone with no entry for {stalled.stalled_after_days} days counts as stalled.</div>
-            </>
-          )}
-        </Card>
+            </ol>
+          </div>
+        )}
+      </section>
 
-        <Card flat>
-          <Eyebrow>Actor split · {actors.denominator} entr{actors.denominator === 1 ? "y" : "ies"}</Eyebrow>
-          {actors.actors.length === 0 ? <Empty>Nobody has logged anything yet.</Empty> : <ActorBars split={actors} />}
-        </Card>
-
-        <Card flat>
-          <Eyebrow>Cadence</Eyebrow>
+      <div className="lt-ins-grid">
+        <section className="lt-ins-card" aria-label="Cadence">
+          <div className="lt-ins-label">Cadence</div>
+          {heatPoints.length > 0 && <CalendarHeatmap cells={heatmapCells(heatPoints)} selected={day} onSelect={setDay} />}
           {!cadence.last_entry ? (
-            <Empty>No timestamped entry yet.</Empty>
+            <div className="lt-dim lt-ins-note">No timestamped entry yet.</div>
           ) : (
-            <dl className="lt-kv">
+            <dl className="lt-kv lt-ins-kv">
               <dt>Last entry</dt>
               <dd>
-                {cadence.last_entry}
-                {cadence.hours_since_last !== null ? ` · ${hours(cadence.hours_since_last)} ago` : ""}
+                {relativeTime(cadence.last_entry)}
+                {cadence.hours_since_last !== null ? ` · ${hours(cadence.hours_since_last)}` : ""}
               </dd>
               <dt>Longest gap</dt>
-              <dd>
-                {cadence.enough && cadence.longest_gap_hours !== null
-                  ? `${hours(cadence.longest_gap_hours)} · ${cadence.longest_gap_from} → ${cadence.longest_gap_to}`
-                  : "needs two entries"}
-              </dd>
+              <dd>{cadence.enough && cadence.longest_gap_hours !== null ? `${hours(cadence.longest_gap_hours)} · ${cadence.longest_gap_from} → ${cadence.longest_gap_to}` : "needs two entries"}</dd>
             </dl>
           )}
-        </Card>
+        </section>
 
-        {delegation && (
-          <Card flat>
-            <Eyebrow>Delegation · {delegation.total} request{delegation.total === 1 ? "" : "s"}</Eyebrow>
-            <dl className="lt-kv">
-              <dt>By state</dt>
-              <dd>{delegation.by_state.map((entry) => `${entry.key} ${entry.count}`).join(" · ")}</dd>
-              <dt>By tier</dt>
-              <dd>{delegation.by_tier.map((entry) => `${entry.key} ${entry.count}`).join(" · ")}</dd>
-              <dt>By host</dt>
-              <dd>{delegation.by_host.length ? delegation.by_host.map((entry) => `${entry.key} ${entry.count}`).join(" · ") : "none dispatched yet"}</dd>
-              <dt>Reworks</dt>
-              <dd>
-                {delegation.reworks} of {delegation.total}
-                {delegation.context_not_reused > 0 ? ` · ${delegation.context_not_reused} without reused context` : ""}
-              </dd>
-            </dl>
-          </Card>
-        )}
+        <section className="lt-ins-card" aria-label="Actor split">
+          <div className="lt-ins-label">Actor split</div>
+          {actors.actors.length === 0 ? <EmptyState compact title="Nobody logged anything in this range" /> : <ActorDonut actors={actors.actors} denominator={actors.denominator} />}
+        </section>
 
-        {worktrees && (
-          <Card flat>
-            <Eyebrow>Worktrees</Eyebrow>
-            <dl className="lt-kv">
-              <dt>Dispatched into one</dt>
-              <dd>
-                {worktrees.requests_in_worktrees} of {worktrees.requests_total} request{worktrees.requests_total === 1 ? "" : "s"}
-              </dd>
-              <dt>Distinct worktrees</dt>
-              <dd>{worktrees.distinct_worktrees}</dd>
-            </dl>
-          </Card>
-        )}
-
-        <Card flat className="lt-insights-span lt-insights-reliability" role="note" aria-label="What these numbers rest on">
-          <Eyebrow>What these numbers rest on</Eyebrow>
-          <dl className="lt-kv">
-            <dt>Log lines parsed</dt>
-            <dd>
-              {reliability.log_lines_parsed}
-              {reliability.unparseable_timestamps > 0 ? ` · ${reliability.unparseable_timestamps} with an unparseable timestamp, excluded` : ""}
-            </dd>
-            <dt>Milestones</dt>
-            <dd>
-              {reliability.milestones_total}
-              {reliability.milestones_without_created > 0 ? ` · ${reliability.milestones_without_created} without a created date` : ""}
-              {reliability.done_without_logged_transition > 0 ? ` · ${reliability.done_without_logged_transition} done without a logged transition` : ""}
-              {reliability.malformed_milestones > 0 ? ` · ${reliability.malformed_milestones} malformed` : ""}
-            </dd>
-            <dt>Computed</dt>
-            <dd>{data.generated_at} · derived on read from the log and the milestone files; nothing is stored, scored or forecast</dd>
-          </dl>
-          {reliability.notes.length > 0 && (
-            <ul className="lt-insights-notes">
-              {reliability.notes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
+        <section className="lt-ins-card" aria-label="Lead time">
+          <div className="lt-ins-label">
+            Lead time · {lead_time.milestones.length} done milestone{lead_time.milestones.length === 1 ? "" : "s"}
+          </div>
+          {lead_time.milestones.length === 0 ? (
+            <EmptyState compact title={data.range_days ? "No milestone was done in this range" : "No milestone is done yet"} hint="A milestone counts from its created date to the log line that set it done." />
+          ) : (
+            <>
+              <LeadTimeStrip key={range} milestones={lead_time.milestones} median={lead_time.median_days} onOpen={(id) => openRoadmap(id)} />
+              {lead_time.low_confidence > 0 && <div className="lt-dim lt-ins-note">Hollow dots: no logged transition, so the updated date stands in (lower confidence).</div>}
+            </>
           )}
-        </Card>
+        </section>
+
+        <section className="lt-ins-card" aria-label="What is stuck">
+          <div className="lt-ins-label">What is stuck</div>
+          {stuck.length === 0 ? (
+            <EmptyState compact title="Nothing is stuck" hint="No blocked task, and no active milestone." />
+          ) : (
+            <>
+              <AgeingList items={stuck} onOpen={(item) => openRoadmap(item.milestone, item.task)} />
+              <div className="lt-dim lt-ins-note">
+                The mark on each bar is the limit: {BLOCKED_ALERT_DAYS} days for a blocked task, {stalled.stalled_after_days} days without a log entry for an active milestone.
+              </div>
+            </>
+          )}
+        </section>
       </div>
-    </PageShell>
+
+      <details className="lt-ins-card lt-ins-wide lt-ins-reliability" aria-label="What these numbers rest on">
+        <summary>What these numbers rest on</summary>
+        <dl className="lt-kv lt-ins-kv">
+          <dt>Range</dt>
+          <dd>{data.range_days ? `the last ${data.range_days} days for activity, actor split and lead time; stuck items and cadence are always now` : "the whole history"}</dd>
+          <dt>Log lines parsed</dt>
+          <dd>
+            {reliability.log_lines_parsed}
+            {reliability.unparseable_timestamps > 0 ? ` · ${reliability.unparseable_timestamps} with an unparseable timestamp, excluded` : ""}
+          </dd>
+          <dt>Milestones</dt>
+          <dd>
+            {reliability.milestones_total}
+            {reliability.milestones_without_created > 0 ? ` · ${reliability.milestones_without_created} without a created date` : ""}
+            {reliability.done_without_logged_transition > 0 ? ` · ${reliability.done_without_logged_transition} done without a logged transition` : ""}
+            {reliability.malformed_milestones > 0 ? ` · ${reliability.malformed_milestones} malformed` : ""}
+          </dd>
+          <dt>Computed</dt>
+          <dd>{data.generated_at} · derived on read from the log and the milestone files; nothing is stored, scored or forecast</dd>
+        </dl>
+        {reliability.notes.length > 0 && (
+          <ul className="lt-ins-notes">
+            {reliability.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        )}
+      </details>
+    </div>
   );
 }

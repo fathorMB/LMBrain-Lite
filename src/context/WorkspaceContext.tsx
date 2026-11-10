@@ -10,9 +10,7 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  AgentHost,
   AppView,
-  ClaudeModel,
   DetailArtifact,
   Dream,
   ProjectMemory,
@@ -20,13 +18,10 @@ import type {
   GitInfo,
   KitDiagnostic,
   KitFeedbackNote,
-  ModelRoute,
   ProjectStatistics,
   PulseData,
   Roadmap,
-  SessionInfo,
   Skill,
-  SubagentRequest,
   WikiPage,
   WikiTree,
   WorkspaceInfo,
@@ -64,10 +59,6 @@ export interface WorkspaceState {
   projectStatistics: ProjectStatistics | null;
   wikiTree: WikiTree | null;
   wikiPage: WikiPage | null;
-  sessions: SessionInfo[];
-  activeSessionId: string | null;
-  /** The lead's sub-agent requests (#17), refreshed with the rest of the kit. */
-  subagentRequests: SubagentRequest[];
   cmdkOpen: boolean;
   watcherActive: boolean;
   dataRefreshing: boolean;
@@ -77,8 +68,6 @@ export interface WorkspaceState {
   workspaceNotice: string | null;
   error: string | null;
   detailArtifact: DetailArtifact | null;
-  showExitConfirm: boolean;
-  showWindowCloseConfirm: boolean;
   toast: string | null;
 }
 
@@ -98,15 +87,7 @@ export type Action =
   | { type: "SET_WORKSPACE_NOTICE"; notice: string | null }
   | { type: "SET_ERROR"; error: string | null }
   | { type: "SET_DETAIL_ARTIFACT"; artifact: DetailArtifact | null }
-  | { type: "SET_EXIT_CONFIRM"; show: boolean }
-  | { type: "SET_WINDOW_CLOSE_CONFIRM"; show: boolean }
-  | { type: "SET_TOAST"; toast: string | null }
-  | { type: "SET_SESSIONS"; sessions: SessionInfo[] }
-  | { type: "ADD_SESSION"; session: SessionInfo }
-  | { type: "UPDATE_SESSION"; id: string; patch: Partial<SessionInfo> }
-  | { type: "REMOVE_SESSION"; id: string }
-  | { type: "SET_ACTIVE_SESSION"; id: string | null }
-  | { type: "CLEAR_SESSIONS" };
+  | { type: "SET_TOAST"; toast: string | null };
 
 const initialState: WorkspaceState = {
   screen: "picker",
@@ -124,9 +105,6 @@ const initialState: WorkspaceState = {
   projectStatistics: null,
   wikiTree: null,
   wikiPage: null,
-  sessions: [],
-  activeSessionId: null,
-  subagentRequests: [],
   cmdkOpen: false,
   watcherActive: false,
   dataRefreshing: false,
@@ -136,63 +114,8 @@ const initialState: WorkspaceState = {
   workspaceNotice: null,
   error: null,
   detailArtifact: null,
-  showExitConfirm: false,
-  showWindowCloseConfirm: false,
   toast: null,
 };
-
-// ─── Session reducer (exported for testing) ───────────────────────
-export interface SessionState {
-  sessions: SessionInfo[];
-  activeSessionId: string | null;
-}
-
-export type SessionAction =
-  | { type: "SET_SESSIONS"; sessions: SessionInfo[] }
-  | { type: "ADD_SESSION"; session: SessionInfo }
-  | { type: "UPDATE_SESSION"; id: string; patch: Partial<SessionInfo> }
-  | { type: "REMOVE_SESSION"; id: string }
-  | { type: "SET_ACTIVE_SESSION"; id: string | null }
-  | { type: "CLEAR_SESSIONS" };
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
-  switch (action.type) {
-    case "SET_SESSIONS": {
-      const activeExists =
-        state.activeSessionId && action.sessions.some((s) => s.id === state.activeSessionId);
-      return {
-        ...state,
-        sessions: action.sessions,
-        activeSessionId: activeExists ? state.activeSessionId : (action.sessions[0]?.id ?? null),
-      };
-    }
-    case "ADD_SESSION":
-      return { ...state, sessions: [...state.sessions, action.session], activeSessionId: action.session.id };
-    case "UPDATE_SESSION":
-      return {
-        ...state,
-        sessions: state.sessions.map((session) =>
-          session.id === action.id ? { ...session, ...action.patch } : session,
-        ),
-      };
-    case "REMOVE_SESSION": {
-      const remaining = state.sessions.filter((s) => s.id !== action.id);
-      const idx = state.sessions.findIndex((s) => s.id === action.id);
-      const nextActive =
-        state.activeSessionId === action.id
-          ? remaining.length > 0
-            ? (remaining[Math.max(0, idx - 1)]?.id ?? null)
-            : null
-          : state.activeSessionId;
-      return { ...state, sessions: remaining, activeSessionId: nextActive };
-    }
-    case "SET_ACTIVE_SESSION":
-      return { ...state, activeSessionId: action.id };
-    case "CLEAR_SESSIONS":
-      return { ...state, sessions: [], activeSessionId: null };
-  }
-}
 
 async function fetchKitFeedbackNotes(): Promise<KitFeedbackNote[]> {
   try {
@@ -240,19 +163,8 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
       return { ...state, error: action.error };
     case "SET_DETAIL_ARTIFACT":
       return { ...state, detailArtifact: action.artifact };
-    case "SET_EXIT_CONFIRM":
-      return { ...state, showExitConfirm: action.show };
-    case "SET_WINDOW_CLOSE_CONFIRM":
-      return { ...state, showWindowCloseConfirm: action.show };
     case "SET_TOAST":
       return { ...state, toast: action.toast };
-    case "SET_SESSIONS":
-    case "ADD_SESSION":
-    case "UPDATE_SESSION":
-    case "REMOVE_SESSION":
-    case "SET_ACTIVE_SESSION":
-    case "CLEAR_SESSIONS":
-      return { ...state, ...sessionReducer(state, action as unknown as SessionAction) };
     default:
       return state;
   }
@@ -273,24 +185,8 @@ export interface WorkspaceContextValue {
   closeCmdk: () => void;
   goToPicker: () => Promise<void>;
   openDetailArtifact: (artifact: DetailArtifact | null) => void;
-  triggerLeaveWorkspace: () => void;
-  cancelLeaveWorkspace: () => void;
   approveMilestone: (milestoneId: string) => Promise<void>;
   reorderMilestones: (milestoneIds: string[]) => Promise<void>;
-  createSession: (request: {
-    host: AgentHost;
-    route: ModelRoute;
-    model?: string;
-    claude_model?: ClaudeModel;
-    label?: string;
-    worktree?: string;
-  }) => Promise<string>;
-  closeSession: (id: string) => Promise<void>;
-  refreshSessions: () => Promise<void>;
-  refreshSubagents: () => Promise<void>;
-  setActiveSession: (id: string | null) => void;
-  setSessions: (sessions: SessionInfo[]) => void;
-  setShowWindowCloseConfirm: (show: boolean) => void;
   setWorkspaceNotice: (notice: string | null) => void;
   setWikiPage: (page: WikiPage | null) => void;
   setWikiTree: (tree: WikiTree) => void;
@@ -357,27 +253,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [applyReadState],
   );
 
-  const refreshSessions = useCallback(async () => {
-    const infos = await commands.sessionList();
-    dispatch({ type: "SET_SESSIONS", sessions: infos });
-  }, []);
-
-  const refreshSubagents = useCallback(async () => {
-    const subagentRequests = await commands.subagentList();
-    dispatch({ type: "MERGE_DATA", data: { subagentRequests } });
-  }, []);
-
   const fetchWorkspaceData = useMemo(
     () =>
       createTrailingRefreshCoordinator<Partial<WorkspaceState>>(async () => {
-        const [snapshot, kitFeedbackNotes, subagentRequests] = await Promise.all([
+        const [snapshot, kitFeedbackNotes] = await Promise.all([
           commands.getWorkspaceSnapshot(),
           fetchKitFeedbackNotes(),
-          commands.subagentList().catch(() => [] as SubagentRequest[]),
         ]);
         return {
           kitFeedbackNotes,
-          subagentRequests,
           pulseData: snapshot.pulse,
           roadmap: snapshot.roadmap,
           dreams: snapshot.dreams,
@@ -478,19 +362,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
   }, [loadAllData, state.currentWorkspace]);
 
-  useEffect(() => {
-    const unlisten = listen<{ id: string; code: number | null }>("session-exit", (event) => {
-      dispatch({
-        type: "UPDATE_SESSION",
-        id: event.payload.id,
-        patch: { status: "exited", exit_code: event.payload.code },
-      });
-    }).catch(() => () => {});
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, []);
-
   const openWorkspace = useCallback(
     async (path: string) => {
       dispatch({ type: "SET_LOADING", loading: true, message: "Validating workspace...", path });
@@ -519,8 +390,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
         dispatch({ type: "SET_LOADING", loading: true, message: "Loading project state..." });
         await loadAllDataInternal();
-        dispatch({ type: "SET_LOADING", loading: true, message: "Restoring sessions..." });
-        await refreshSessions();
 
         dispatch({ type: "SET_LOADING", loading: true, message: "Starting file watcher..." });
         try {
@@ -538,7 +407,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "SET_LOADING", loading: false });
       }
     },
-    [beginReadStateForWorkspace, loadAllDataInternal, refreshSessions],
+    [beginReadStateForWorkspace, loadAllDataInternal],
   );
 
   const initializeWorkspaceKit = useCallback(
@@ -628,51 +497,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [loadAllDataInternal, showToast],
   );
 
-  const createSession = useCallback(
-    async (request: { host: AgentHost; route: ModelRoute; model?: string; claude_model?: ClaudeModel; label?: string; worktree?: string }) => {
-      const id = await commands.sessionStart(request);
-      const info = (await commands.sessionList()).find((session) => session.id === id);
-      const session: SessionInfo = info ?? {
-        id,
-        label:
-          request.label?.trim() ||
-          (request.route === "ollama" && request.model ? `Claude via ${request.model}` : "Claude"),
-        host: request.host,
-        route: request.route,
-        model: request.route === "ollama" ? (request.model ?? null) : (request.claude_model ?? null),
-        status: "running",
-        exit_code: null,
-        subagent_request: null,
-        host_session_id: null,
-        worktree: request.worktree ?? null,
-      };
-      dispatch({ type: "ADD_SESSION", session });
-      dispatch({ type: "SET_VIEW", view: "sessions" });
-      return id;
-    },
-    [],
-  );
-
-  const closeSession = useCallback(async (id: string) => {
-    try {
-      await commands.sessionKill(id);
-    } catch (error) {
-      console.error("Failed to close session:", error);
-    } finally {
-      dispatch({ type: "REMOVE_SESSION", id });
-    }
-  }, []);
-
   const goToPicker = useCallback(async () => {
+    // Nothing in the workspace needs a confirmation: the app hosts no agent.
     commands.stopWatcher().catch(() => {});
-    // The app-hosted browser dies with the workspace (#16).
-    commands.browserStop().catch(() => {});
     dispatch({ type: "SET_WATCHER", active: false });
-    await Promise.all(state.sessions.map((session) => commands.sessionKill(session.id).catch(() => {})));
-    dispatch({ type: "CLEAR_SESSIONS" });
     dispatch({ type: "SET_WORKSPACE", info: null });
     dispatch({ type: "SET_SCREEN", screen: "picker" });
-    dispatch({ type: "SET_EXIT_CONFIRM", show: false });
     readPathRef.current = null;
     seedPendingRef.current = false;
     applyReadState({}, false);
@@ -682,30 +512,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       // The picker falls back to the last known list.
     }
-  }, [applyReadState, state.sessions]);
-
-  const triggerLeaveWorkspace = useCallback(() => {
-    dispatch({ type: "SET_EXIT_CONFIRM", show: true });
-  }, []);
-
-  const cancelLeaveWorkspace = useCallback(() => {
-    dispatch({ type: "SET_EXIT_CONFIRM", show: false });
-  }, []);
+  }, [applyReadState]);
 
   const openDetailArtifact = useCallback((artifact: DetailArtifact | null) => {
     dispatch({ type: "SET_DETAIL_ARTIFACT", artifact });
-  }, []);
-
-  const setActiveSession = useCallback((id: string | null) => {
-    dispatch({ type: "SET_ACTIVE_SESSION", id });
-  }, []);
-
-  const setSessions = useCallback((sessions: SessionInfo[]) => {
-    dispatch({ type: "SET_SESSIONS", sessions });
-  }, []);
-
-  const setShowWindowCloseConfirm = useCallback((show: boolean) => {
-    dispatch({ type: "SET_WINDOW_CLOSE_CONFIRM", show });
   }, []);
 
   const setWorkspaceNotice = useCallback((notice: string | null) => {
@@ -737,17 +547,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeCmdk,
         goToPicker,
         openDetailArtifact,
-        triggerLeaveWorkspace,
-        cancelLeaveWorkspace,
         approveMilestone,
         reorderMilestones,
-        createSession,
-        closeSession,
-        refreshSessions,
-        refreshSubagents,
-        setActiveSession,
-        setSessions,
-        setShowWindowCloseConfirm,
         setWorkspaceNotice,
         setWikiPage,
         setWikiTree,

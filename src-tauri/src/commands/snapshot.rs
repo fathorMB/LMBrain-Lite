@@ -221,7 +221,7 @@ fn build_tree_node(dir: &Path, relative: &str) -> Result<WikiNode, AppError> {
     })
 }
 
-fn wiki_content_files(kit: &Path) -> Vec<PathBuf> {
+pub(crate) fn wiki_content_files(kit: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = WIKI_CONTENT_DIRS
         .iter()
         .filter_map(|(directory, _)| scan_md_files(&kit.join(directory)).ok())

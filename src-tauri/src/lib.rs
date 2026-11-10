@@ -4,7 +4,6 @@ pub mod models;
 
 use std::path::{Path, PathBuf};
 
-use commands::browser::{BrowserStatus, BrowserSupervisor};
 use commands::claude_eli5::{ClaudeEli5Preference, ClaudeEli5Service};
 use commands::code_index::{CodeIndexService, CodeIndexSettings, CodeIndexStatus, TokensaveProbe};
 use commands::design;
@@ -13,24 +12,25 @@ use commands::git;
 use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
-use commands::harnesses::{HarnessManager, HarnessSettings};
-use commands::sessions::SessionManager;
-use commands::snapshot;
-use commands::subagents::{
-    DispatchTarget, SubagentDispatchOutcome, SubagentService, SubagentSettings,
+use commands::harnesses::HarnessManager;
+use commands::mcp_status::{
+    register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord,
 };
+use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
-use lmbrain_core::{kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview, KitMigrationResult};
 use commands::watcher::FileWatcherService;
 use commands::workspace::WorkspaceService;
-use models::design::{DesignMockup, DesignMockupHtml};
+use lmbrain_core::{
+    kit_migrate, kit_migration_preview, record_kit_baseline, InsightsData, KitMigrationPreview,
+    KitMigrationResult,
+};
+use models::design::{DesignMockup, DesignMockupDetails, DesignMockupHtml};
 use models::file::{FileContent, GitInfo, ParsedDocument};
 use models::harness::{HarnessStatus, HarnessUpdateRequest, HarnessUpdateResult};
 use models::pulse::PulseData;
-use models::roadmap::{LogEntry, MilestoneSummary, Roadmap, Milestone};
-use models::session::{OllamaModel, SessionInfo, SessionStartRequest};
+use models::roadmap::{LogEntry, Milestone, MilestoneSummary, Roadmap};
 use models::workspace::{WorkspaceInfo, WorkspaceSnapshot, WorkspaceSummary};
-use tauri::{http, AppHandle, Listener, Manager, Runtime, State};
+use tauri::{http, AppHandle, Manager, Runtime, State};
 
 // ─── Application State ───────────────────────────────────────────
 
@@ -38,14 +38,12 @@ pub struct AppState {
     pub path_guard: PathGuard,
     pub workspace_service: WorkspaceService,
     pub watcher: FileWatcherService,
-    pub sessions: SessionManager,
     pub harnesses: HarnessManager,
     pub harness_approvals: HarnessApprovalStore,
     pub claude_eli5: ClaudeEli5Service,
     pub updates: UpdateService,
-    pub subagents: SubagentService,
-    pub browser: BrowserSupervisor,
     pub code_index: CodeIndexService,
+    pub mcp_registration: McpRegistrationStore,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -55,12 +53,50 @@ fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
         .ok_or_else(|| "No workspace open".to_string())
 }
 
-fn register_agent_hosts(root: &Path) {
-    // Best-effort: never block opening a workspace if a registration cannot be written.
+/// Register the server for the two hosts. Best-effort: a registration that
+/// cannot be written never blocks the open of a workspace. The result goes
+/// to the MCP chip (#32).
+fn register_agent_hosts(state: &AppState, root: &Path) {
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
-    let _ = commands::mcp_registration::register_mcp_server(root, &mcp_command);
-    let _ = commands::antigravity_registration::register_antigravity_mcp_server(root, &mcp_command);
+    let hosts = register_host_files(root, root, &mcp_command);
+    // A linked worktree that the app made keeps its registration current:
+    // the binary can move between two versions of the app.
+    for worktree in commands::worktrees::app_worktree_dirs(root) {
+        register_host_files(&worktree, root, &mcp_command);
+    }
+    state.mcp_registration.set(RegistrationRecord {
+        root: root.to_path_buf(),
+        command: mcp_command,
+        hosts,
+    });
     let _ = commands::agents_md::scaffold_agents_md(root);
+}
+
+/// The registration state and the live connections of the sidecar (#32).
+#[tauri::command(async)]
+fn mcp_status(state: State<'_, AppState>) -> Result<McpStatus, String> {
+    let root = workspace_root(&state)?;
+    let record = state.mcp_registration.for_root(&root);
+    Ok(commands::mcp_status::status(
+        &root,
+        record.as_ref(),
+        commands::mcp_status::pid_alive,
+    ))
+}
+
+/// The tools of the sidecar, from its registry (#34).
+#[tauri::command]
+fn mcp_tool_catalog() -> Vec<commands::mcp_catalog::McpToolEntry> {
+    commands::mcp_catalog::tool_catalog()
+}
+
+/// The other MCP servers in the registration files of the workspace (#34).
+#[tauri::command(async)]
+fn mcp_other_servers(
+    state: State<'_, AppState>,
+) -> Result<Vec<commands::mcp_catalog::McpServerEntry>, String> {
+    let root = workspace_root(&state)?;
+    Ok(commands::mcp_catalog::other_servers(&root))
 }
 
 // ─── Workspace ────────────────────────────────────────────────────
@@ -82,18 +118,14 @@ fn open_workspace(
         .validate_workspace(&path, bundled_path.as_deref())
         .map_err(|e| e.to_string())?;
 
-    // The app-hosted browser belongs to one workspace: leaving it behind
-    // would leak a process and a profile (#16).
-    state.browser.stop(Some(&app));
     state.path_guard.set_root(root);
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     // The Code Index builds or syncs in the background; the open never
     // waits for it (0.2.3).
-    state.code_index.ensure(Some(app.clone()), root.to_path_buf());
-    // Requests left `dispatched` by a previous run have no session any more;
-    // say so in the file rather than leaving them stuck. Nothing is opened.
-    commands::subagents::reconcile(&app, &state, root, false);
+    state
+        .code_index
+        .ensure(Some(app.clone()), root.to_path_buf());
 
     let summary = WorkspaceSummary {
         path: path.clone(),
@@ -124,7 +156,7 @@ fn initialize_workspace_kit(
     // stale file, so record it while the kit is still exactly as it shipped.
     let _ = record_kit_baseline(root, &template);
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     Ok(info)
 }
 
@@ -139,10 +171,11 @@ fn takeover_standard_project(
     let template = bundled_kit_path(&app).map_err(|e| e.to_string())?;
     let root = Path::new(&path);
     let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(root);
-    let result = commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
-        .map_err(|e| e.to_string())?;
+    let result =
+        commands::takeover::takeover(root, &template, &state.workspace_service, &mcp_command)
+            .map_err(|e| e.to_string())?;
     let _ = state.claude_eli5.apply_if_enabled(root);
-    register_agent_hosts(root);
+    register_agent_hosts(&state, root);
     Ok(result)
 }
 
@@ -156,6 +189,20 @@ fn bundled_kit_path(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Erro
 #[tauri::command(async)]
 fn list_recent_workspaces(state: State<'_, AppState>) -> Vec<WorkspaceSummary> {
     state.workspace_service.list_recent()
+}
+
+/// The card of a recent workspace on the launch screen (#38). The picker
+/// asks for the visible cards only; the workspace does not have to be open.
+#[tauri::command(async)]
+fn get_workspace_card(path: String) -> lmbrain_core::WorkspaceCard {
+    let root = Path::new(&path);
+    let mut card = lmbrain_core::build_workspace_card(root, chrono::Local::now().date_naive());
+    if card.exists {
+        let git = commands::git::get_git_info(&path);
+        card.branch = git.branch;
+        card.is_clean = git.is_clean;
+    }
+    card
 }
 
 #[tauri::command(async)]
@@ -198,7 +245,10 @@ fn migrate_kit(
 // ─── Updates ──────────────────────────────────────────────────────
 
 #[tauri::command]
-async fn check_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateStatus, String> {
+async fn check_for_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateStatus, String> {
     Ok(updates::check(&app, &state.updates).await)
 }
 
@@ -253,7 +303,10 @@ fn parse_markdown(state: State<'_, AppState>, path: String) -> Result<ParsedDocu
         .path_guard
         .read_file(&path)
         .map_err(|e| e.to_string())?;
-    Ok(commands::parser::parse_markdown_file(&path, &content.content))
+    Ok(commands::parser::parse_markdown_file(
+        &path,
+        &content.content,
+    ))
 }
 
 #[tauri::command(async)]
@@ -291,7 +344,9 @@ fn plan_harness_configuration(
 fn get_harness_drift(state: State<'_, AppState>) -> Result<Vec<HarnessDriftEntry>, String> {
     let root = workspace_root(&state)?;
     let applied = state.harness_approvals.applied_files(&root)?;
-    Ok(commands::harness_materializer::detect_drift(&root, &applied))
+    Ok(commands::harness_materializer::detect_drift(
+        &root, &applied,
+    ))
 }
 
 // ─── Project state (Lite) ─────────────────────────────────────────
@@ -373,9 +428,91 @@ fn get_project_statistics(
 /// Insights (#21): how the work is going over time, derived from the log and
 /// the milestones in one pass. Read-only; nothing is persisted.
 #[tauri::command(async)]
-fn get_insights(state: State<'_, AppState>) -> Result<InsightsData, String> {
+/// Insights (#21, #43). `range_days`: the last N days; `None` is the whole history.
+fn get_insights(
+    state: State<'_, AppState>,
+    range_days: Option<u32>,
+) -> Result<InsightsData, String> {
     let root = workspace_root(&state)?;
-    Ok(lmbrain_core::build_insights(&root, chrono::Local::now().naive_local()))
+    Ok(lmbrain_core::build_insights_in_range(
+        &root,
+        chrono::Local::now().naive_local(),
+        range_days,
+    ))
+}
+
+// Code analysis (#36): read-only. The sidecar computes the snapshots (#35);
+// the app only reads `.lmbrain-lite/codebase/`.
+
+/// The small fields of the snapshot of each milestone, oldest first.
+#[tauri::command(async)]
+fn get_code_history(
+    state: State<'_, AppState>,
+) -> Result<Vec<lmbrain_core::CodeSnapshotHead>, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::read_code_history(&root))
+}
+
+/// The snapshot of a milestone, or the current one. `None`: there is no such file.
+#[tauri::command(async)]
+fn get_code_snapshot(
+    state: State<'_, AppState>,
+    milestone: Option<String>,
+) -> Result<Option<lmbrain_core::CodeSnapshot>, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_code_snapshot(&root, milestone.as_deref()).map_err(|e| e.to_string())
+}
+
+/// The notes of the lead for a snapshot. `None`: the lead wrote no notes.
+#[tauri::command(async)]
+fn get_code_note(
+    state: State<'_, AppState>,
+    milestone: Option<String>,
+) -> Result<Option<lmbrain_core::CodeNote>, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_code_note(&root, milestone.as_deref()).map_err(|e| e.to_string())
+}
+
+/// Open a file of the workspace in the program that the system uses for it.
+/// The path guard keeps the target in the workspace.
+#[tauri::command(async)]
+fn open_workspace_file(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let target = state.path_guard.resolve(&path).map_err(|e| e.to_string())?;
+    if !target.is_file() {
+        return Err(format!("{path} is not a file"));
+    }
+    open_with_system(&target, &path)
+}
+
+/// Opens an evidence file of a Project Memory record in the local copy of
+/// its repository (#42). Only a path that the record lists as evidence.
+#[tauri::command(async)]
+fn open_memory_evidence(
+    state: State<'_, AppState>,
+    memory_id: String,
+    path: String,
+) -> Result<(), String> {
+    let root = workspace_root(&state)?;
+    let target = commands::memory_evidence::evidence_target(&root, &memory_id, &path)?;
+    open_with_system(&target, &path)
+}
+
+/// Opens a file in the program that the system uses for it.
+fn open_with_system(target: &Path, label: &str) -> Result<(), String> {
+    let mut command = if cfg!(windows) {
+        std::process::Command::new("explorer")
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command.arg(target);
+    // explorer.exe gives a non-zero exit code also when it opens the file:
+    // only a failure to start is an error.
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not open {label}: {e}"))
 }
 
 #[tauri::command(async)]
@@ -404,12 +541,38 @@ fn read_design_mockup_html(
 }
 
 #[tauri::command(async)]
+fn get_design_mockup_details(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<DesignMockupDetails, String> {
+    let root = workspace_root(&state)?;
+    design::read_design_details(&root, Path::new(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
 fn read_design_mockup_preview_html(
     state: State<'_, AppState>,
     entry_path: String,
 ) -> Result<DesignMockupHtml, String> {
     let root = workspace_root(&state)?;
     design::read_design_preview_html(&root, Path::new(&entry_path)).map_err(|e| e.to_string())
+}
+
+// ─── Toolchain ────────────────────────────────────────────────────
+
+/// The version of the `git` executable, or `None` when git does not run.
+#[tauri::command(async)]
+fn get_git_version() -> Option<String> {
+    lmbrain_core::codebase::git::version()
+}
+
+/// The releases of the bundled kit, newest first (Settings → About).
+#[tauri::command(async)]
+fn get_kit_changelog(app: AppHandle) -> Result<Vec<commands::kit_changelog::KitRelease>, String> {
+    let bundled = bundled_kit_path(&app).map_err(|error| error.to_string())?;
+    let text =
+        std::fs::read_to_string(bundled.join("CHANGELOG.md")).map_err(|error| error.to_string())?;
+    Ok(commands::kit_changelog::parse_changelog(&text))
 }
 
 // ─── Wiki ─────────────────────────────────────────────────────────
@@ -420,6 +583,13 @@ fn get_wikilink_index(
 ) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
     let root = workspace_root(&state)?;
     Ok(snapshot::build_wikilink_index(&root))
+}
+
+/// Every document of the wiki with its excerpt, its last change and its backlinks (#41).
+#[tauri::command(async)]
+fn get_wiki_overview(state: State<'_, AppState>) -> Result<models::wiki::WikiOverview, String> {
+    let root = workspace_root(&state)?;
+    Ok(commands::wiki_overview::build_wiki_overview(&root))
 }
 
 #[tauri::command(async)]
@@ -520,7 +690,12 @@ fn create_git_worktree(
     branch: String,
 ) -> Result<commands::git_details::GitWorktree, String> {
     let root = workspace_root(&state)?;
-    commands::worktrees::create_worktree(&root, &branch)
+    let worktree = commands::worktrees::create_worktree(&root, &branch)?;
+    // Both hosts read their registration from the directory they start in.
+    // In a worktree it points at the main tree, the one project state.
+    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+    register_host_files(Path::new(&worktree.path), &root, &mcp_command);
+    Ok(worktree)
 }
 
 #[tauri::command(async)]
@@ -529,8 +704,7 @@ fn remove_git_worktree(
     name: String,
 ) -> Result<Vec<commands::git_details::GitWorktree>, String> {
     let root = workspace_root(&state)?;
-    let sessions = state.sessions.list();
-    commands::worktrees::remove_worktree(&root, &name, &sessions)
+    commands::worktrees::remove_worktree(&root, &name)
 }
 
 #[tauri::command(async)]
@@ -586,221 +760,13 @@ fn watcher_status(state: State<'_, AppState>) -> bool {
     state.watcher.is_active()
 }
 
-// ─── Sessions and harnesses ───────────────────────────────────────
-
-#[tauri::command(async)]
-fn session_start(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    request: SessionStartRequest,
-) -> Result<String, String> {
-    let root = workspace_root(&state)?;
-    // A session may run in a linked worktree (#18): the cwd is resolved through
-    // git's registry, and its `.mcp.json` pins the sidecar's --root to the
-    // main tree so every lite_* call lands in the one project state.
-    let cwd = commands::worktrees::session_cwd(&root, request.worktree.as_deref())?;
-    let mcp_command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
-    let _ = commands::mcp_registration::register_mcp_server_in(&cwd, &mcp_command, &root);
-    // Diorama's own `doctor` runs here, before a tab exists: an unreachable
-    // engine or an unset model must be read by the operator, not by an agent
-    // inside a session that already opened (#20).
-    let harness_settings = state.harnesses.settings();
-    commands::sessions::preflight_session(&request, &cwd, &harness_settings)
-        .map_err(|err| err.to_string())?;
-    // An approved app-hosted browser rides into the session as its loopback
-    // endpoint in the environment, never in a file (#16).
-    let env = match request.route {
-        models::session::ModelRoute::Native => {
-            commands::browser::session_env(&app, &state.browser, &state.harness_approvals, &root)?
-        }
-        models::session::ModelRoute::Ollama => Vec::new(),
-    };
-    state
-        .sessions
-        .start(
-            &cwd,
-            app,
-            request,
-            commands::sessions::SessionLaunch {
-                subagent_request: None,
-                resume: None,
-                env: &env,
-                settings: &harness_settings,
-            },
-        )
-        .map_err(|err| err.to_string())
-}
+// ─── Harnesses ────────────────────────────────────────────────────
 
 #[tauri::command]
-fn session_write(state: State<'_, AppState>, id: String, data: String) -> Result<(), String> {
-    state
-        .sessions
-        .write(&id, &data)
-        .map_err(|err| err.to_string())
-}
-
-#[tauri::command]
-fn session_resize(
-    state: State<'_, AppState>,
-    id: String,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
-    state
-        .sessions
-        .resize(&id, cols, rows)
-        .map_err(|err| err.to_string())
-}
-
-#[tauri::command(async)]
-fn session_kill(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.sessions.kill(&id).map_err(|err| err.to_string())?;
-    if let Some(root) = state.path_guard.get_root() {
-        commands::subagents::reconcile(&app, &state, &root, true);
-    }
-    Ok(())
-}
-
-#[tauri::command(async)]
-fn session_attach(state: State<'_, AppState>, id: String) -> Result<String, String> {
-    state.sessions.attach(&id).map_err(|err| err.to_string())
-}
-
-#[tauri::command]
-fn session_list(state: State<'_, AppState>) -> Vec<SessionInfo> {
-    state.sessions.list()
-}
-
-#[tauri::command(async)]
-fn session_get_transcript(state: State<'_, AppState>, id: String) -> Result<String, String> {
-    state
-        .sessions
-        .get_transcript(&id)
-        .map_err(|err| err.to_string())
-}
-
-// ─── App-hosted browser (#16) ─────────────────────────────────────
-
-#[tauri::command]
-fn browser_status(state: State<'_, AppState>) -> BrowserStatus {
-    state.browser.status()
-}
-
-/// Start the supervised Chromium for the open workspace. Requires an approved
-/// `app-hosted` capability; absence is reported, never worked around.
-#[tauri::command(async)]
-fn browser_start(app: AppHandle, state: State<'_, AppState>) -> Result<BrowserStatus, String> {
-    let root = workspace_root(&state)?;
-    let Some(capability) = commands::browser::app_hosted_capability(&root, &state.harness_approvals) else {
-        return Err("no approved app-hosted browser capability: declare browser_mcp with mode app-hosted under claude-code in .lmbrain-lite/HARNESSES.json, then approve and apply it".into());
-    };
-    let executable = commands::browser::chromium_executable(&root).ok_or_else(|| {
-        "the Playwright Chromium runtime is not provisioned; run `npx playwright install chromium` in the workspace".to_string()
-    })?;
-    state
-        .browser
-        .ensure_started(&app, &root, &executable, capability.headed)?;
-    Ok(state.browser.status())
-}
-
-#[tauri::command(async)]
-fn browser_stop(app: AppHandle, state: State<'_, AppState>) -> BrowserStatus {
-    state.browser.stop(Some(&app));
-    state.browser.status()
-}
-
-// ─── Sub-agents (#17) ─────────────────────────────────────────────
-
-#[tauri::command(async)]
-fn subagent_list(state: State<'_, AppState>) -> Result<Vec<lmbrain_core::SubagentRequest>, String> {
-    let root = workspace_root(&state)?;
-    Ok(lmbrain_core::subagent_list(&root))
-}
-
-#[tauri::command(async)]
-fn subagent_dispatch(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    target: DispatchTarget,
-    worktree: Option<bool>,
-) -> Result<SubagentDispatchOutcome, String> {
-    let root = workspace_root(&state)?;
-    commands::subagents::dispatch(&app, &state, &root, &id, target, worktree.unwrap_or(false))
-}
-
-#[tauri::command(async)]
-fn subagent_decline(
-    state: State<'_, AppState>,
-    id: String,
-    reason: String,
-) -> Result<lmbrain_core::SubagentRequest, String> {
-    let root = workspace_root(&state)?;
-    lmbrain_core::subagent_decline(&root, &id, &reason).map_err(|error| error.to_string())
-}
-
-#[tauri::command(async)]
-fn subagent_close(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<lmbrain_core::SubagentRequest, String> {
-    let root = workspace_root(&state)?;
-    let request = lmbrain_core::subagent_read(&root, &id).map_err(|error| error.to_string())?;
-    if let Some(session_id) = request.session_id.as_deref() {
-        let _ = state.sessions.kill(session_id);
-    }
-    let closed = lmbrain_core::subagent_close(&root, &id, Some("closed by the operator"))
-        .map_err(|error| error.to_string())?;
-    commands::subagents::reconcile(&app, &state, &root, true);
-    Ok(closed)
-}
-
-#[tauri::command]
-fn get_subagent_settings(state: State<'_, AppState>) -> SubagentSettings {
-    state.subagents.settings()
-}
-
-#[tauri::command(async)]
-fn set_subagent_max_concurrent(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    value: u32,
-) -> Result<SubagentSettings, String> {
-    let settings = state.subagents.set_max_concurrent(value)?;
-    // A raised cap may free a slot for a queued request.
-    if let Some(root) = state.path_guard.get_root() {
-        commands::subagents::reconcile(&app, &state, &root, true);
-    }
-    Ok(settings)
-}
-
-#[tauri::command(async)]
-fn list_ollama_models() -> Result<Vec<OllamaModel>, String> {
-    commands::sessions::list_ollama_models().map_err(|err| err.to_string())
-}
-
-#[tauri::command]
-async fn probe_harnesses(state: State<'_, AppState>) -> Result<Vec<HarnessStatus>, String> {
-    let settings = state.harnesses.settings();
-    tauri::async_runtime::spawn_blocking(move || commands::harnesses::probe_all(&settings))
+async fn probe_harnesses() -> Result<Vec<HarnessStatus>, String> {
+    tauri::async_runtime::spawn_blocking(commands::harnesses::probe_all)
         .await
         .map_err(|error| format!("Harness probe worker failed: {error}"))
-}
-
-#[tauri::command]
-fn get_harness_settings(state: State<'_, AppState>) -> HarnessSettings {
-    state.harnesses.settings()
-}
-
-/// Sets the machine's Diorama path, or clears it with an empty value so the
-/// harness is resolved on `PATH` again (#20).
-#[tauri::command]
-fn set_diorama_bin(
-    state: State<'_, AppState>,
-    path: Option<String>,
-) -> Result<HarnessSettings, String> {
-    state.harnesses.set_diorama_bin(path)
 }
 
 // ─── Code Index (0.2.3) ───────────────────────────────────────────
@@ -852,7 +818,8 @@ fn set_code_index_enabled(
     let settings = match scope.as_str() {
         "global" => state.code_index.set_enabled_globally(enabled)?,
         "workspace" => state.code_index.set_enabled_for(
-            root.as_deref().ok_or_else(|| "No workspace open".to_string())?,
+            root.as_deref()
+                .ok_or_else(|| "No workspace open".to_string())?,
             enabled,
         )?,
         other => return Err(format!("Unknown scope `{other}`: use global or workspace")),
@@ -876,15 +843,10 @@ async fn update_harness(
     state: State<'_, AppState>,
     request: HarnessUpdateRequest,
 ) -> Result<HarnessUpdateResult, String> {
-    let running = state.sessions.running_labels_for_host(&request.host);
-    if let Some(error) = commands::harnesses::active_session_error(&request.host, &running) {
-        return Err(error);
-    }
     let lease = state.harnesses.try_begin(&request.host)?;
-    let settings = state.harnesses.settings();
     tauri::async_runtime::spawn_blocking(move || {
         let _lease = lease;
-        commands::harnesses::update_harness(&request.host, &settings)
+        commands::harnesses::update_harness(&request.host)
     })
     .await
     .map_err(|error| format!("Harness update worker failed: {error}"))?
@@ -965,9 +927,6 @@ pub fn run() {
                 .expect("Failed to initialize Claude ELI5 preference");
             let updates = UpdateService::initialize(&app_data_dir)
                 .expect("Failed to initialize update preferences");
-            let subagents = SubagentService::initialize(&app_data_dir)
-                .expect("Failed to initialize sub-agent preferences");
-            let browser = BrowserSupervisor::new(&app_data_dir);
             let code_index = CodeIndexService::initialize(&app_data_dir)
                 .expect("Failed to initialize Code Index preferences");
 
@@ -975,42 +934,12 @@ pub fn run() {
                 path_guard: PathGuard::new(),
                 workspace_service,
                 watcher: FileWatcherService::new(),
-                sessions: SessionManager::new(),
-                harnesses: HarnessManager::initialize(&app_data_dir)
-                    .expect("Failed to initialize harness preferences"),
+                harnesses: HarnessManager::new(),
                 harness_approvals,
                 claude_eli5,
                 updates,
-                subagents,
-                browser,
                 code_index,
-            });
-
-            // A sub-agent session that exits frees a slot: close its request
-            // honestly and open the next queued one, without the frontend.
-            let handle = app.handle().clone();
-            app.listen("session-exit", move |_event| {
-                let handle = handle.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let state = handle.state::<AppState>();
-                    if let Some(root) = state.path_guard.get_root() {
-                        commands::subagents::reconcile(&handle, &state, &root, true);
-                    }
-                });
-            });
-            // A sub-agent that logs its report is marked awaiting review as
-            // soon as the watcher sees the log change (#22).
-            let handle = app.handle().clone();
-            app.listen("file-changed", move |_event| {
-                let handle = handle.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let state = handle.state::<AppState>();
-                    if let Some(root) = state.path_guard.get_root() {
-                        for id in lmbrain_core::subagent_reported(&root) {
-                            let _ = lmbrain_core::subagent_mark_awaiting_review(&root, &id);
-                        }
-                    }
-                });
+                mcp_registration: McpRegistrationStore::default(),
             });
 
             Ok(())
@@ -1020,6 +949,7 @@ pub fn run() {
             initialize_workspace_kit,
             takeover_standard_project,
             list_recent_workspaces,
+            get_workspace_card,
             remove_recent_workspace,
             preview_kit_migration,
             migrate_kit,
@@ -1036,6 +966,9 @@ pub fn run() {
             get_harness_approval_status,
             plan_harness_configuration,
             get_harness_drift,
+            mcp_status,
+            mcp_tool_catalog,
+            mcp_other_servers,
             get_pulse_data,
             get_workspace_snapshot,
             get_roadmap,
@@ -1048,10 +981,19 @@ pub fn run() {
             get_project_statistics,
             get_diagnostics,
             get_insights,
+            get_code_history,
+            get_code_snapshot,
+            get_code_note,
+            open_workspace_file,
+            open_memory_evidence,
             get_design_mockups,
             read_design_mockup_html,
+            get_design_mockup_details,
+            get_git_version,
+            get_kit_changelog,
             read_design_mockup_preview_html,
             get_wikilink_index,
+            get_wiki_overview,
             search_content,
             get_wiki_tree,
             get_wiki_page,
@@ -1069,25 +1011,6 @@ pub fn run() {
             start_watcher,
             stop_watcher,
             watcher_status,
-            session_start,
-            session_write,
-            session_resize,
-            session_kill,
-            session_attach,
-            session_list,
-            session_get_transcript,
-            browser_status,
-            browser_start,
-            browser_stop,
-            subagent_list,
-            subagent_dispatch,
-            subagent_decline,
-            subagent_close,
-            get_harness_settings,
-            set_diorama_bin,
-            get_subagent_settings,
-            set_subagent_max_concurrent,
-            list_ollama_models,
             probe_harnesses,
             update_harness,
             get_code_index_status,

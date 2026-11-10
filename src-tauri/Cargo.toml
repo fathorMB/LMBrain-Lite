@@ -1,6 +1,6 @@
 [package]
 name = "lmbrain"
-version = "0.2.3"
+version = "1.0.0"
 description = "LMBrain Lite - Markdown project brain for a single lead coding agent"
 authors = ["LMBrain"]
 license = "MIT"
@@ -17,6 +17,7 @@ tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
 lmbrain-core.workspace = true
+lmbrain-lite-mcp.workspace = true
 chrono.workspace = true
 glob.workspace = true
 libc.workspace = true
@@ -27,6 +28,7 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+toml_edit.workspace = true
 ts-rs.workspace = true
 uuid.workspace = true
 
@@ -34,12 +36,10 @@ tauri = { version = "2.11.3", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 notify = { version = "8", features = ["macos_fsevent"] }
-portable-pty = "0.9"
 ureq = { version = "2.12", features = ["json"] }
 percent-encoding = "2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tauri-plugin-updater = "2.11.0"
-tungstenite = "0.29"
 
 [dev-dependencies]
 tempfile.workspace = true

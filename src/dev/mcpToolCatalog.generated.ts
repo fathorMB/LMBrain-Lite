@@ -1,0 +1,755 @@
+// ─── Generated from lmbrain-mcp/src/registry.rs ───
+// DO NOT EDIT DIRECTLY. Run `cargo test --test export_types -- --ignored` to regenerate.
+
+import type { McpToolEntry } from "../types";
+
+export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
+  {
+    "name": "lite_digest",
+    "category": "Lite",
+    "description": "Read this first. One compact view of the project: milestones with progress, the active milestone with its tasks, open and blocked tasks, the latest log lines, the agent note, and diagnostics. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "lite_memory_list",
+    "category": "Memory",
+    "description": "List project memory about inspected external repositories. Read-only; active records are returned by default.",
+    "parameters": [
+      {
+        "name": "limit",
+        "kind": "integer 1–200",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "query",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "relationship",
+        "kind": "dependency | consumer | integration | upstream | sibling | tooling | reference | other",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "status",
+        "kind": "active | archived | all",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "tag",
+        "kind": "string",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lite_memory_get",
+    "category": "Memory",
+    "description": "Read a complete project memory record, including encounters and Markdown body. Read-only.",
+    "parameters": [
+      {
+        "name": "memory_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lite_memory_remember",
+    "category": "Memory",
+    "description": "Create or update evidence-backed memory about an external local Git repository. The repository is only read; sub-agents must report observations to the lead.",
+    "parameters": [
+      {
+        "name": "evidence",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "observation",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "repository_path",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "context",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "memory_id",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "relationship",
+        "kind": "dependency | consumer | integration | upstream | sibling | tooling | reference | other",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "relevance",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "summary",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "tags",
+        "kind": "string[]",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "trigger",
+        "kind": "explicit | autonomous",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_memory_archive",
+    "category": "Memory",
+    "description": "Archive a project memory while preserving its provenance. The external repository is never modified.",
+    "parameters": [
+      {
+        "name": "actor",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "memory_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "reason",
+        "kind": "string",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lite_roadmap",
+    "category": "Lite",
+    "description": "Read every milestone with its full task list and any parse diagnostics. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "lite_log_read",
+    "category": "Lite",
+    "description": "Read the newest log lines (default 20). Read-only.",
+    "parameters": [
+      {
+        "name": "limit",
+        "kind": "integer 1–500",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lite_milestone_create",
+    "category": "Lite",
+    "description": "Create a milestone in status `proposed` with its task list, then regenerate ROADMAP.md and log the action. The operator must approve it in the app before work starts.",
+    "parameters": [
+      {
+        "name": "outcome",
+        "kind": "string",
+        "required": true,
+        "description": "The user or business outcome this milestone delivers."
+      },
+      {
+        "name": "tasks",
+        "kind": "string[]",
+        "required": true,
+        "description": "Short task titles; ids T-01, T-02, ... are assigned in order."
+      },
+      {
+        "name": "title",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "priority",
+        "kind": "integer ≥ 1",
+        "required": false,
+        "description": "1 = first. Defaults to last."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_milestone_status",
+    "category": "Lite",
+    "description": "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "status",
+        "kind": "proposed | approved | active | done | dropped",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "reason",
+        "kind": "string",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_code_snapshot",
+    "category": "Lite",
+    "description": "Compute the code analysis snapshot of the workspace and keep it in .lmbrain-lite/codebase/. The snapshot has the lines by language and category, the tests, the areas of codebase/areas.json, the git churn and change coupling, the dependencies, and the quality data of the tokensave index if there is one. With `milestone`, the snapshot is also kept as the record of that milestone. A milestone that goes to `done` gets its snapshot automatically. With `rebuild_history: true`, the tool makes no new snapshot: it recreates the snapshots of the past milestones from the `commit` lines of the kit log, and gives all the snapshots the areas of the current area map.",
+    "parameters": [
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "milestone",
+        "kind": "string",
+        "required": false,
+        "description": "M-NN. Keep the snapshot as the record of this milestone."
+      },
+      {
+        "name": "rebuild_history",
+        "kind": "boolean",
+        "required": false,
+        "description": "Recreate the history of the snapshots. Do not use it together with `milestone`."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_code_metric_set",
+    "category": "Lite",
+    "description": "Set a custom metric of the code analysis: a figure that the sidecar cannot compute, for example a benchmark result or a bundle size. The metric is kept in .lmbrain-lite/codebase/metrics.json and each new snapshot records its value. Set `value` to null to remove the metric.",
+    "parameters": [
+      {
+        "name": "key",
+        "kind": "string",
+        "required": true,
+        "description": "The stable id of the metric: lower-case letters, digits, `_`, `.` and `-`. Example: perf.open_ms"
+      },
+      {
+        "name": "label",
+        "kind": "string",
+        "required": true,
+        "description": "The name that the page shows."
+      },
+      {
+        "name": "value",
+        "kind": "number | null",
+        "required": true,
+        "description": "The figure. null removes the metric."
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "unit",
+        "kind": "string",
+        "required": false,
+        "description": "Example: ms, KB, %"
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_code_note_set",
+    "category": "Lite",
+    "description": "Write the notes of the lead for a code snapshot: 1 to 12 steps that tell the operator what the figures mean. Each step points to a place of the code analysis page. The new notes replace the old ones. With `milestone`, the notes are for the snapshot of that milestone. With no milestone, they are for the current snapshot.",
+    "parameters": [
+      {
+        "name": "steps",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "milestone",
+        "kind": "string",
+        "required": false,
+        "description": "M-NN"
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_milestones_reorder",
+    "category": "Lite",
+    "description": "Set milestone priorities: the listed ids come first in the given order, the rest keep their relative order after them.",
+    "parameters": [
+      {
+        "name": "milestone_ids",
+        "kind": "string[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_task_add",
+    "category": "Lite",
+    "description": "Append one task to a milestone. Returns the new task with its id.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "title",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_task_set",
+    "category": "Lite",
+    "description": "Set a task to `open`, `done`, or `blocked` (blocked needs a reason). Writes the milestone file and one log line together.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "state",
+        "kind": "open | done | blocked",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "task_id",
+        "kind": "string",
+        "required": true,
+        "description": "T-NN"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "reason",
+        "kind": "string",
+        "required": false,
+        "description": "Required when state is blocked; optional otherwise."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_log",
+    "category": "Lite",
+    "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence.",
+    "parameters": [
+      {
+        "name": "message",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "kind",
+        "kind": "string",
+        "required": false,
+        "description": "note (default), decision, finding, commit, test, ..."
+      },
+      {
+        "name": "target",
+        "kind": "string",
+        "required": false,
+        "description": "Optional M-NN or M-NN/T-NN the line is about."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_note_set",
+    "category": "Lite",
+    "description": "Replace the short agent note shown on the Pulse page (max 2000 characters). Supports Markdown, rendered on Pulse. Use it for one thing the operator should know right now. Clearing requires an explicit empty text string; omission or non-string text is an error.",
+    "parameters": [
+      {
+        "name": "text",
+        "kind": "string",
+        "required": true,
+        "description": "Required. Supply an explicit empty string to clear the note."
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "dream_capture",
+    "category": "Dream",
+    "description": "Only after an explicit operator invitation to a bounded dreaming session: capture one grounded, tentative technical- or design-debt observation. It never creates a milestone or task.",
+    "parameters": [
+      {
+        "name": "actor",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "classification",
+        "kind": "technical-debt | design-debt",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "confidence",
+        "kind": "low | medium | high",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "context_digest",
+        "kind": "string",
+        "required": true,
+        "description": "Digest/timestamp of the bounded project context examined."
+      },
+      {
+        "name": "rationale",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "related_artifacts",
+        "kind": "string[]",
+        "required": true,
+        "description": "Milestone/task ids or file paths the observation is grounded in."
+      },
+      {
+        "name": "suggested_disposition",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "title",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "area",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lmbrain_feedback_record",
+    "category": "Feedback",
+    "description": "Record one problem of LMBrain Lite itself (the kit, the app or this MCP server) with its evidence, in the kit feedback report. Use it at once when a lite_* or lmbrain_* tool fails for a correct call or gives a wrong result, when a kit document is wrong, missing or contradicts the tools, when a diagnostic is wrong, or when the workflow of the kit makes a step hard. Not for problems of the project code. It never changes the project state; name the new note in your report to the operator.",
+    "parameters": [
+      {
+        "name": "actor",
+        "kind": "string",
+        "required": true,
+        "description": "Normally `lead`."
+      },
+      {
+        "name": "category",
+        "kind": "bug | usability | workflow | documentation | compatibility | performance | improvement",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "evidence",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "expected_behavior",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "impact",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "observed_behavior",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "severity",
+        "kind": "blocking | high | medium | low | info",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "summary",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "related_note",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "suggested_improvement",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "workaround",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "lmbrain_feedback_report",
+    "category": "Feedback",
+    "description": "Read-only parsed kit feedback report with typed notes, resolution events, and counts.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "lmbrain_feedback_resolve",
+    "category": "Feedback",
+    "description": "Append one lifecycle event to an existing kit feedback note: kind=resolved retires it against a release; kind=reconfirmed records it still reproduces.",
+    "parameters": [
+      {
+        "name": "actor",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "kind",
+        "kind": "resolved | reconfirmed",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "note_id",
+        "kind": "string",
+        "required": true,
+        "description": "Existing KIT-NOTE-* ID."
+      },
+      {
+        "name": "version",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "reference",
+        "kind": "string | null",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "harness_config_get",
+    "category": "Environment",
+    "description": "Read and validate project harness intent (.lmbrain-lite/HARNESSES.json). A missing manifest is reported as unconfigured.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "harness_config_validate",
+    "category": "Environment",
+    "description": "Validate a complete candidate harness manifest without writing it.",
+    "parameters": [
+      {
+        "name": "manifest",
+        "kind": "object",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "harness_config_set",
+    "category": "Environment",
+    "description": "Atomically replace the harness manifest after strict validation. Approval and materialization are separate digest-bound actions.",
+    "parameters": [
+      {
+        "name": "manifest",
+        "kind": "object",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "harness_approval_status",
+    "category": "Environment",
+    "description": "Read the machine-local approval state of the harness manifest. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "harness_manifest_approve",
+    "category": "Environment",
+    "description": "Approve the exact previewed harness manifest digest for this workspace.",
+    "parameters": [
+      {
+        "name": "expected_digest",
+        "kind": "string",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "harness_approval_revoke",
+    "category": "Environment",
+    "description": "Revoke this workspace's harness manifest approval. Idempotent and audited.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "harness_plan_preview",
+    "category": "Environment",
+    "description": "Preview the native host files the approved manifest would write. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "harness_config_apply",
+    "category": "Environment",
+    "description": "Materialize the approved harness manifest into native host files. Requires the approved digest.",
+    "parameters": [
+      {
+        "name": "expected_digest",
+        "kind": "string",
+        "required": true,
+        "description": null
+      }
+    ],
+    "writes": false
+  },
+  {
+    "name": "harness_drift_status",
+    "category": "Environment",
+    "description": "Compare applied native-file hashes against disk and report drift. Read-only.",
+    "parameters": [],
+    "writes": false
+  }
+];

@@ -23,7 +23,8 @@ export function preprocessWikilinksToMarkdown(content: string): string {
     WIKILINK_RE,
     (_match: string, target: string, display?: string) => {
       const encoded = encodeURIComponent(target.trim());
-      const text = display?.trim() || target.trim();
+      // `[[page#heading]]` without a display text reads "page › heading".
+      const text = display?.trim() || target.trim().replace("#", " › ");
       return `[${text}](#wikilink:${encoded})`;
     }
   );

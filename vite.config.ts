@@ -1,10 +1,12 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { designMockServer } from "./scripts/vite-design-mock";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  // The design mock server runs only with `vite serve`, for `?mock`.
+  plugins: [react(), designMockServer()],
   // Prevent vite from obscuring rust errors
   clearScreen: false,
   // Provide NODE_ENV for any dependency that reads it at runtime.
@@ -14,14 +16,16 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: true,
+    watch: {
+      // The Rust crates are not frontend sources. On Windows, cargo locks the
+      // files under target/ while it builds, and a watch on them stops Vite.
+      ignored: ["**/target/**", "**/src-tauri/**", "**/lmbrain-core/**", "**/lmbrain-mcp/**"],
+    },
   },
   build: {
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/@xterm/")) {
-            return "vendor-xterm";
-          }
           if (
             id.includes("node_modules/react-markdown/") ||
             id.includes("node_modules/remark-") ||

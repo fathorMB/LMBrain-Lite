@@ -55,7 +55,9 @@ pub fn fence_mask(lines: &[&str]) -> Vec<bool> {
 }
 
 pub fn find_section<'a>(body: &'a str, heading: &str, level: usize) -> Option<&'a str> {
-    find_section_with(body, level, |candidate| candidate.eq_ignore_ascii_case(heading))
+    find_section_with(body, level, |candidate| {
+        candidate.eq_ignore_ascii_case(heading)
+    })
 }
 
 pub fn find_section_any<'a>(body: &'a str, headings: &[&str]) -> Option<&'a str> {
@@ -100,7 +102,8 @@ fn find_section_with(
             let heading_text = trimmed[level..].trim().trim_matches('#').trim();
             match start {
                 None => {
-                    if (target_level == 0 || level == target_level) && matches_heading(heading_text) {
+                    if (target_level == 0 || level == target_level) && matches_heading(heading_text)
+                    {
                         start = Some(offset);
                         found_level = level;
                     }

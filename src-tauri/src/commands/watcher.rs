@@ -80,6 +80,9 @@ impl FileWatcherService {
             let debounce = Duration::from_millis(500);
             let mut pending: Option<(Instant, Vec<FileEvent>)> = None;
             let mut reattach_pending = false;
+            // Presence files of the MCP sidecar (#32) have their own event:
+            // a connection that starts or stops does not reload the brain.
+            let mut presence_pending: Option<Instant> = None;
 
             loop {
                 // Check if we should stop
@@ -116,6 +119,10 @@ impl FileWatcherService {
                         // root itself is also relevant because replacing it must
                         // immediately refresh the snapshot after reattachment.
                         for path in event.paths {
+                            if is_presence_path(&path, &watch_path) {
+                                presence_pending = Some(now);
+                                continue;
+                            }
                             if is_relevant_path(&path, &watch_path) {
                                 let kind = match event.kind {
                                     EventKind::Create(_) => FileEventKind::Created,
@@ -146,6 +153,10 @@ impl FileWatcherService {
                                 pending = Some((last_time, events));
                             }
                         }
+                        if presence_pending.is_some_and(|last| last.elapsed() >= debounce) {
+                            presence_pending = None;
+                            let _ = app.emit("mcp-presence-changed", "refresh");
+                        }
                         thread::sleep(Duration::from_millis(50));
                     }
                     Err(mpsc::TryRecvError::Disconnected) => break,
@@ -169,22 +180,62 @@ impl FileWatcherService {
 }
 
 fn is_relevant_path(path: &std::path::Path, brain_path: &std::path::Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
     path == brain_path
-        || (path.starts_with(brain_path)
-            && path.extension().and_then(|extension| extension.to_str()) == Some("md"))
+        || (path.starts_with(brain_path) && extension == Some("md"))
+        // The code analysis snapshots are JSON (#36).
+        || (path.starts_with(brain_path.join("codebase")) && extension == Some("json"))
+}
+
+/// A path in `.lmbrain-lite/runtime/`, where each running MCP sidecar keeps
+/// its presence file.
+fn is_presence_path(path: &std::path::Path, brain_path: &std::path::Path) -> bool {
+    path.starts_with(brain_path.join("runtime"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_relevant_path;
+    use super::{is_presence_path, is_relevant_path};
     use std::path::Path;
 
     #[test]
     fn brain_replacement_and_markdown_artifacts_trigger_refresh() {
         let brain = Path::new("C:/workspace/.lmbrain-lite");
-        assert!(is_relevant_path(Path::new("C:/workspace/.lmbrain-lite"), brain));
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite"),
+            brain
+        ));
         assert!(is_relevant_path(
             Path::new("C:/workspace/.lmbrain-lite/specs/backlog/SPEC-001.md"),
+            brain
+        ));
+    }
+
+    #[test]
+    fn code_analysis_snapshots_trigger_refresh() {
+        let brain = Path::new("C:/workspace/.lmbrain-lite");
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/codebase/current.json"),
+            brain
+        ));
+        assert!(is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/codebase/snapshots/M-03.json"),
+            brain
+        ));
+        assert!(!is_relevant_path(
+            Path::new("C:/workspace/.lmbrain-lite/other/data.json"),
+            brain
+        ));
+    }
+
+    #[test]
+    fn presence_files_have_their_own_event() {
+        let brain = Path::new("C:/workspace/.lmbrain-lite");
+        let presence = Path::new("C:/workspace/.lmbrain-lite/runtime/sidecar-42.json");
+        assert!(is_presence_path(presence, brain));
+        assert!(!is_relevant_path(presence, brain));
+        assert!(!is_presence_path(
+            Path::new("C:/workspace/.lmbrain-lite/milestones/M-01.md"),
             brain
         ));
     }

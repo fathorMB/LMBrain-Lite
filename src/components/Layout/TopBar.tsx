@@ -1,35 +1,35 @@
 import { useEffect, useRef, useState } from "react";
+import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { AppView } from "../../types";
 import { Icon } from "../Shared/Icon";
+import { McpChip } from "./McpChip";
 
 const TITLES: Record<AppView, [string, string]> = {
   pulse: ["Pulse", "Computed from .lmbrain-lite — nothing to keep in sync"],
-  sessions: ["Sessions", "Interactive agent terminals · you start every one"],
   wiki: ["Wiki", "knowledge/, milestones/, skills/ and root documents"],
   memory: ["Project Memory", "Evidence-backed facts about inspected external repositories · read-only"],
-  graph: ["Graph", "Every project document and how they link · templates and generated files excluded"],
   roadmap: ["Roadmap", "Approve and order milestones · the agent does the rest"],
+  "code-analysis": ["Code analysis", "How the code grows, where the risk is, and what the lead says about it"],
   insights: ["Insights", "How the work is going over time, from the log · every number says what it rests on"],
   dreams: ["Dream Journal", "Tentative observations from invited dreaming sessions"],
   feedback: ["Kit Feedback", "What the agent noticed about LMBrain Lite itself"],
-  design: ["Design", "Operator-loaded HTML mockups"],
-  browser: ["Browser", "The agent's Chromium, mirrored live · read-only"],
-  mcp: ["MCP", "lmbrain-lite-mcp registration and harness manifest"],
+  design: ["Design", "Live HTML mockups, device frames and Compare"],
+  mcp: ["MCP", "Live hosts, the tools of the sidecar, other servers and the harness manifest"],
   repository: ["Repository", "Working tree, commits, GitHub"],
-  environment: ["Environment", "Harness manifest, approval, and drift for this workspace"],
-  skills: ["Skills", "Runbooks the agent reads · never executed by the app"],
+  environment: ["Environment", "The toolchain, the Code Index and the harness manifest"],
+  skills: ["Skills", "Procedures that the lead reads · the app never runs them"],
   harnesses: ["Settings", "Machine-local preferences · nothing here is written into the kit"],
   settings: ["Settings", "Machine-local preferences · nothing here is written into the kit"],
 };
 
 export function TopBar({ onViewReload }: { onViewReload: () => void }) {
-  const { state, toggleCmdk, refreshWorkspaceData, refreshSessions } = useWorkspace();
+  const { state, toggleCmdk, refreshWorkspaceData, navigateTo } = useWorkspace();
+  const { status: mcpStatus, now: mcpNow, reload: reloadMcpStatus } = useMcpStatus();
   const { gitInfo, watcherActive, dataRefreshing } = state;
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "refreshing" | "success" | "error">("idle");
   const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [title, subtitle] = TITLES[state.view] ?? TITLES.pulse;
-  const runningHosts = new Set(state.sessions.filter((s) => s.status === "running").map((s) => s.host));
 
   useEffect(
     () => () => {
@@ -43,12 +43,9 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
     if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
     setRefreshStatus("refreshing");
     try {
-      await refreshWorkspaceData();
-      if (state.view === "sessions") {
-        await refreshSessions();
-      } else {
-        onViewReload();
-      }
+      // The refresh also checks the MCP registration again (#32).
+      await Promise.all([refreshWorkspaceData(), reloadMcpStatus()]);
+      onViewReload();
       setRefreshStatus("success");
       feedbackTimeoutRef.current = setTimeout(() => setRefreshStatus("idle"), 1800);
     } catch (error) {
@@ -95,13 +92,10 @@ export function TopBar({ onViewReload }: { onViewReload: () => void }) {
             {gitInfo.branch}
           </span>
         )}
+        <McpChip status={mcpStatus} now={mcpNow} onOpen={() => navigateTo("mcp")} />
         <span className="lt-chip" title={watcherActive ? "File watcher active" : "File watcher inactive"}>
           <span className={`lt-dot${watcherActive ? " lt-dot--pulse" : " lt-dot--idle"}`} />
           {watcherActive ? "Watching" : "Not watching"}
-        </span>
-        <span className="lt-chip" title="Running sessions">
-          <span className={`lt-dot${runningHosts.size ? "" : " lt-dot--idle"}`} />
-          {runningHosts.size ? `${state.sessions.filter((s) => s.status === "running").length} running` : "No sessions"}
         </span>
         <button
           type="button"

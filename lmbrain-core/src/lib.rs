@@ -4,6 +4,7 @@
 //! reads or mutates those files directly; the desktop app and the MCP sidecar
 //! are thin callers.
 pub mod code_index;
+pub mod codebase;
 pub mod diagnostics;
 pub mod dream;
 pub mod error;
@@ -18,7 +19,7 @@ pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
-pub mod subagents;
+pub mod workspace_card;
 pub mod writing;
 
 use std::path::PathBuf;
@@ -37,6 +38,15 @@ pub struct MutationResult {
     pub forced: bool,
 }
 
+pub use codebase::{
+    code_history_rebuild, code_metric_set, code_note_set, code_snapshot, compute_snapshot,
+    load_areas, read_code_history, read_code_note, read_code_snapshot, CodeAreaDef, CodeAreaMatrix,
+    CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns, CodeDeadFunction, CodeDependencies,
+    CodeFile, CodeFunction, CodeGit, CodeHealth, CodeHistoryRebuild, CodeHistorySkip,
+    CodeLanguageRow, CodeLanguageShare, CodeMetric, CodeMilestones, CodeNote, CodeNoteFocus,
+    CodeNoteStep, CodePair, CodeQuality, CodeSnapshot, CodeSnapshotHead, CodeSnapshotOutcome,
+    CodeStatusCount, CodeTestCounter, CodeTotals,
+};
 pub use diagnostics::{
     build_diagnostics, Diagnostic, DiagnosticFixability, DiagnosticSeverity,
     DIAGNOSTIC_SCHEMA_VERSION,
@@ -51,31 +61,30 @@ pub use harness_manifest::{
     HarnessManifestError, HarnessManifestMutation, HarnessValidationIssue, HostConfiguration,
     LspRequirement, WorkspaceIdentity,
 };
+pub use insights::{build_insights, build_insights_in_range, InsightsData, RangeTotals};
 pub use kit_feedback::{
     read_kit_feedback, record_kit_feedback, record_kit_feedback_resolution, KitFeedbackError,
     KitFeedbackInput, KitFeedbackMutation, KitFeedbackNote, KitFeedbackNoteStatus,
     KitFeedbackReport, KitFeedbackResolution, KitFeedbackResolutionInput,
-    KitFeedbackResolutionMutation, KIT_FEEDBACK_REPORT_PATH, KIT_FEEDBACK_SCHEMA_VERSION,
+    KitFeedbackResolutionMutation, KIT_FEEDBACK_ERROR_HINT, KIT_FEEDBACK_REPORT_PATH,
+    KIT_FEEDBACK_RULE, KIT_FEEDBACK_SCHEMA_VERSION,
 };
 pub use kit_migration::{
     kit_migrate, kit_migration_preview, record_kit_baseline, KitMigrationError, KitMigrationItem,
     KitMigrationPreview, KitMigrationResult,
 };
 pub use lite::{
-    build_digest, log_append, log_read, milestone_create, milestone_set_status,
-    milestones_reorder, note_read, note_set, read_roadmap, render_roadmap_index, task_add,
-    task_set, LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note, NoteSetOutcome,
-    ProjectDigest, Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR,
-    MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
+    build_digest, log_append, log_read, milestone_create, milestone_set_status, milestones_reorder,
+    note_read, note_set, read_roadmap, render_roadmap_index, task_add, task_set, LiteError,
+    LogEntry, Milestone, MilestoneCreate, MilestoneSummary, Note, NoteSetOutcome, ProjectDigest,
+    Roadmap, Task, TaskRef, TaskState, KIT_DIR, LOG_PATH, MILESTONES_DIR, MILESTONE_STATUSES,
+    NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
-pub use memory::{archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest, MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger, ProjectMemory, ProjectMemorySummary, MEMORY_DIR};
-pub use harness_environment::{playwright_chromium_executable, BROWSER_CDP_ENV};
-pub use insights::{build_insights, InsightsData};
+pub use memory::{
+    archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest,
+    MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship,
+    MemoryRememberInput, MemoryStatus, MemoryTrigger, ProjectMemory, ProjectMemorySummary,
+    MEMORY_DIR,
+};
 pub use path::{read_artifact, ArtifactReadError};
-pub use subagents::{
-    subagent_close, subagent_decline, subagent_list, subagent_log_entries,
-    subagent_mark_awaiting_review, subagent_mark_dispatched, subagent_queue, subagent_read,
-    subagent_reported, subagent_request, subagent_rework_message, subagent_rework_seed_text,
-    subagent_seed_text, subagent_unqueue, ReworkRoute, SubagentDispatch, SubagentRequest,
-    SubagentRequestInput, SubagentState, SubagentTier, SUBAGENTS_DIR,
-};
+pub use workspace_card::{build_workspace_card, WorkspaceCard, CARD_ACTIVITY_DAYS, CARD_LOG_LINES};

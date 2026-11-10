@@ -2,6 +2,33 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.0.0 — 2026-11-09
+
+- `AGENT.md`: the **Sub-agents** section is replaced by a short **Delegation** section. The lead gives the simpler tasks of an approved milestone to a less powerful model of its own host, with the sub-agent mechanism of the host: Sonnet when the lead uses Opus on Claude Code, Terra when the lead uses Sol on Codex. The lead examines the result before it sets the task. The lead does not request sub-agents through the operator (#29).
+- `AGENT.md`: the **Worktrees** section describes only the worktrees that the operator makes on the Repository page (#29, #30).
+- `OPERATOR.md`: the app does not start agents. The operator starts the lead in a terminal with `claude`. The dispatch section, the Sessions page, the Browser page, Ollama and Diorama are removed. The operator keeps one control: the approval of milestones (#29, #30).
+- `mcp/README.md`: `lite_subagent_request` and `lite_subagent_list` are removed, with the `LMBRAIN_SUBAGENT` paragraph. Diorama is removed (#29, #30).
+- `templates/subagent-brief.md` and `templates/carve-out-prompt.md` are deleted (#29).
+- `UPGRADING.md`: a new **Upgrade to 1.0.0** section. The migration deletes `subagents/` and the two templates, and it logs the deletion. It stops and names a request that is still `dispatched`. A `HARNESSES.json` that declares `diorama` or the `app-hosted` browser mode gets a named error (#29, #30).
+- `WRITING.md`: the list of brain text has no sub-agent requests and briefs.
+- `OPERATOR.md` and `mcp/README.md`: the supported hosts are Claude Code and Codex. The app writes `.codex/config.toml` for Codex and adds the trust entry for the workspace. Antigravity is removed. A worktree gets the two registration files (#31).
+- `UPGRADING.md`: `codex` is valid again in `HARNESSES.json`. The Antigravity entry of an earlier version stays until the operator removes it (#31).
+- `.gitignore`: the new `runtime/` folder is ignored. The sidecar keeps one presence file there for each connection (#32).
+- `mcp/README.md`: a new **The presence file** section. `OPERATOR.md`: the **MCP** chip of the top bar (#32).
+- `codebase/areas.json`: a new file that the project owns, with an empty area map. The migration adds it when it is missing and never replaces it (#35).
+- `AGENT.md`: a new **Code analysis** section. The lead keeps the area map, writes the notes at each milestone close, and records the custom metrics (#35).
+- `mcp/README.md`: the tools `lite_code_snapshot`, `lite_code_metric_set` and `lite_code_note_set`, and a new **The code analysis** section. `OPERATOR.md` and `README.md`: the Code analysis page and the `codebase/` directory (#35).
+- `UPGRADING.md`: how a project with its own statistics script moves to the code analysis of the kit (#35).
+- `AGENT.md`: a new rule 7 in **Always**, and a longer **Feedback about LMBrain Lite** section. The section tells when to record a note, how to write it, and to check before the report that each problem of LMBrain Lite has a note (#45).
+- `templates/resume-milestone-prompt.md`, `dreaming-session-prompt.md`, `lead-bootstrap-prompt.md` and `takeover-prompt.md`: the agent records each problem of LMBrain Lite at once (#45).
+- `mcp/README.md`: the server instructions, the `kit_feedback_rule` of the digest, and the reminder at the end of a tool error (#45).
+- `design/README.md`: the operator or the lead adds the mockups. The manifest gets two optional keys: `group` for the variants of one decision, and `themes`. New sections tell how the Design page forces a light or dark theme, and give the rules for a mockup. `AGENT.md` and `README.md`: the `design/` line of the folder map (#46).
+- `OPERATOR.md`: a paragraph about the live map of the MCP page. `mcp/README.md`: the presence files feed the live map (#47).
+- `OPERATOR.md`: the Environment page shows a tile for each tool of the toolchain. The Code Index is turned off on the **tokensave** tile (#49).
+- `skills/README.md`: write the id of a skill in the log line when you use it. The Skills page shows the log lines that name each skill (#50).
+- `OPERATOR.md`: **Settings → About** shows the kit history and marks the releases that the project kit does not have (#51).
+- `UPGRADING.md`: the preview knows the files of each released kit, and the line endings do not count. A manual or agent upgrade that leaves an old `.kit-baseline.json` no longer shows false local changes.
+
 ## 0.2.3 — 2026-11-09
 
 - `WRITING.md`: new kit-owned file with the writing rules. The agents talk to the operator in Italian or English. All other text is in ASD-STE100 Simplified Technical English.

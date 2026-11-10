@@ -2,6 +2,51 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.0.0 — unreleased
+
+### Removed
+- **The app-side sub-agent dispatch (#29).** The request cards, the Dispatch and Decline controls, the concurrency setting, the tools `lite_subagent_request` and `lite_subagent_list`, the `LMBRAIN_SUBAGENT` rule and the `subagents/` folder of the kit are removed. The lead delegates with the sub-agent mechanism of its own host. The log still records `by: sub:<name>`, and Insights still shows the split by actor.
+- **The agent sessions in the app (#30).** The Sessions page, the embedded terminal, the history search, the Ollama route, the Diorama host, and the Browser page with the `app-hosted` browser mode are removed. The app starts no agent: the operator runs `claude` in a terminal, and the app registers the sidecar in `.mcp.json`. **Settings → Harnesses** still examines Claude Code and can run `claude update`.
+- **The Graph page (#33).** The force-directed map of the wikilinks and its menu entry are removed. Wiki keeps its links and backlinks.
+- **The Antigravity registration (#31).** The app does not write the `lmbrain-lite` entry in the user-global Antigravity configuration. An entry from an earlier version stays until you remove it: see `UPGRADING.md` of the kit.
+
+### App
+- **Two agent hosts: Claude Code and Codex (#31).** On each open, the app writes `.mcp.json` for Claude Code and `.codex/config.toml` (`mcp_servers.lmbrain-lite`) for Codex, with the same command. It adds the trust entry for the workspace to `$CODEX_HOME/config.toml` when the entry is missing and the Codex home exists. A second open changes nothing, and unrelated keys stay. **Settings → Harnesses** examines the two hosts and can run `claude update` or `codex update` when you confirm. In `HARNESSES.json`, the host `codex` is valid again.
+- **MCP monitor in the top bar (#32).** The **MCP** chip replaces the sessions chip. It shows `MCP · N connected` when agent hosts are connected, `MCP idle` when the server is registered and no host is connected, and `MCP degraded` or `MCP missing` when the registration has a problem. The tooltip lists each connection (the host, the start time, the last tool) and each problem. A click opens the MCP page, which has a new **Live connections** card and shows the state of each registration file. The refresh button of the top bar also examines the registration again.
+- **The MCP page shows the tools of the sidecar registry (#34).** The command `mcp_tool_catalog` returns the name, the category and the description of each tool from `lmbrain-mcp/src/registry.rs`, in registry order. The page groups the tools by category and shows the same text that the agent sees in `tools/list`. The hand-made list `src/lib/mcpCatalog.ts` is removed. The catalog of the `?mock` UI is generated from the registry, and a test fails when it is out of date.
+- A new card, **Other MCP servers in this workspace**, lists the entries of `.mcp.json` and `.codex/config.toml` that are not `lmbrain-lite`: the name, the host, the command, and whether the app wrote the entry (the code index, the browser capability) or the operator did. The app does not start these servers, thus it shows no tools for them.
+- The registration state compares the files on disk with what the app wrote at open: a file that was not written, an entry that changed after the open, and a command that does not resolve to an executable are reported with the reason.
+- The sidecar keeps a presence file, `.lmbrain-lite/runtime/sidecar-<pid>.json`, while a host is connected, and deletes it when the connection closes. The app reads the files through the file watcher, without polling, and deletes the file of a process that does not run.
+- A `HARNESSES.json` that declares `diorama`, or `browser_mcp` with `mode: app-hosted`, gets a named error that says what to delete. The app does not rewrite the file.
+- The kit migration deletes `.lmbrain-lite/subagents/` and the templates `subagent-brief.md` and `carve-out-prompt.md`, and it adds a line to the log. It stops and names a request that is still `dispatched` or `awaiting_review`. The Pulse card shows the reason when a migration is blocked.
+- Worktrees stay on **Repository** as an operator tool. A worktree gets its own `.mcp.json` and `.codex/config.toml`, pinned to the main tree.
+- **Shared visual components and motion rules (#37).** `src/components/Viz` has the components that the 1.0.0 pages use: `AnimatedNumber`, `KpiTile`, `Sparkline`, `ProgressRing`, `SegmentBar`, `ChartFrame`, `Tooltip`, `DetailDrawer`, `ChipFilter`, `EmptyState` and `Skeleton`. The app has one tooltip element: it follows the pointer, opens on keyboard focus and closes on Escape.
+- The palette for data is in `global.css` as CSS variables, with the same values in `Viz/palette.ts`: ten series colours in a fixed order, the status colours (`done`, `active`, `approved`, `proposed`, `blocked`, `dropped`) and the actor colours (`lead`, `sub:*`, `operator`). A test fails when the two lists are different.
+- Motion has one source. The stylesheet animates through the duration variables `--dur-1`, `--dur-2`, `--dur-3`, `--dur` and `--dur-stagger`, and scripts use `useMotion()`. With **Settings → Background motion** off, or when the system asks for reduced motion, each duration is 0 and no animation runs. Before this change, the setting was saved but nothing read it; now it also stops the dot grid.
+- The page transition uses `--dur-2`, and the class `lt-stagger` makes the children of an element enter in sequence.
+- The app uses eight d3 modules (`d3-scale`, `d3-shape`, `d3-interpolate`, `d3-hierarchy`, `d3-chord`, `d3-force`, `d3-selection`, `d3-transition`), not the full `d3` package.
+- The development page `?mock&viz` shows each component in each state, with a switch for motion.
+- **Code analysis page (#36).** A new page, **Code analysis**, shows the code snapshots of the workspace in five chapters: **Code map** (a treemap of the files in their areas, with a zoom into one area), **Growth** (the production code by area at each milestone, with the tests below), **Risk** (the commits against the cognitive complexity of each file, with the hot zone), **Structure** (the dependencies between the areas and the health dimensions) and **Change coupling** (the files of different areas that change in the same commits).
+- The **Colour by** control changes the colour of the map: area, language, complexity, churn or tests. The legend follows the control.
+- A time control at the bottom of the page has one position for each milestone snapshot and one for the current snapshot. It moves the map, the growth chart, the headline figures and the details. You can drag it, use the arrow keys, Home and End, or push **Play**.
+- The **Guided tour** panel shows the notes that the lead wrote with `lite_code_note_set`, one step at a time. Each step opens its chapter and its lens and highlights its area, file or pair of files. When a snapshot has no notes, the panel gives a prompt for the lead that you can copy.
+- The **Details** panel shows the selected file: its lines at each milestone, how it compares with the other files, and its most complex functions. **Open in editor** opens the file with the default program of the system (the new command `open_workspace_file`, which accepts only a path in the workspace). **Capture as dream** copies a prompt for the lead: the app does not write a dream.
+- A snapshot without git data or without quality data shows the reason in the chapter that needs the data. A workspace without snapshots shows how to make the first one.
+- **Pulse** shows the last milestone that has a snapshot, with the lines that it added and the number of hot files. On the **Roadmap**, an open milestone that has a snapshot shows the lines that it added and the three areas that changed most. The two lines open the page at that milestone.
+- The new commands `get_code_history`, `get_code_snapshot` and `get_code_note` read the files of `.lmbrain-lite/codebase/`. The file watcher reports a change in that folder, and the page reads the data again.
+
+### Sidecar
+- **Code analysis snapshots (#35).** The new tool `lite_code_snapshot` computes a snapshot of the workspace in Rust, with no script for each project: the lines by language and category (`tokei`), the test cases, the product areas of `codebase/areas.json`, the git churn and change coupling, the dependencies of each ecosystem, the milestones, and the quality data that it reads from the tokensave index. A workspace without an index gets a snapshot with no quality section and the reason. The snapshot is typed in `lmbrain-core` with `schema_version`, and the TypeScript types are exported.
+- `lite_milestone_status` makes the snapshot of a milestone when the milestone goes to `done`: it writes `codebase/snapshots/<M-NN>.json` and updates `codebase/current.json`. A snapshot that fails does not undo the status change: the result has `code_snapshot_warning`.
+- `lite_code_snapshot { rebuild_history: true }` recreates the snapshots of the past milestones from the `commit` lines of the kit log. It counts the tree of each commit with git and does not read the commit subjects.
+- `lite_code_metric_set` records a custom metric, and `lite_code_note_set` writes the notes of the lead for a snapshot as steps with a focus.
+- New diagnostics: `code-areas-invalid`, `code-areas-unmapped`, `code-quality-missing` and `code-history-stale`.
+- The kit migration adds `codebase/areas.json` when it is missing. It never replaces the area map of the project.
+
+### Kit
+- `AGENT.md` has a new **Code analysis** section, and `mcp/README.md` describes the three tools, the files of `codebase/` and the keys of `areas.json`. `UPGRADING.md` tells a project with its own statistics script how to move to the kit (#35).
+- `AGENT.md` has a short **Delegation** directive in place of the **Sub-agents** section: Opus delegates to Sonnet on Claude Code, Sol delegates to Terra on Codex. `OPERATOR.md` and `mcp/README.md` describe an app that starts no agent. See `kit/.lmbrain-lite/CHANGELOG.md`.
+
 ## 0.2.3 — 2026-11-09
 
 ### App

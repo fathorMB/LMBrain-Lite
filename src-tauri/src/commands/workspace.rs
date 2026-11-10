@@ -139,8 +139,10 @@ impl WorkspaceService {
         if !lmbrain_dir.exists() || !lmbrain_dir.is_dir() {
             let (message, next_action) = if standard_project.is_some() {
                 (
-                    "LMBrain standard project detected (.lmbrain/) with no .lmbrain-lite directory".to_string(),
-                    "Take it over as a Lite project; .lmbrain/ stays untouched as an archive.".to_string(),
+                    "LMBrain standard project detected (.lmbrain/) with no .lmbrain-lite directory"
+                        .to_string(),
+                    "Take it over as a Lite project; .lmbrain/ stays untouched as an archive."
+                        .to_string(),
                 )
             } else {
                 (
@@ -338,7 +340,6 @@ impl WorkspaceService {
 
         self.validate_workspace(&root.to_string_lossy(), Some(template))
     }
-
 }
 
 fn display_path_for_prompt(path: &Path) -> String {
@@ -369,4 +370,3 @@ fn copy_directory(source: &Path, destination: &Path) -> Result<(), AppError> {
     }
     Ok(())
 }
-

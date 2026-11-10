@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing</title>
+<style>
+  body { margin: 0; font-family: Georgia, serif; background: #fffdf7; color: #262019; }
+  h1 { text-align: center; font-size: 38px; margin: 48px 0 8px; }
+  p.lede { text-align: center; color: #7a6f60; margin: 0 0 36px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1000px; margin: 0 auto; padding: 0 24px 48px; }
+  @media (max-width: 760px) { .plans { grid-template-columns: 1fr; } }
+  .plan { border: 1px solid #e8dfcc; border-radius: 16px; padding: 26px; background: white; }
+  .plan.best { border: 2px solid #b8860b; transform: translateY(-8px); }
+  .price { font-size: 34px; font-weight: bold; margin: 12px 0; }
+  li { margin: 6px 0; color: #5a5044; }
+</style>
+</head>
+<body>
+  <h1>Simple pricing</h1>
+  <p class="lede">One single HTML file, without a manifest.</p>
+  <div class="plans">
+    <div class="plan"><h2>Solo</h2><div class="price">€ 0</div><ul><li>1 workspace</li><li>Community help</li></ul></div>
+    <div class="plan best"><h2>Team</h2><div class="price">€ 12</div><ul><li>10 workspaces</li><li>Shared memory</li><li>Priority help</li></ul></div>
+    <div class="plan"><h2>Studio</h2><div class="price">€ 39</div><ul><li>Unlimited</li><li>Audit log</li></ul></div>
+  </div>
+</body>
+</html>

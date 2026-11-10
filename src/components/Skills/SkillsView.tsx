@@ -1,89 +1,118 @@
-import { useMemo, useState } from "react";
+import "./SkillsView.css";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import type { Skill } from "../../types";
-import { Card, Empty, Eyebrow, Pill } from "../Shared/Card";
+import { getProjectLog } from "../../lib/commands";
+import type { LogEntry } from "../../types";
+import { Icon } from "../Shared/Icon";
+import { CHIP_ALL, ChipFilter, EmptyState, KpiTile } from "../Viz";
+import { SkillCard, SkillDrawer, SkillsEmpty } from "./SkillParts";
+import { RISKS, RISK_COLOR, countBy, isActive, kindOf, logMentions, matchesFilter, matchesSkill, riskOf } from "./model";
 
-const RISK_KIND: Record<string, string> = { low: "done", medium: "warn", high: "crit" };
+/** The log lines that the page reads to find the use of each skill. */
+const LOG_DEPTH = 500;
 
+/** Skills (#50): the procedures of the project as cards, with filters and the procedure in a drawer. Read-only. */
 export function SkillsView() {
-  const { state, openDetailArtifact } = useWorkspace();
-  const [kindFilter, setKindFilter] = useState("all");
+  const { state, openDetailArtifact, showToast } = useWorkspace();
+  const skills = state.skills;
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [query, setQuery] = useState("");
+  const [risks, setRisks] = useState<string[]>([]);
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [status, setStatus] = useState(CHIP_ALL);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
-  const kinds = useMemo(() => {
-    const values = state.skills.map((skill) => skill.kind?.trim()).filter((kind): kind is string => Boolean(kind));
-    return ["all", ...Array.from(new Set(values)).sort()];
-  }, [state.skills]);
+  useEffect(() => {
+    let alive = true;
+    getProjectLog(LOG_DEPTH)
+      .then((entries) => {
+        if (alive) setLog(entries ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [skills]);
 
-  const skills = state.skills.filter((skill) => kindFilter === "all" || skill.kind === kindFilter);
+  const mentions = new Map(skills.map((skill) => [skill.path, logMentions(skill, log)]));
+  const shown = skills.filter((skill) => matchesSkill(skill, query) && matchesFilter(skill, { risks, kinds, status }));
+  const riskCounts = countBy(skills, riskOf);
+  const kindCounts = countBy(skills, kindOf);
+  const active = skills.filter(isActive).length;
+  const selected = skills.find((skill) => skill.path === selectedPath) ?? null;
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Copied.");
+    } catch {
+      showToast("The clipboard is not available.");
+    }
+  };
 
   return (
-    <div style={{ height: "100%", overflow: "auto", padding: "24px 26px 40px" }} className="lt-stack">
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span className="lt-dim" style={{ fontSize: 12.5 }}>
-          {state.skills.length} runbook{state.skills.length === 1 ? "" : "s"} under <code>.lmbrain-lite/skills/</code>. Read by agents, never executed by the app.
-        </span>
-        {kinds.length > 2 && (
-          <select className="app-select lt-input" value={kindFilter} onChange={(event) => setKindFilter(event.target.value)} style={{ marginLeft: "auto" }}>
-            {kinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {kind === "all" ? "All kinds" : kind}
-              </option>
-            ))}
-          </select>
+    <div className="lt-skills">
+      <div className="lt-skills-main">
+        <header className="lt-skills-head">
+          <Icon name="visibility" size={14} />
+          <span>
+            Read-only. The procedures in <code>.lmbrain-lite/skills/</code> are for the lead and its sub-agents. The app never runs them.
+          </span>
+        </header>
+
+        {skills.length === 0 ? (
+          <SkillsEmpty />
+        ) : (
+          <>
+            <div className="lt-skills-kpis">
+              <KpiTile label="Skills" value={skills.length} hint={`${kindCounts.size} ${kindCounts.size === 1 ? "kind" : "kinds"}`} />
+              <KpiTile label="Active" value={active} color="var(--good)" hint={`${skills.length - active} not active`} />
+              <KpiTile label="High risk" value={riskCounts.get("high") ?? 0} color="var(--crit)" hint="read twice before use" />
+              <KpiTile label="Used in the log" value={skills.filter((skill) => (mentions.get(skill.path)?.length ?? 0) > 0).length} color="var(--violet)" hint={`in the last ${LOG_DEPTH} lines`} />
+            </div>
+
+            <div className="lt-skills-filters">
+              <label className="lt-skills-search">
+                <Icon name="search" size={13} />
+                <input type="search" value={query} placeholder="Search skills, commands, tags…" aria-label="Search the skills" onChange={(event) => setQuery(event.target.value)} />
+              </label>
+              <ChipFilter label="Risk" multiple value={risks} onChange={setRisks} options={[...RISKS, "unknown" as const].filter((risk) => riskCounts.has(risk)).map((risk) => ({ value: risk, label: risk === "unknown" ? "not set" : risk, count: riskCounts.get(risk), color: RISK_COLOR[risk] }))} />
+              <ChipFilter label="Verification" multiple value={kinds} onChange={setKinds} options={[...kindCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({ value, count }))} />
+              <ChipFilter
+                label="Status"
+                value={status}
+                onChange={setStatus}
+                allLabel="All"
+                allCount={skills.length}
+                options={[
+                  { value: "active", count: active },
+                  { value: "inactive", label: "not active", count: skills.length - active },
+                ]}
+              />
+            </div>
+
+            {shown.length === 0 ? (
+              <EmptyState compact title="No skills match" hint="Clear a chip or change the search." />
+            ) : (
+              <div className="lt-skills-grid lt-stagger" aria-label={`${shown.length} skills`}>
+                {shown.map((skill) => (
+                  <SkillCard key={skill.path} skill={skill} mentions={mentions.get(skill.path)?.length ?? 0} selected={skill.path === selectedPath} onOpen={() => setSelectedPath((current) => (current === skill.path ? null : skill.path))} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
-      {skills.length === 0 ? (
-        <Card dashed flat>
-          <Empty>
-            No skills yet. Ask the agent to write one from <code>templates/skill.md</code> for anything it repeats: tests, release, migrations.
-          </Empty>
-        </Card>
-      ) : (
-        <div className="lt-grid lt-g3e">
-          {skills.map((skill) => (
-            <SkillCard key={skill.path} skill={skill} onOpen={() => openDetailArtifact({ title: skill.title, path: skill.path })} />
-          ))}
-        </div>
+      {selected && (
+        <SkillDrawer
+          key={selected.path}
+          skill={selected}
+          mentions={mentions.get(selected.path) ?? []}
+          onClose={() => setSelectedPath(null)}
+          onCopy={(text) => void copy(text)}
+          onOpenFile={() => openDetailArtifact({ title: selected.title, path: selected.path })}
+        />
       )}
     </div>
-  );
-}
-
-function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
-  const risk = skill.risk?.toLowerCase();
-  return (
-    <Card onClick={onOpen} role="button" style={{ cursor: "pointer" }}>
-      <Eyebrow>
-        {skill.id}
-        {skill.kind ? ` · ${skill.kind}` : ""}
-        {risk ? (
-          <>
-            {" · "}
-            <span style={{ color: `var(--${risk === "low" ? "good" : risk === "high" ? "crit" : "warn"})` }}>{risk} risk</span>
-          </>
-        ) : null}
-      </Eyebrow>
-      <h3>{skill.title}</h3>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0 10px" }}>
-        <Pill kind={skill.status === "active" ? "done" : "neutral"}>{skill.status}</Pill>
-        {risk && <Pill kind={RISK_KIND[risk] ?? "neutral"}>{risk}</Pill>}
-        {skill.malformed && <Pill kind="crit">malformed</Pill>}
-      </div>
-      {skill.applies_to.length > 0 && (
-        <div className="lt-muted" style={{ fontSize: 12.5, marginBottom: 8 }}>
-          Applies to {skill.applies_to.join(", ")}
-        </div>
-      )}
-      {skill.commands.length > 0 ? (
-        <pre className="lt-mono" style={{ margin: 0, background: "#070a0e", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", overflowX: "auto" }}>
-          {skill.commands.slice(0, 4).join("\n")}
-          {skill.commands.length > 4 ? "\n…" : ""}
-        </pre>
-      ) : (
-        <div className="lt-dim" style={{ fontSize: 12 }}>
-          No commands declared.
-        </div>
-      )}
-    </Card>
   );
 }

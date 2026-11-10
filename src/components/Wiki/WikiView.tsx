@@ -1,136 +1,129 @@
 import "./WikiView.css";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { getWikiTree, getWikiPage, getWikilinkIndex } from "../../lib/commands";
+import { getWikiPage, getWikiTree } from "../../lib/commands";
+import { headingSlug } from "../../lib/headings";
 import { resolveWikilink } from "../../lib/wikilinks";
-import type { WikiNode, WikiPage } from "../../types";
-import { TreeNode } from "./TreeNode";
-import { WikiPageContent } from "./WikiPageContent";
+import type { WikiDocument, WikiNode, WikiPage } from "../../types";
+import { Icon } from "../Shared/Icon";
+import { Skeleton } from "../Viz";
+import { WikiLanding } from "./WikiLanding";
+import { WikiReader } from "./WikiReader";
+import { WikiTreeView } from "./WikiTreeView";
+import { documentForPage, indexDocuments, linkHeading } from "./model";
+import { useWikiOverview } from "./useWikiOverview";
+
+/** The tree path (`.lmbrain-lite/...`) of a page path, which can be absolute. */
+function treePath(pagePath: string, workspace: string | undefined): string {
+  const normalized = pagePath.replace(/\\/g, "/");
+  const base = workspace?.replace(/\\/g, "/");
+  return base && normalized.startsWith(`${base}/`) ? normalized.slice(base.length + 1) : normalized;
+}
 
 export function WikiView() {
   const { state, setWikiTree, setWikiPage } = useWorkspace();
+  const documents = useWikiOverview();
   const [currentPage, setCurrentPage] = useState<WikiPage | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [wikilinkIndex, setWikilinkIndex] = useState<Record<string, string[]>>({});
+  const [query, setQuery] = useState("");
   const [syncedWikiPage, setSyncedWikiPage] = useState<WikiPage | null>(null);
 
+  // Another page (Pulse, the command palette) can open a document through the workspace state.
   if (state.wikiPage && state.wikiPage !== syncedWikiPage) {
     setSyncedWikiPage(state.wikiPage);
     setCurrentPage(state.wikiPage);
   }
 
   useEffect(() => {
-    Promise.all([
-      getWikiTree(),
-      getWikilinkIndex(),
-    ]).then(([tree, index]) => {
-      setWikiTree(tree);
-      setWikilinkIndex(index);
-    }).catch(console.error);
+    getWikiTree().then(setWikiTree).catch(console.error);
   }, [setWikiTree]);
 
-  const handleNodeClick = async (node: WikiNode) => {
-    if (node.kind === "file") {
-      setLoading(true);
-      try {
-        const fullPath = state.currentWorkspace
-          ? `${state.currentWorkspace.path}/${node.path}`
-          : node.path;
-        const page = await getWikiPage(fullPath);
-        setCurrentPage(page);
-        setWikiPage(page);
-      } catch (err) {
-        console.error("Failed to load wiki page:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-  };
-
   const tree = state.wikiTree;
+  const workspace = state.currentWorkspace?.path;
+  const index = useMemo(() => indexDocuments(documents ?? []), [documents]);
 
   const resolvedTargets = useMemo(() => {
     const names = new Set<string>();
-    function collectFileNames(node: WikiNode) {
+    const collect = (node: WikiNode) => {
       if (node.kind === "file") {
-        const name = node.name.replace(/\.md$/i, "").toLowerCase();
-        names.add(name);
+        names.add(node.name.replace(/\.md$/i, "").toLowerCase());
         names.add(node.path.toLowerCase());
       }
-      for (const child of node.children) {
-        collectFileNames(child);
-      }
-    }
-    if (state.wikiTree) {
-      collectFileNames(state.wikiTree.root);
-    }
+      node.children.forEach(collect);
+    };
+    if (tree) collect(tree.root);
     return names;
-  }, [state.wikiTree]);
+  }, [tree]);
 
-  const backlinks = useMemo(() => {
-    if (!currentPage) return [];
-    const pageName = currentPage.path.split("/").pop()?.replace(/\.md$/i, "").toLowerCase() || "";
-    const sources = wikilinkIndex[pageName.toLowerCase()] || [];
-    const pathSources = wikilinkIndex[currentPage.path.toLowerCase()] || [];
-    return [...new Set([...sources, ...pathSources])];
-  }, [currentPage, wikilinkIndex]);
-
-  const handleNavigateToPage = (target: string) => {
-    if (tree) {
-      const resolved = resolveWikilink(target, tree.root);
-      if (resolved) {
-        const fullPath = state.currentWorkspace
-          ? `${state.currentWorkspace.path}/${resolved}`
-          : resolved;
-        setLoading(true);
-        getWikiPage(fullPath)
-          .then((page) => {
-            setCurrentPage(page);
-            setWikiPage(page);
-          })
-          .catch(console.error)
-          .finally(() => setLoading(false));
-      }
+  const openPath = async (path: string, heading: string | null = null) => {
+    setLoading(true);
+    try {
+      const page = await getWikiPage(workspace ? `${workspace}/${path}` : path);
+      setCurrentPage(page);
+      setAnchor(heading ? headingSlug(heading) : null);
+      setWikiPage(page);
+    } catch (err) {
+      console.error("Failed to load wiki page:", err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  return (
-    <div className="lt-wiki-view-1">
-      {/* Tree sidebar */}
-      <div
-        className="lt-wiki-view-2"
-      >
-        <div
-          className="lt-wiki-view-3"
-        >
-          Documentation
-        </div>
-        <div className="lt-wiki-view-4">
-          {tree ? (
-            <TreeNode
-              node={tree.root}
-              onSelect={handleNodeClick}
-              depth={0}
-            />
-          ) : (
-            <div
-              className="lt-wiki-view-5"
-            >
-              Loading tree…
-            </div>
-          )}
-        </div>
-      </div>
+  const navigate = (target: string) => {
+    const page = target.split("#")[0] ?? target;
+    const resolved = tree ? resolveWikilink(page, tree.root) : null;
+    if (resolved) void openPath(resolved, linkHeading(target));
+  };
 
-      {/* Content & Right Sidebar */}
-      <WikiPageContent
-        currentPage={currentPage}
-        loading={loading}
-        resolvedTargets={resolvedTargets}
-        tree={tree}
-        backlinks={backlinks}
-        onNavigateToPage={handleNavigateToPage}
-      />
+  const openDocument = (document: WikiDocument) => void openPath(document.path);
+  const current = currentPage ? treePath(currentPage.path, workspace) : null;
+  const document = currentPage ? documentForPage(index, currentPage.path) : null;
+
+  return (
+    <div className="lt-wiki">
+      <aside className="lt-wiki-side" aria-label="Documents">
+        <div className="lt-wiki-side-head">
+          <button
+            type="button"
+            className={`lt-wiki-home${currentPage ? "" : " lt-wiki-home--current"}`}
+            onClick={() => {
+              setCurrentPage(null);
+              setWikiPage(null);
+            }}
+          >
+            <Icon name="wiki" size={14} />
+            Wiki home
+          </button>
+        </div>
+        {tree ? (
+          <WikiTreeView root={tree.root} query={query} onQuery={setQuery} current={current} documents={index.byPath} onOpen={(node) => void openPath(node.path)} />
+        ) : (
+          <div className="lt-wtree">
+            <Skeleton lines={6} label="Loading the documents" />
+          </div>
+        )}
+      </aside>
+
+      <main className="lt-wiki-main">
+        {loading && !currentPage ? (
+          <div className="lt-wlanding">
+            <Skeleton lines={8} label="Loading the document" />
+          </div>
+        ) : currentPage ? (
+          <WikiReader
+            page={currentPage}
+            document={document}
+            index={index}
+            resolvedTargets={resolvedTargets}
+            anchor={anchor}
+            onNavigate={navigate}
+            onOpenDocument={openDocument}
+          />
+        ) : (
+          <WikiLanding documents={documents} onOpen={openDocument} />
+        )}
+      </main>
     </div>
   );
 }
