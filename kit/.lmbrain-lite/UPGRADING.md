@@ -11,7 +11,10 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
    - the versions;
    - the number of files to replace;
    - the files with local changes;
-   - the files that the app cannot compare with a recorded baseline.
+   - the files that the app cannot compare with a recorded baseline or with a released kit.
+
+   The app compares each file with the baseline and with the copies of the released kits. It ignores the line endings.
+
 3. If the plan has no changed files and no files without a baseline, select **Migrate now**, then **Yes, migrate the kit**.
    - The app prepares the new kit before it replaces the live directory.
    - It keeps the old kit in `.lmbrain-lite-backup-<timestamp>` in the same directory.
@@ -57,6 +60,8 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 4. For 1.0.0 or later, delete `subagents/`, `templates/subagent-brief.md` and `templates/carve-out-prompt.md`. First read *Upgrade to 1.0.0*.
 5. Set `VERSION` to the version of the kit in the app.
 6. Open the workspace in the app. If a file is missing, Pulse shows a diagnostic.
+
+A manual upgrade does not write `.kit-baseline.json`, and you do not have to write it. The next preview compares each file with the copies of the released kits. Thus a file that you copied from a released kit does not show as a local change.
 
 The kit of the app is in the installation directory of the app, in `kit/.lmbrain-lite/`. On Windows, for the installer for one user: `%LOCALAPPDATA%\Programs\LMBrain Lite\kit\.lmbrain-lite\`.
 

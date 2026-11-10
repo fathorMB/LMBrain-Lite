@@ -11,9 +11,11 @@
 //! the same and a migration would quietly discard work.
 
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use serde::{Deserialize, Serialize};
@@ -159,10 +161,63 @@ struct MigrationPlan {
 
 // ─── Helpers ──────────────────────────────────────────────────────
 
+/// The bytes with CRLF line endings changed to LF. Git can check the kit out
+/// with CRLF (`core.autocrlf`), and that is not a local edit.
+fn normalized(bytes: &[u8]) -> Cow<'_, [u8]> {
+    if !bytes.windows(2).any(|pair| pair == b"\r\n") {
+        return Cow::Borrowed(bytes);
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            index += 1;
+            continue;
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    Cow::Owned(out)
+}
+
+/// The SHA-256 of a kit file, independent of its line endings.
 fn digest(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(bytes);
+    hasher.update(normalized(bytes));
     format!("{:x}", hasher.finalize())
+}
+
+/// The digests of each file of each released kit, from the git tags of
+/// LMBrain Lite, and of the kit that this build bundles. `scripts/kit-history.mjs`
+/// writes the file.
+#[derive(Debug, Deserialize)]
+struct KitHistory {
+    versions: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+fn kit_history() -> &'static KitHistory {
+    static HISTORY: OnceLock<KitHistory> = OnceLock::new();
+    HISTORY.get_or_init(|| {
+        serde_json::from_str(include_str!("kit_history.json")).unwrap_or(KitHistory {
+            versions: BTreeMap::new(),
+        })
+    })
+}
+
+/// The answer of the kit history for one file: `Some(true)` when the digest
+/// is the one of a release, `Some(false)` when releases ship the file with
+/// other digests only, `None` when no release ships the file.
+fn released_copy(relative: &str, file_digest: &str) -> Option<bool> {
+    let mut shipped = false;
+    for files in kit_history().versions.values() {
+        if let Some(known) = files.get(relative) {
+            if known == file_digest {
+                return Some(true);
+            }
+            shipped = true;
+        }
+    }
+    shipped.then_some(false)
 }
 
 fn clean_version(raw: String) -> String {
@@ -255,17 +310,24 @@ fn plan_digest(from: &str, to: &str, items: &[KitMigrationItem]) -> String {
 }
 
 /// Decide whether replacing this file is lossless, destructive, or unknowable.
+///
+/// A file is a pristine kit copy when it matches the baseline of the project,
+/// or the copy of any released kit. The second test keeps the plan right
+/// after a manual or agent migration, which does not write the baseline.
 fn classify(project_file: &Path, relative: &str, baseline: Option<&KitBaseline>) -> &'static str {
-    let Some(baseline) = baseline else {
+    let Ok(bytes) = fs::read(project_file) else {
         return CLASS_KIT_OWNED_UNVERIFIED;
     };
-    let Some(shipped) = baseline.files.get(relative) else {
-        return CLASS_KIT_OWNED_UNVERIFIED;
-    };
-    match fs::read(project_file) {
-        Ok(bytes) if &digest(&bytes) == shipped => CLASS_KIT_OWNED,
-        Ok(_) => CLASS_KIT_OWNED_MODIFIED,
-        Err(_) => CLASS_KIT_OWNED_UNVERIFIED,
+    let file_digest = digest(&bytes);
+    let baseline_digest = baseline.and_then(|baseline| baseline.files.get(relative));
+    if baseline_digest == Some(&file_digest) {
+        return CLASS_KIT_OWNED;
+    }
+    match released_copy(relative, &file_digest) {
+        Some(true) => CLASS_KIT_OWNED,
+        Some(false) => CLASS_KIT_OWNED_MODIFIED,
+        None if baseline_digest.is_some() => CLASS_KIT_OWNED_MODIFIED,
+        None => CLASS_KIT_OWNED_UNVERIFIED,
     }
 }
 
@@ -441,7 +503,8 @@ fn build_plan(
             continue;
         };
         let existing = fs::read(&project_file).ok();
-        if existing.as_deref() == Some(content.as_slice()) {
+        // Only the line endings differ: the file is already the bundled one.
+        if existing.as_deref().map(normalized) == Some(normalized(&content)) {
             continue;
         }
 
@@ -921,16 +984,104 @@ mod tests {
     }
 
     #[test]
-    fn without_a_baseline_differences_are_unverified_rather_than_assumed_safe() {
+    fn without_a_baseline_a_file_that_no_release_ships_is_unverified() {
         let project = project("0.1.1");
-        let bundled = bundled_kit("0.1.2", &["milestone.md"]);
+        write(
+            &project
+                .path()
+                .join(KIT_DIR)
+                .join("templates/custom-note.md"),
+            "# an older custom note\n",
+        );
+        let bundled = bundled_kit("0.1.2", &["custom-note.md"]);
         let preview = preview_of(&project, &bundled);
         let updated = preview
             .items
             .iter()
-            .find(|item| item.action == "update")
-            .expect("something differs between the kits");
+            .find(|item| item.path.ends_with("templates/custom-note.md"))
+            .expect("the template differs between the kits");
         assert_eq!(updated.classification, CLASS_KIT_OWNED_UNVERIFIED);
+    }
+
+    #[test]
+    fn without_a_baseline_the_kit_history_tells_a_release_copy_from_an_edit() {
+        // The kit of this build, checked out with CRLF line endings: a copy
+        // of a release, so a manual migration left it pristine.
+        let released = include_str!("../../kit/.lmbrain-lite/AGENT.md").replace('\n', "\r\n");
+        let project = project("0.2.3");
+        write(&project.path().join(KIT_DIR).join("AGENT.md"), &released);
+        // A kit file that no release ever shipped with this text.
+        write(
+            &project.path().join(KIT_DIR).join("OPERATOR.md"),
+            "# Operator, edited by hand\n",
+        );
+        let bundled = bundled_kit("9.0.0", &[]);
+        let preview = preview_of(&project, &bundled);
+        let class_of = |name: &str| {
+            preview
+                .items
+                .iter()
+                .find(|item| item.path.ends_with(name))
+                .map(|item| item.classification.clone())
+        };
+        assert_eq!(class_of("/AGENT.md").as_deref(), Some(CLASS_KIT_OWNED));
+        assert_eq!(
+            class_of("/OPERATOR.md").as_deref(),
+            Some(CLASS_KIT_OWNED_MODIFIED)
+        );
+        assert!(preview
+            .locally_modified
+            .contains(&"OPERATOR.md".to_string()));
+        assert!(!preview.locally_modified.contains(&"AGENT.md".to_string()));
+    }
+
+    #[test]
+    fn a_file_that_differs_only_in_its_line_endings_is_not_planned() {
+        let project = project("0.1.1");
+        write(
+            &project.path().join(KIT_DIR).join("OPERATOR.md"),
+            "# Operator\r\n",
+        );
+        let bundled = bundled_kit("0.1.2", &[]);
+        let preview = preview_of(&project, &bundled);
+        assert!(preview
+            .items
+            .iter()
+            .all(|item| !item.path.ends_with("/OPERATOR.md")));
+        assert_eq!(digest(b"a\r\nb\r\n"), digest(b"a\nb\n"));
+    }
+
+    #[test]
+    fn the_kit_history_has_the_digests_of_the_bundled_kit() {
+        fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                if entry.path().is_dir() {
+                    walk(&entry.path(), files);
+                } else {
+                    files.push(entry.path());
+                }
+            }
+        }
+        let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kit/.lmbrain-lite");
+        let version = read_version(&kit).expect("the kit has a VERSION");
+        let history = kit_history().versions.get(&version).unwrap_or_else(|| {
+            panic!("kit_history.json has no {version}: run node scripts/kit-history.mjs")
+        });
+        let mut files = Vec::new();
+        walk(&kit, &mut files);
+        for file in files {
+            let relative = file
+                .strip_prefix(&kit)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            assert_eq!(
+                history.get(&relative),
+                Some(&digest(&fs::read(&file).unwrap())),
+                "kit_history.json is old for {relative}: run node scripts/kit-history.mjs"
+            );
+        }
+        assert!(kit_history().versions.contains_key("0.2.3"));
     }
 
     #[test]
