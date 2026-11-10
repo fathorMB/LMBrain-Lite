@@ -69,6 +69,8 @@ The MCP page shows a live map: one node for each host, linked to the `lmbrain-li
 
 **Settings → Harnesses** examines the Claude Code and the Codex that are installed on this machine. When you confirm, the app can run the updater of a host: `claude update` or `codex update`. The app does not install a host.
 
+**Settings → About** shows the versions of the app, of the project kit and of the bundled kit. It also shows the kit history from `CHANGELOG.md`. The releases that the project kit does not have are open and marked.
+
 ## Safety model
 
 - The app does not start agents. You start the lead in your own terminal.

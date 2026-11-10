@@ -11,6 +11,7 @@ pub mod harness_approval;
 pub mod harness_materializer;
 pub mod harness_planner;
 pub mod harnesses;
+pub mod kit_changelog;
 pub mod mcp_catalog;
 pub mod mcp_registration;
 pub mod mcp_status;

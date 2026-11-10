@@ -1,10 +1,17 @@
 import "./HarnessesView.css";
-import { Icon } from "../Shared/Icon";
 import { useCallback, useEffect, useState } from "react";
 import { probeHarnesses, updateHarness } from "../../lib/commands";
-import { CardGrid, PageHeader, PageShell } from "../Shared/PageLayout";
 import type { AgentHost, HarnessStatus, HarnessUpdateResult } from "../../types";
+import { Icon } from "../Shared/Icon";
+import { EmptyState, ProgressRing, Skeleton } from "../Viz";
 
+const STATE = {
+  installed: { label: "Installed", value: 1, color: "var(--good)", icon: "check" },
+  missing: { label: "Not installed", value: 0, color: "var(--dim)", icon: "remove" },
+  error: { label: "Probe error", value: 0.5, color: "var(--crit)", icon: "warning" },
+} as const;
+
+/** Settings → Harnesses (#51): one tile for each agent host, with its probe, its version, the install hint and the update. */
 export function HarnessesView() {
   const [statuses, setStatuses] = useState<HarnessStatus[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,11 +21,11 @@ export function HarnessesView() {
   const [results, setResults] = useState<Partial<Record<AgentHost, HarnessUpdateResult>>>({});
   const [updateErrors, setUpdateErrors] = useState<Partial<Record<AgentHost, string>>>({});
   const [copiedHost, setCopiedHost] = useState<AgentHost | null>(null);
+
   const loadStatuses = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
     try {
       setStatuses(await probeHarnesses());
+      setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error, "Unable to inspect local harnesses."));
     } finally {
@@ -30,6 +37,11 @@ export function HarnessesView() {
     void loadStatuses();
   }, [loadStatuses]);
 
+  const reprobe = () => {
+    setLoading(true);
+    void loadStatuses();
+  };
+
   const runUpdate = async (status: HarnessStatus) => {
     setConfirming(null);
     setUpdating(status.host);
@@ -37,12 +49,9 @@ export function HarnessesView() {
     try {
       const result = await updateHarness({ host: status.host });
       setResults((current) => ({ ...current, [status.host]: result }));
-      setStatuses((current) => current.map((item) => item.host === status.host ? result.after : item));
+      setStatuses((current) => current.map((item) => (item.host === status.host ? result.after : item)));
     } catch (error) {
-      setUpdateErrors((current) => ({
-        ...current,
-        [status.host]: errorMessage(error, `Unable to update ${status.label}.`),
-      }));
+      setUpdateErrors((current) => ({ ...current, [status.host]: errorMessage(error, `Unable to update ${status.label}.`) }));
     } finally {
       setUpdating(null);
     }
@@ -58,32 +67,37 @@ export function HarnessesView() {
     }
   };
 
+  const installed = statuses.filter((status) => status.state === "installed").length;
+
   return (
-    <PageShell archetype="dense">
-      <PageHeader
-        title="Local Harnesses"
-        description="User-level agent CLIs available to LMBrain Lite. Updates are manual, use each harness's supported self-updater, and never modify project files."
-        actions={
-          <button type="button" onClick={() => void loadStatuses()} disabled={loading || updating !== null} className="lt-btn lt-harnesses-view-secondary-button-style">
-            <Icon name="refresh" size={15} className={`${loading ? " lmbrain-loading-spinner" : ""}`} />
-            Reprobe
-          </button>
-        }
-      />
-
-        <div role="note" className="lt-harnesses-view-1">
-          <Icon name="shield" size={16} className="lt-harnesses-view-2"  />
-          LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile.
+    <div className="lt-hosts">
+      <header className="lt-hosts-head">
+        <div role="note" className="lt-hosts-note">
+          <Icon name="shield" size={15} />
+          <span>LMBrain Lite never updates these tools automatically. A confirmed update may access the network and change software in your user profile. It never changes the project files.</span>
         </div>
+        <button type="button" className="lt-btn" onClick={reprobe} disabled={loading || updating !== null}>
+          <Icon name="refresh" size={14} className={loading ? "lmbrain-loading-spinner" : undefined} />
+          Reprobe
+        </button>
+      </header>
 
-        {loadError && <div role="alert" className="lt-harnesses-view-error-banner-style">{loadError}</div>}
+      {loadError && (
+        <div role="alert" className="lt-critbox">
+          {loadError}
+        </div>
+      )}
 
-        {loading && statuses.length === 0 ? (
-          <div role="status" className="lt-harnesses-view-7">
-            Inspecting local harnesses...
-          </div>
-        ) : (
-          <CardGrid minColumnWidth={420}>
+      {loading && statuses.length === 0 ? (
+        <Skeleton variant="block" height={180} label="Inspecting local harnesses" />
+      ) : statuses.length === 0 ? (
+        <EmptyState compact title="No harness to show" hint="The probe returned no host. Select Reprobe." />
+      ) : (
+        <>
+          <p className="lt-dim lt-hosts-summary">
+            {installed} of {statuses.length} hosts installed on this machine.
+          </p>
+          <div className="lt-hosts-grid lt-stagger">
             {statuses.map((status) => (
               <HarnessCard
                 key={status.host}
@@ -97,17 +111,12 @@ export function HarnessesView() {
                 onCopyInstall={() => void copyInstallCommand(status)}
               />
             ))}
-          </CardGrid>
-        )}
-
-      {confirming && (
-        <UpdateConfirmation
-          status={confirming}
-          onCancel={() => setConfirming(null)}
-          onConfirm={() => void runUpdate(confirming)}
-        />
+          </div>
+        </>
       )}
-    </PageShell>
+
+      {confirming && <UpdateConfirmation status={confirming} onCancel={() => setConfirming(null)} onConfirm={() => void runUpdate(confirming)} />}
+    </div>
   );
 }
 
@@ -130,68 +139,90 @@ function HarnessCard({
   onUpdate: () => void;
   onCopyInstall: () => void;
 }) {
-  const presentation = statusPresentation(status.state);
+  const view = STATE[status.state] ?? STATE.error;
   return (
-    <section className="lt-card lt-card--flat lt-harnesses-view-8" data-state={status.state}>
-      <div className="lt-harnesses-view-9">
+    <section className={`lt-host lt-host--${status.state}`} data-state={status.state} aria-label={`${status.label}: ${view.label}${status.version ? `, version ${status.version}` : ""}`}>
+      <header className="lt-host-head">
+        <ProgressRing value={view.value} color={view.color} size={52} thickness={5} ariaLabel={`${status.label} ${view.label}`}>
+          <Icon name={view.icon} size={16} />
+        </ProgressRing>
+        <div className="lt-host-titles">
+          <div className="lt-host-name">{status.label}</div>
+          <div className="lt-host-state">{view.label}</div>
+        </div>
+        {status.version && <span className="lt-host-version">{status.version}</span>}
+      </header>
+
+      <dl className="lt-host-facts">
         <div>
-          <div className="lt-harnesses-view-10">{status.label}</div>
-          <div className="lt-harnesses-view-11">
-            <span aria-hidden="true" className="lt-harnesses-view-12" />
-            {presentation.label}
-          </div>
+          <dt>Executable (on PATH)</dt>
+          <dd title={status.executable ?? "Not found"} className="lt-mono">
+            {status.executable ?? "Not found"}
+          </dd>
         </div>
-        {status.version && <span className="lt-harnesses-view-13">{status.version}</span>}
-      </div>
-
-      <div className="lt-harnesses-view-14">
-        <Detail label="Executable (on PATH)" value={status.executable ?? "Not found"} mono />
-        <Detail label="Last checked" value={formatProbeTime(status.probed_at)} />
-        {status.detail && <div role={status.state === "error" ? "alert" : undefined} className={["lt-harnesses-view-17", (status.state === "error" ? "lt-harnesses-view-15" : "lt-harnesses-view-16")].filter(Boolean).join(" ")} >{status.detail}</div>}
-        {error && <div role="alert" className="lt-harnesses-view-19">{error}</div>}
-        {result && <UpdateResultDetails result={result} />}
-      </div>
-
-      {status.state === "installed" && !status.self_updatable ? (
-        <div role="note" className="lt-harness-manual-update">
-          <Icon name="shield" size={14} />
-          LMBrain Lite does not update {status.label}. Update it where you installed it:{" "}
-          <span className="lt-harnesses-view-34">{status.install_command}</span>
+        <div>
+          <dt>Last checked</dt>
+          <dd>{formatProbeTime(status.probed_at)}</dd>
         </div>
-      ) : status.state === "installed" ? (
-        <button type="button" disabled={updating || anotherUpdateRunning} onClick={onUpdate} className={["lt-btn lt-btn--primary lt-harnesses-view-22", (anotherUpdateRunning ? "lt-harnesses-view-20" : "lt-harnesses-view-21")].filter(Boolean).join(" ")} >
-          <Icon name={updating ? "progress_activity" : "system_update_alt"} size={15} className={`${updating ? " lmbrain-loading-spinner" : ""}`} />
-          {updating ? "Updating..." : "Check & update"}
-        </button>
-      ) : (
-        <div className="lt-harnesses-view-23">
-          <button type="button" onClick={onCopyInstall} className="lt-btn lt-harnesses-view-24">
-            <Icon name={copied ? "check" : "content_copy"} size={14} />
-            {copied ? "Copied" : "Copy install command"}
-          </button>
-          <a href={status.install_url} target="_blank" rel="noreferrer" aria-label={`Open ${status.label} installation guide`} className="lt-btn lt-harnesses-view-25">
-            <Icon name="open_in_new" size={15} />
-          </a>
+      </dl>
+      {status.detail && (
+        <div role={status.state === "error" ? "alert" : undefined} className={`lt-host-detail${status.state === "error" ? " is-error" : ""}`}>
+          {status.detail}
         </div>
       )}
+      {error && (
+        <div role="alert" className="lt-critbox">
+          {error}
+        </div>
+      )}
+      {updating && (
+        <div className="lt-host-progress" role="status" aria-label={`Updating ${status.label}`}>
+          <span className="lt-host-progress-bar" aria-hidden="true" />
+          <span>Running the updater of {status.label}…</span>
+        </div>
+      )}
+      {result && <UpdateResultDetails result={result} />}
+
+      <footer className="lt-host-actions">
+        {status.state === "installed" && !status.self_updatable ? (
+          <div role="note" className="lt-host-manual">
+            <Icon name="shield" size={14} />
+            <span>
+              LMBrain Lite does not update {status.label}. Update it where you installed it: <code>{status.install_command}</code>
+            </span>
+          </div>
+        ) : status.state === "installed" ? (
+          <button type="button" className="lt-btn lt-btn--primary" disabled={updating || anotherUpdateRunning} onClick={onUpdate}>
+            <Icon name={updating ? "refresh" : "download"} size={14} className={updating ? "lmbrain-loading-spinner" : undefined} />
+            {updating ? "Updating..." : "Check & update"}
+          </button>
+        ) : (
+          <>
+            <code className="lt-host-install">{status.install_command}</code>
+            <button type="button" className="lt-btn" onClick={onCopyInstall}>
+              <Icon name={copied ? "check" : "content_copy"} size={14} />
+              {copied ? "Copied" : "Copy install command"}
+            </button>
+            <a href={status.install_url} target="_blank" rel="noreferrer" aria-label={`Open ${status.label} installation guide`} className="lt-btn lt-btn--ghost lt-btn--icon">
+              <Icon name="open_in_new" size={14} />
+            </a>
+          </>
+        )}
+      </footer>
     </section>
   );
 }
 
 function UpdateResultDetails({ result }: { result: HarnessUpdateResult }) {
-  const label = result.success
-    ? result.already_current ? "Already up to date" : "Update verified"
-    : result.timed_out ? "Update timed out" : "Update failed";
+  const label = result.success ? (result.already_current ? "Already up to date" : "Update verified") : result.timed_out ? "Update timed out" : "Update failed";
   return (
-    <details className="lt-harnesses-view-26">
-      <summary className={`lt-harnesses-view-27 ${result.success ? "lt-harnesses-view-success" : "lt-harnesses-view-failure"}`}>{label}</summary>
-      <div className="lt-harnesses-view-28">
-        <div>{result.before.version ?? "unknown"} → {result.after.version ?? "unknown"}</div>
-        {(result.stdout || result.stderr) && (
-          <pre className="lt-harnesses-view-29">
-            {[result.stdout, result.stderr].filter(Boolean).join("\n")}
-          </pre>
-        )}
+    <details className={`lt-host-result${result.success ? " is-ok" : " is-bad"}`}>
+      <summary>{label}</summary>
+      <div className="lt-host-result-body">
+        <div className="lt-mono">
+          {result.before.version ?? "unknown"} → {result.after.version ?? "unknown"}
+        </div>
+        {(result.stdout || result.stderr) && <pre>{[result.stdout, result.stderr].filter(Boolean).join("\n")}</pre>}
       </div>
     </details>
   );
@@ -199,37 +230,24 @@ function UpdateResultDetails({ result }: { result: HarnessUpdateResult }) {
 
 function UpdateConfirmation({ status, onCancel, onConfirm }: { status: HarnessStatus; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <div role="presentation" className="lt-harnesses-view-30">
-      <div role="dialog" aria-modal="true" aria-labelledby="harness-update-title" className="lt-harnesses-view-31">
-        <h2 id="harness-update-title" className="lt-harnesses-view-32">Update {status.label}?</h2>
-        <p className="lt-harnesses-view-33">
-          This runs the harness&apos;s own self-updater against <span className="lt-harnesses-view-34">{status.executable}</span>. It may access the network and replace software in your user profile.
+    <div role="presentation" className="lt-host-overlay">
+      <div role="dialog" aria-modal="true" aria-labelledby="harness-update-title" className="lt-host-dialog">
+        <h2 id="harness-update-title">Update {status.label}?</h2>
+        <p>
+          This runs the own self-updater of the harness against <code>{status.executable}</code>. It may access the network and replace software in your user profile.
         </p>
-        <div className="lt-harnesses-view-35">
-          LMBrain Lite will not elevate privileges, run arbitrary package-manager commands, or modify the workspace. Do not close the app until the updater finishes.
-        </div>
-        <div className="lt-harnesses-view-36">
-          <button type="button" onClick={onCancel} className="lt-btn lt-harnesses-view-secondary-button-style">Cancel</button>
-          <button type="button" onClick={onConfirm} className="lt-btn lt-btn--primary lt-harnesses-view-22">Confirm update</button>
+        <div className="lt-host-dialog-note">LMBrain Lite will not elevate privileges, run arbitrary package-manager commands, or modify the workspace. Do not close the app until the updater finishes.</div>
+        <div className="lt-host-dialog-actions">
+          <button type="button" onClick={onCancel} className="lt-btn lt-btn--ghost">
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} className="lt-btn lt-btn--primary">
+            Confirm update
+          </button>
         </div>
       </div>
     </div>
   );
-}
-
-function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="lt-harnesses-view-37">
-      <div className="lt-harnesses-view-38">{label}</div>
-      <div title={value} className={["lt-harnesses-view-39", (mono ? "lt-harnesses-view-34" : "")].filter(Boolean).join(" ")} >{value}</div>
-    </div>
-  );
-}
-
-function statusPresentation(state: HarnessStatus["state"]) {
-  if (state === "installed") return { label: "Installed", color: "#46b07d" };
-  if (state === "missing") return { label: "Not installed", color: "#8f8896" };
-  return { label: "Probe error", color: "#e0584a" };
 }
 
 function formatProbeTime(value: string) {

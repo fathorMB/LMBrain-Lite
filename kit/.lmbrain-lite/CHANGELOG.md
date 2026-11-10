@@ -26,6 +26,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `OPERATOR.md`: a paragraph about the live map of the MCP page. `mcp/README.md`: the presence files feed the live map (#47).
 - `OPERATOR.md`: the Environment page shows a tile for each tool of the toolchain. The Code Index is turned off on the **tokensave** tile (#49).
 - `skills/README.md`: write the id of a skill in the log line when you use it. The Skills page shows the log lines that name each skill (#50).
+- `OPERATOR.md`: **Settings → About** shows the kit history and marks the releases that the project kit does not have (#51).
 
 ## 0.2.3 — 2026-11-09
 
