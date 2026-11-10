@@ -1,31 +1,19 @@
-import type { SessionInfo } from "../types";
-
-export async function resolveOpenSessions({
-  listSessions,
-  fallbackSessions,
-}: {
-  listSessions: () => Promise<SessionInfo[]>;
-  fallbackSessions: SessionInfo[];
-}): Promise<SessionInfo[]> {
-  try {
-    return await listSessions();
-  } catch {
-    return fallbackSessions;
-  }
-}
-
-export async function routeWindowCloseRequest({
-  openSessionCount,
+/**
+ * Closes the window. The app hosts no agent, so nothing needs a confirmation:
+ * stop the file watcher, then destroy the window. A watcher that fails to stop
+ * must not keep the window open, because the process ends with it.
+ */
+export async function closeWindow({
+  stopWatcher,
   destroy,
-  showConfirmation,
 }: {
-  openSessionCount: number;
+  stopWatcher: () => Promise<unknown>;
   destroy: () => Promise<void>;
-  showConfirmation: () => void;
 }) {
-  if (openSessionCount === 0) {
-    await destroy();
-    return;
+  try {
+    await stopWatcher();
+  } catch {
+    // The watcher dies with the process.
   }
-  showConfirmation();
+  await destroy();
 }

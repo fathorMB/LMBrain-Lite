@@ -26,9 +26,10 @@ describe("Type definitions drift check", () => {
     expect(content).toContain("type Diagnostic =");
     expect(content).toContain("type Skill =");
     expect(content).toContain("type WorkspaceSnapshot =");
-    expect(content).toContain("type SessionInfo =");
 
     // Removed domains must stay gone
+    expect(content).not.toContain("type SessionInfo =");
+    expect(content).not.toMatch(/type Subagent\w* =/);
     expect(content).not.toContain("type Spec =");
     expect(content).not.toContain("type Review =");
     expect(content).not.toContain("type Debt =");

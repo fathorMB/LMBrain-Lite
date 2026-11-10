@@ -1,19 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  AgentHost,
-  BrowserStatus,
-  ClaudeModel,
   InsightsData,
-  SubagentDispatchOutcome,
-  SubagentRequest,
-  DispatchTarget,
-  HarnessSettings,
+  CodeNote,
+  CodeSnapshot,
+  CodeSnapshotHead,
   CodeIndexSettings,
   CodeIndexStatus,
   TokensaveProbe,
-  SubagentSettings,
   TakeoverResult,
   DesignMockup,
+  DesignMockupDetails,
+  KitRelease,
   DesignMockupHtml,
   DirEntry,
   Dream,
@@ -31,6 +28,9 @@ import type {
   HarnessApprovalStatus,
   HarnessConfigurationPlan,
   HarnessDriftEntry,
+  McpServerEntry,
+  McpStatus,
+  McpToolEntry,
   HarnessStatus,
   HarnessUpdateRequest,
   HarnessUpdateResult,
@@ -39,17 +39,16 @@ import type {
   LogEntry,
   Milestone,
   MilestoneSummary,
-  ModelRoute,
-  OllamaModel,
   ParsedDocument,
   ProjectStatistics,
   PulseData,
   Roadmap,
-  SessionInfo,
   Skill,
   WikiPage,
+  WikiOverview,
   WikiTree,
   WorkspaceInfo,
+  WorkspaceCard,
   WorkspaceSnapshot,
   WorkspaceSummary,
 } from "../types";
@@ -75,6 +74,11 @@ export async function listRecentWorkspaces(): Promise<WorkspaceSummary[]> {
 
 export async function removeRecentWorkspace(path: string): Promise<void> {
   return invoke("remove_recent_workspace", { path });
+}
+
+/** The launch-screen card of a recent workspace (#38). The workspace does not have to be open. */
+export async function getWorkspaceCard(path: string): Promise<WorkspaceCard> {
+  return invoke("get_workspace_card", { path });
 }
 
 // ─── Files ───────────────────────────────────────────────────────
@@ -144,14 +148,46 @@ export async function getDiagnostics(): Promise<KitDiagnostic[]> {
 
 // ─── Insights (#21) ──────────────────────────────────────────────
 
-export async function getInsights(): Promise<InsightsData> {
-  return invoke("get_insights");
+/** Insights of the last `rangeDays` days; without it, of the whole history (#43). */
+export async function getInsights(rangeDays?: number): Promise<InsightsData> {
+  return invoke("get_insights", { rangeDays: rangeDays ?? null });
+}
+
+// ─── Code analysis (#36) ─────────────────────────────────────────
+
+/** The small fields of the snapshot of each milestone, oldest first. */
+export async function getCodeHistory(): Promise<CodeSnapshotHead[]> {
+  return invoke("get_code_history");
+}
+
+/** The snapshot of a milestone. Without `milestone`: the current snapshot. */
+export async function getCodeSnapshot(milestone?: string): Promise<CodeSnapshot | null> {
+  return invoke("get_code_snapshot", { milestone: milestone ?? null });
+}
+
+/** The notes of the lead for a snapshot. Without `milestone`: the notes for the current snapshot. */
+export async function getCodeNote(milestone?: string): Promise<CodeNote | null> {
+  return invoke("get_code_note", { milestone: milestone ?? null });
+}
+
+/** Opens an evidence file of a Project Memory record in the local copy of its repository (#42). */
+export async function openMemoryEvidence(memoryId: string, path: string): Promise<void> {
+  return invoke("open_memory_evidence", { memoryId, path });
+}
+
+/** Opens a file of the workspace in the program that the system uses for it. */
+export async function openWorkspaceFile(path: string): Promise<void> {
+  return invoke("open_workspace_file", { path });
 }
 
 // ─── Design ──────────────────────────────────────────────────────
 
 export async function getDesignMockups(): Promise<DesignMockup[]> {
   return invoke("get_design_mockups");
+}
+
+export async function getDesignMockupDetails(path: string): Promise<DesignMockupDetails> {
+  return invoke("get_design_mockup_details", { path });
 }
 
 export async function readDesignMockupHtml(entryPath: string): Promise<DesignMockupHtml> {
@@ -175,6 +211,11 @@ export interface SearchResult {
 
 export async function searchContent(query: string): Promise<SearchResult[]> {
   return invoke("search_content", { query });
+}
+
+/** Every document of the wiki with its excerpt, last change and backlinks (#41). */
+export async function getWikiOverview(): Promise<WikiOverview> {
+  return invoke("get_wiki_overview");
 }
 
 export async function getWikiTree(): Promise<WikiTree> {
@@ -251,99 +292,16 @@ export async function watcherStatus(): Promise<boolean> {
   return invoke("watcher_status");
 }
 
-// ─── Sessions ────────────────────────────────────────────────────
-
-export interface SessionStartRequest {
-  host: AgentHost;
-  route: ModelRoute;
-  model?: string;
-  claude_model?: ClaudeModel;
-  label?: string;
-  /** A linked worktree to run in, by the name git registers (#18). */
-  worktree?: string;
-}
-
-export async function sessionStart(request: SessionStartRequest): Promise<string> {
-  return invoke("session_start", { request });
-}
-
-export async function sessionWrite(id: string, data: string): Promise<void> {
-  return invoke("session_write", { id, data });
-}
-
-export async function sessionResize(id: string, cols: number, rows: number): Promise<void> {
-  return invoke("session_resize", { id, cols, rows });
-}
-
-export async function sessionKill(id: string): Promise<void> {
-  return invoke("session_kill", { id });
-}
-
-export async function sessionAttach(id: string): Promise<string> {
-  return invoke("session_attach", { id });
-}
-
-export async function sessionList(): Promise<SessionInfo[]> {
-  return invoke("session_list");
-}
-
-export async function sessionGetTranscript(id: string): Promise<string> {
-  return invoke("session_get_transcript", { id });
-}
-
-export async function listOllamaModels(): Promise<OllamaModel[]> {
-  return invoke("list_ollama_models");
-}
-
-// ─── App-hosted browser (#16) ────────────────────────────────────
-
-export async function browserStatus(): Promise<BrowserStatus> {
-  return invoke("browser_status");
-}
-
-export async function browserStart(): Promise<BrowserStatus> {
-  return invoke("browser_start");
-}
-
-export async function browserStop(): Promise<BrowserStatus> {
-  return invoke("browser_stop");
-}
-
-// ─── Sub-agents (#17) ────────────────────────────────────────────
-
-export async function subagentList(): Promise<SubagentRequest[]> {
-  return invoke("subagent_list");
-}
-
-export async function subagentDispatch(id: string, target: DispatchTarget, worktree = false): Promise<SubagentDispatchOutcome> {
-  return invoke("subagent_dispatch", { id, target, worktree });
-}
-
-export async function subagentDecline(id: string, reason: string): Promise<SubagentRequest> {
-  return invoke("subagent_decline", { id, reason });
-}
-
-export async function subagentClose(id: string): Promise<SubagentRequest> {
-  return invoke("subagent_close", { id });
-}
-
-export async function getSubagentSettings(): Promise<SubagentSettings> {
-  return invoke("get_subagent_settings");
-}
-
-export async function setSubagentMaxConcurrent(value: number): Promise<SubagentSettings> {
-  return invoke("set_subagent_max_concurrent", { value });
-}
-
 // ─── Harnesses ───────────────────────────────────────────────────
 
-export async function getHarnessSettings(): Promise<HarnessSettings> {
-  return invoke("get_harness_settings");
+/** The releases of the kit that the app bundles, newest first. */
+export async function getKitChangelog(): Promise<KitRelease[]> {
+  return invoke("get_kit_changelog");
 }
 
-/** An empty value clears the configured path, so Diorama is resolved on PATH again. */
-export async function setDioramaBin(path: string | null): Promise<HarnessSettings> {
-  return invoke("set_diorama_bin", { path });
+/** The version of the `git` executable, or `null` when git does not run. */
+export async function getGitVersion(): Promise<string | null> {
+  return invoke("get_git_version");
 }
 
 export async function probeHarnesses(): Promise<HarnessStatus[]> {
@@ -364,6 +322,21 @@ export async function planHarnessConfiguration(): Promise<HarnessConfigurationPl
 
 export async function getHarnessDrift(): Promise<HarnessDriftEntry[]> {
   return invoke("get_harness_drift");
+}
+
+/** The registration state and the live connections of the MCP sidecar (#32). */
+export async function getMcpStatus(): Promise<McpStatus> {
+  return invoke("mcp_status");
+}
+
+/** The tools of the sidecar, from its registry, in registry order (#34). */
+export async function getMcpToolCatalog(): Promise<McpToolEntry[]> {
+  return invoke("mcp_tool_catalog");
+}
+
+/** The other MCP servers in the registration files of the workspace (#34). */
+export async function getMcpOtherServers(): Promise<McpServerEntry[]> {
+  return invoke("mcp_other_servers");
 }
 
 // ─── Code Index (0.2.3) ──────────────────────────────────────────

@@ -119,7 +119,10 @@ pub fn entry_ownership(mcp_json: Option<&str>) -> EntryOwnership {
     let Ok(value) = serde_json::from_str::<Value>(text) else {
         return EntryOwnership::Absent;
     };
-    match value.get("mcpServers").and_then(|servers| servers.get(SERVER_KEY)) {
+    match value
+        .get("mcpServers")
+        .and_then(|servers| servers.get(SERVER_KEY))
+    {
         None => EntryOwnership::Absent,
         Some(entry) if is_owned_entry(entry) => EntryOwnership::Owned,
         Some(_) => EntryOwnership::Foreign,
@@ -223,6 +226,16 @@ pub struct IndexFacts {
     pub db_bytes: Option<u64>,
     /// The last change of the main index database, RFC 3339.
     pub db_modified: Option<String>,
+    /// The number of symbols in the index. `None` when the index cannot be read.
+    pub nodes: Option<u32>,
+    /// The number of relations between the symbols.
+    pub edges: Option<u32>,
+    /// The number of indexed files.
+    pub files: Option<u32>,
+    /// The last change in the working tree, RFC 3339: the newest of the HEAD
+    /// commit and the files that git reports as changed. The index is fresh
+    /// when it is newer than this time.
+    pub tree_modified: Option<String>,
 }
 
 /// The path of the index database.
@@ -262,7 +275,48 @@ pub fn read_index_facts(root: &Path) -> IndexFacts {
             .and_then(Value::as_object)
             .map_or(0, |branches| branches.len() as u32);
     }
+    if facts.present {
+        if let Ok(connection) = crate::codebase::quality::open(&db) {
+            let count = |table: &str| {
+                connection
+                    .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                        row.get::<_, i64>(0)
+                    })
+                    .ok()
+                    .and_then(|value| u32::try_from(value).ok())
+            };
+            facts.nodes = count("nodes");
+            facts.edges = count("edges");
+            facts.files = count("files");
+        }
+    }
+    facts.tree_modified = tree_modified(root);
     facts
+}
+
+/// The last change in the working tree: the newest of the HEAD commit and
+/// the changed files. The index and the runtime files of the app do not count.
+pub fn tree_modified(root: &Path) -> Option<String> {
+    use crate::codebase::git;
+    let mut newest: Option<chrono::DateTime<chrono::FixedOffset>> = git::commit_date(root, "HEAD")
+        .and_then(|date| chrono::DateTime::parse_from_rfc3339(&date).ok());
+    for path in git::changed_files(root).unwrap_or_default() {
+        if path.starts_with(".tokensave/") || path.starts_with(".lmbrain-lite/runtime/") {
+            continue;
+        }
+        let Some(changed) = std::fs::metadata(root.join(path.trim_matches('"')))
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+        else {
+            continue;
+        };
+        let changed = chrono::DateTime::<chrono::Local>::from(changed).fixed_offset();
+        // `Option::is_none_or` needs Rust 1.82; the MSRV is lower.
+        if newest.map_or(true, |current| changed > current) {
+            newest = Some(changed);
+        }
+    }
+    newest.map(|time| time.with_timezone(&chrono::Local).to_rfc3339())
 }
 
 #[cfg(test)]
@@ -345,7 +399,9 @@ mod tests {
     #[test]
     fn merge_appends_the_scope_and_keeps_operator_values() {
         let config = r#"{"version":1,"root_dir":"/p","exclude":["**/target"],"force_include":[".github/**"],"max_file_size":1000}"#;
-        let merged = merge_brain_scope(config).unwrap().expect("first merge writes");
+        let merged = merge_brain_scope(config)
+            .unwrap()
+            .expect("first merge writes");
         let value: Value = serde_json::from_str(&merged).unwrap();
         assert_eq!(value["version"], 1);
         assert_eq!(value["max_file_size"], 1000);
@@ -354,8 +410,14 @@ mod tests {
         assert!(exclude.iter().any(|item| item == ".lmbrain-lite/LOG.md"));
         let include = value["force_include"].as_array().unwrap();
         assert_eq!(include[0], ".github/**");
-        assert!(include.iter().any(|item| item == ".lmbrain-lite/knowledge/**"));
-        assert_eq!(merge_brain_scope(&merged).unwrap(), None, "second merge writes nothing");
+        assert!(include
+            .iter()
+            .any(|item| item == ".lmbrain-lite/knowledge/**"));
+        assert_eq!(
+            merge_brain_scope(&merged).unwrap(),
+            None,
+            "second merge writes nothing"
+        );
     }
 
     #[test]
@@ -366,7 +428,10 @@ mod tests {
             value["force_include"].as_array().unwrap().len(),
             BRAIN_FORCE_INCLUDE.len()
         );
-        assert_eq!(value["exclude"].as_array().unwrap().len(), BRAIN_EXCLUDE.len());
+        assert_eq!(
+            value["exclude"].as_array().unwrap().len(),
+            BRAIN_EXCLUDE.len()
+        );
     }
 
     #[test]
@@ -377,11 +442,74 @@ mod tests {
     }
 
     #[test]
+    fn index_facts_count_the_graph() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(INDEX_DIR)).unwrap();
+        let connection = rusqlite::Connection::open(dir.path().join(INDEX_DB)).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE nodes (id TEXT); CREATE TABLE edges (id INTEGER); CREATE TABLE files (path TEXT);
+                 INSERT INTO nodes VALUES ('a'), ('b'), ('c'); INSERT INTO edges VALUES (1), (2);
+                 INSERT INTO files VALUES ('x.rs');",
+            )
+            .unwrap();
+        drop(connection);
+
+        let facts = read_index_facts(dir.path());
+
+        assert_eq!(
+            (facts.nodes, facts.edges, facts.files),
+            (Some(3), Some(2), Some(1))
+        );
+        // Not a repository: no tree time.
+        assert_eq!(facts.tree_modified, None);
+    }
+
+    #[test]
+    fn the_tree_time_follows_the_changed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .current_dir(dir.path())
+                .args(args)
+                .output()
+                .unwrap()
+                .status;
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "tests@example.com"]);
+        git(&["config", "user.name", "Tests"]);
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+        git(&["add", "-A"]);
+        git(&[
+            "commit",
+            "-q",
+            "-m",
+            "one",
+            "--date",
+            "2020-01-01T00:00:00Z",
+        ]);
+        let committed = tree_modified(dir.path()).unwrap();
+        assert!(chrono::DateTime::parse_from_rfc3339(&committed).is_ok());
+
+        std::fs::write(dir.path().join("b.txt"), "b").unwrap();
+        let changed = tree_modified(dir.path()).unwrap();
+        assert!(
+            chrono::DateTime::parse_from_rfc3339(&changed).unwrap()
+                >= chrono::DateTime::parse_from_rfc3339(&committed).unwrap()
+        );
+        assert_eq!(
+            crate::codebase::git::changed_files(dir.path()),
+            Some(vec!["b.txt".to_string()])
+        );
+        assert!(crate::codebase::git::version().is_some());
+    }
+
+    #[test]
     fn index_facts_read_the_branch_meta() {
-        let dir = std::env::temp_dir().join(format!(
-            "lmbrain-code-index-facts-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("lmbrain-code-index-facts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!read_index_facts(&dir).present);
         std::fs::create_dir_all(dir.join(INDEX_DIR)).unwrap();

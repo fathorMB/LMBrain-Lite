@@ -1,17 +1,32 @@
 # Agent Hosts
 
-LMBrain Lite supports external coding-agent hosts through local generated configuration and the `lmbrain-lite-mcp` server. Claude Code is the only host the app launches itself; Diorama is configured and probed but not yet launched (#20); Antigravity is registered but launched from its own IDE. The Codex and Pi hosts were removed in 0.2.0 (#19).
+LMBrain Lite does not start agents. The operator starts the agent host in a terminal, and the app gives that host the `lite_*` tools through local configuration files and the `lmbrain-lite-mcp` server.
 
-All agent starts remain user-controlled. LMBrain registers tools and instruction pointers; it does not autonomously launch agents.
+The app supports two hosts: **Claude Code** and **Codex** (#31). It registers the server for both each time a workspace opens, and it examines both in **Settings → Harnesses**. No other host is registered, examined or documented.
+
+| Host | Project file | User-level file |
+| --- | --- | --- |
+| Claude Code | `.mcp.json` → `mcpServers.lmbrain-lite` | none |
+| Codex | `.codex/config.toml` → `mcp_servers.lmbrain-lite` | `$CODEX_HOME/config.toml` → a trust entry for the directory |
+
+The Pi host was removed in 0.2.0 (#19). The agent sessions in the app, the Ollama route and the `diorama` host were removed in 1.0.0 (#30).
+
+## Start the lead
+
+1. Open the repository in LMBrain Lite. The app writes `.mcp.json`, `.codex/config.toml` and the `AGENTS.md` block.
+2. Open a terminal at the root of the repository and run `claude` or `codex`.
+3. Give the agent `.lmbrain-lite/templates/lead-bootstrap-prompt.md`.
+
+The lead can give the simpler tasks to a less powerful model of its own host, with the sub-agent mechanism of the host. The app does not dispatch sub-agents (#29). See *Delegation* in `kit/.lmbrain-lite/AGENT.md`.
 
 ## Claude Code
 
-When a workspace is opened, LMBrain writes or updates `.mcp.json` in the workspace root. The file registers the `lmbrain` MCP server:
+When a workspace is opened, LMBrain writes or updates `.mcp.json` in the workspace root. The file registers the `lmbrain-lite` MCP server:
 
 ```json
 {
   "mcpServers": {
-    "lmbrain": {
+    "lmbrain-lite": {
       "command": "lmbrain-lite-mcp",
       "args": ["--root", "<workspace>"]
     }
@@ -29,55 +44,61 @@ The command is resolved from:
 5. `lmbrain-lite-mcp` on `PATH`.
 
 When a concrete binary is discovered, LMBrain writes that absolute path into
-`.mcp.json`. This matters for in-app Claude sessions because they inherit the
-desktop app's process environment, which may not include the same `PATH` as an
-interactive shell. If LMBrain cannot discover the binary automatically, set
-`LMBRAIN_MCP_BIN` before starting the app.
+`.mcp.json`. Thus the entry does not depend on the `PATH` of the terminal
+where the operator starts Claude Code. If LMBrain cannot discover the binary
+automatically, set `LMBRAIN_MCP_BIN` before starting the app.
 
 Installer builds bundle `lmbrain-lite-mcp` as a Tauri sidecar, so new workspaces
 should receive an absolute command path without requiring a separate PATH setup.
 If automatic discovery would otherwise fall back to bare `lmbrain-lite-mcp`, LMBrain
 preserves an existing absolute `.mcp.json` command while that file still exists.
 
-The write is best-effort and idempotent.
+The write is best-effort and idempotent. A second open with the same binary changes nothing. Unrelated servers and keys stay.
 
-## Diorama
+## Codex
 
-Diorama is a headless harness for a local OpenAI-compatible engine. It reads the workspace `.mcp.json` in the same shape Claude Code does — `mcpServers.<key>.command` plus `args`, stdio only, from the workspace root and nowhere else — so it takes the same `lmbrain-lite` entry, and LMBrain Lite writes nothing extra for it.
+When a workspace is opened, LMBrain also writes or updates `.codex/config.toml` in the workspace root:
 
-**What this release does.** `diorama` is a host key in `.lmbrain-lite/HARNESSES.json`, it appears on the Harnesses tab with its probed version and the path it resolved, and enabling it in the manifest registers the sidecar in `.mcp.json`.
+```toml
+[mcp_servers.lmbrain-lite]
+command = "lmbrain-lite-mcp"
+args = ["--root", "<workspace>"]
+```
 
-**Where the binary is.** Diorama is installed into a virtual environment and is frequently not on `PATH`, so the Harnesses card carries one machine-local setting, **Diorama path on this machine**. It is set once for the machine, not passed per session — the shape the removed `codex_bin` got wrong (#19). Resolution is: the configured path when it is set, `PATH` otherwise. A saved path must be absolute and must exist at the moment it is saved, so a typo is caught where it is made; a path that stops resolving later is reported by the probe as **missing, with the path it tried**, never as broken. Leaving the field empty clears it and `diorama` is looked for on `PATH` again. The card labels which route won — `Executable (configured)` or `Executable (on PATH)` — because a stale copy on `PATH` shadowing the venv is exactly the confusion this setting exists to end. The setting lives beside the other preferences in the app data directory and is never written into the kit.
+The command comes from the same resolution as for `.mcp.json`. The app changes only `command` and `args` of its own table. All other keys, tables and comments of the file stay. When the two values are already correct, the file is not written. If the file is not valid TOML, or `mcp_servers.lmbrain-lite` is not a table, the app leaves the file as it is.
 
-**Starting a session.** **New session** offers Diorama beside Claude Code. It is native-only — the engine and the model are Diorama's own configuration, so there is no route or model to choose here — and it runs `diorama tui --workspace <cwd>` under a session id the app assigns (`--session-id`), or reopens one it assigned before (`--resume-id`). The workspace is passed explicitly, so a session started in a worktree (#18) is that tree while the sidecar's `--root` still points at the main tree.
+Codex reads a project configuration only in a directory that it trusts. Thus the app adds this entry to `$CODEX_HOME/config.toml` (by default `~/.codex/config.toml`):
 
-**The preflight.** Before a tab exists, the app runs `diorama doctor --workspace <cwd>` and refuses the start with what doctor said. An unreachable engine, an unset model or a Python that is too old is the operator's to fix, and they must read it in the dialog rather than inside a session that already opened. Two refusals, both from doctor's own words:
+```toml
+[projects.'<workspace>']
+trust_level = "trusted"
+```
 
-- **A non-zero exit.** The refusal carries doctor's failing and not-checked lines and its closing verdict; the lines that passed are dropped as noise, and a pathological run is truncated rather than allowed to fill the dialog.
-- **A zero exit whose `.mcp.json` doctor could not use.** Doctor reports that as a warning and still exits zero, but a Diorama session that cannot reach the sidecar has none of the `lite_*` tools: it would open, look healthy, and be unable to do the work. The start is refused with that line.
+- The entry is added only when it is missing. On Windows, the comparison of the path ignores the letter case. An entry that is already `trusted` is never rewritten.
+- All other content of the user configuration stays.
+- The app writes this file only when the Codex home directory exists. It does not make `~/.codex` on a machine without Codex.
 
-Doctor is given 120 seconds; its engine check can wait on a model that is still loading, but a preflight that never returns is a tab that never opens.
+## MCP monitor
 
-**Dispatch, and the rule that had to find a new carrier.** The dispatch card (#17) targets Diorama beside Claude Code and states, before it is confirmed, which host and which model the dispatch will actually use: a tier resolves to a Claude model on Claude Code, and stays informational on Diorama, where the engine is that machine's configuration.
+The **MCP** chip of the top bar shows two layers.
 
-The one-level dispatch rule — a sub-agent cannot ask for sub-agents — reaches the sidecar as `LMBRAIN_SUBAGENT` in its process environment. Claude Code inherits it from the session and passes it down; Diorama gives an MCP server only what the entry declares, merged over the SDK's safe default environment, so the variable would never arrive. It travels in the file instead:
+- **Registration.** The app keeps the result of the registration that it did at open. `mcp_status` compares it with the disk: `registered` when the two files have the entry that the app wrote and the command resolves to an executable, `degraded` when one file was not written or its entry changed, `missing` when no file has the entry or the command does not resolve.
+- **Presence.** Each `lmbrain-lite-mcp` process writes `.lmbrain-lite/runtime/sidecar-<pid>.json`: `pid`, `started`, `client` (the `clientInfo` of `initialize`) and `last_call` (the tool and the time, in Unix seconds). The process writes `last_call` at most one time in 5 seconds, and deletes the file when stdin closes. The file watcher sends `mcp-presence-changed` for this folder, not `file-changed`, thus a tool call does not reload the brain. The app deletes the file of a process id that does not run.
 
-> **A Diorama sub-agent runs in a worktree, and that worktree's `.mcp.json` declares `"env": { "LMBRAIN_SUBAGENT": "<SA-NN>" }` on the sidecar entry.**
+The MCP page reads its two lists from the sources of truth (#34).
 
-The main tree's `.mcp.json` never carries it — that file is the lead's too, and a lead holding the flag could not dispatch at all — so a Diorama dispatch without a worktree is refused with that reason rather than opened unenforced. A rework whose original ran in the main tree is refused the same way, on the card, before it is confirmed. A later session in that worktree clears the flag rather than inheriting it, and nothing else is ever written into that `env`: it is a rule carrier, not a general environment.
+- **Tools.** `mcp_tool_catalog` returns the registry of the sidecar (`lmbrain-mcp/src/registry.rs`), which is compiled into the app: the name, the category and the description of each tool, in registry order. The frontend keeps no tool list. For the `?mock` UI, `cargo test -p lmbrain --test export_types -- --ignored` writes `src/dev/mcpToolCatalog.generated.ts` together with `src/types/generated.ts`, and the test `mock_tool_catalog_is_in_sync` fails when the file is out of date.
+- **Other servers.** `mcp_other_servers` reads `mcpServers` of `.mcp.json` and `mcp_servers` of `.codex/config.toml`, without `lmbrain-lite`. An entry is marked as written by the app when it is the owned `tokensave` entry or has the reserved key `lmbrain-browser`. Each other entry, and each entry of the Codex file, is of the operator. The app does not start these servers and does not ask them for their tools. The list is read again each time the MCP status changes.
 
-Both halves are measured, not assumed: Diorama spawns the server with the declared variable present, and the sidecar refuses `lite_subagent_request` when it sees it.
+The chip does not start or stop a sidecar, and it keeps no log of the tool calls.
 
-Two rules hold from the start:
+## Worktrees
 
-- **One `.mcp.json`, one owner.** Both hosts read the same file and take the same sidecar entry, so it is planned and written exactly once — by `claude-code` when it is enabled, because it alone manages the `lmbrain-browser` entry beside the sidecar; by `diorama` when it is the only host enabled. A browser entry Diorama did not write is left exactly where it was found.
-- **The app never updates Diorama.** It is a wheel `pip` owns. The Harnesses row states that and shows the command, instead of offering a button that cannot work. Claude Code keeps its `claude update`.
-
-The engine is Diorama's own configuration (`engine_base_url`, `model`, `api_key`, through its flag/environment/file precedence chain), not LMBrain's. That is why Diorama does not participate in the Ollama route, and why nothing in LMBrain Lite talks to the engine or to the console that manages it.
+A linked worktree that the app makes (Repository → Create) gets both files: `.mcp.json` and `.codex/config.toml`, with `--root` at the main tree, and its own Codex trust entry. Thus a host that starts in the worktree writes to the one project state. The app refreshes these files each time the workspace opens. Both files are untracked in the worktree unless the project ignores them, and the app does not remove a worktree that has untracked files: delete the two files first, or add them to `.gitignore`.
 
 ## tokensave (Code Index, 0.2.3)
 
-tokensave is not a host. It is a second MCP server that the app registers for Claude Code and Diorama, in the same `.mcp.json`. The app uses the tokensave binary that is installed on the machine. It does not bundle, download, upgrade or configure tokensave globally, and it never runs `tokensave install`.
+tokensave is not a host. It is a second MCP server that the app registers for Claude Code, in the same `.mcp.json`. The app uses the tokensave binary that is installed on the machine. It does not bundle, download, upgrade or configure tokensave globally, and it never runs `tokensave install`.
 
 **Where the binary is.** The app looks in this order: the machine-local *tokensave path on this machine* (Settings → General, or the Code Index card), the `PATH` of the app, then the usual install locations (`~/.cargo/bin`, the Scoop shims, `/opt/homebrew/bin`, `/usr/local/bin`). The probe runs `tokensave --version`. A version below 7.16.0 is *outdated*. When the binary is missing or outdated, the card shows the install or upgrade commands for the platform, the path field, and **Check again**.
 
@@ -103,73 +124,22 @@ The app owns an entry only when it has this exact form. It writes the entry when
 
 **Telemetry.** tokensave uploads an anonymous daily counter by default. The switch (`upload_enabled`) is in the global tokensave configuration of the user. The app does not change it. The setup guide gives `tokensave disable-upload-counter`.
 
-**Antigravity** does not get the entry in this release.
-
-## Antigravity
-
-Antigravity discovers MCP servers only through a user-global `mcp_config.json`;
-it has no project-level MCP configuration. When a workspace is opened, LMBrain
-merges the `lmbrain` entry into every Antigravity config location that already
-exists:
-
-- `~/.gemini/antigravity/mcp_config.json` — the Antigravity IDE (1.x) layout
-  (`%USERPROFILE%\.gemini\antigravity\mcp_config.json` on Windows);
-- `~/.gemini/config/mcp_config.json` — the Antigravity 2.0 unified CLI+IDE
-  layout.
-
-The entry uses the same stdio shape as the other hosts:
-
-```json
-{
-  "mcpServers": {
-    "lmbrain": {
-      "command": "lmbrain-lite-mcp",
-      "args": ["--root", "<workspace>"]
-    }
-  }
-}
-```
-
-Behavior and limitations:
-
-- The write is best-effort, idempotent, and merge-preserving: unrelated servers
-  (including `serverUrl`-based remote entries) and unknown keys are never
-  touched. When both layouts exist, both are updated so IDE and CLI stay
-  consistent.
-- LMBrain only writes where an Antigravity installation is already detectable
-  (the config file or its parent directory exists). It never creates
-  `~/.gemini` for users without Antigravity. `LMBRAIN_ANTIGRAVITY_HOME`
-  overrides the home directory for tests and non-standard installs.
-- Because the configuration is user-global, the single `lmbrain` entry points
-  at the **most recently opened LMBrain workspace**. Opening another workspace
-  re-targets the entry; only one workspace at a time is registered with
-  Antigravity.
-- Antigravity sessions are launched only from the Antigravity IDE. LMBrain
-  adds no Antigravity session entry, does not probe or update the IDE, and the
-  governed `.lmbrain-lite/HARNESSES.json` environment does not yet include an
-  Antigravity host adapter.
-- Project orientation works through the root `AGENTS.md` pointer block that
-  LMBrain already scaffolds; Antigravity reads `AGENTS.md` natively, so
-  sessions can reach `.lmbrain-lite/AGENT.md`, `CONTRACT.md`, `QUALITY.md`, and the
-  context-pack MCP tools without further setup.
-- No project-local file is generated for Antigravity, so there is nothing new
-  to gitignore.
+**Codex** does not get the `tokensave` entry in this release. The entry is only in `.mcp.json`.
 
 ## User-level harness lifecycle
 
 The Settings → Harnesses tab manages only the agent CLI itself, not project packages or authentication. It probes the exact resolved executable with `--version` and exposes these explicitly confirmed self-update commands:
 
 - Claude Code: `claude update`
+- Codex: `codex update`
 
-Diorama is probed and reported like any other host, but has no entry here: LMBrain Lite does not own the wheel and never runs `pip` on the operator's behalf (#20).
-
-LMBrain passes fixed argv directly to the resolved executable, runs outside the workspace, never elevates privileges, and never guesses npm/Homebrew/native ownership. Only one update may run at a time, and sessions using the selected host must be closed first. A zero updater exit is not sufficient: LMBrain probes the executable again and reports the verified before/after version and path. Missing harnesses receive official installation guidance but are not installed automatically.
+LMBrain passes fixed argv directly to the resolved executable, runs outside the workspace, never elevates privileges, and never guesses npm/Homebrew/native ownership. Only one update may run at a time. Close the host that runs in your terminal before you update it. There is no executable override: each host is found on `PATH`. A zero updater exit is not sufficient: LMBrain probes the executable again and reports the verified before/after version and path. Missing harnesses receive official installation guidance but are not installed automatically.
 
 ## Governed project harness environment
 
-The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits enabled hosts (`claude-code`, `diorama`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
+The optional `.lmbrain-lite/HARNESSES.json` is the source of project intent. Its strict schema permits the enabled hosts (`claude-code`, `codex`), portable required-tool identifiers, non-secret environment values, and supported LSP requirements. It rejects unknown fields, secret-like keys, commands, scripts, hooks, absolute paths, traversal, oversized input, and host-incompatible capabilities.
 
-A manifest that still declares a host a previous release supported (`codex` or `pi`, dropped in 0.2.0; `open-code`, dropped earlier) does not fail as a generic unknown field. Validation reports one issue per removed host that names it, the `hosts.<key>` section to delete, and the version that dropped it. The app reports; the operator edits. Nothing is rewritten on their behalf.
+A manifest that still declares a host a previous release supported (`diorama`, dropped in 1.0.0; `pi`, dropped in 0.2.0; `open-code`, dropped earlier) does not fail as a generic unknown field. Validation reports one issue per removed host that names it, the `hosts.<key>` section to delete, and the version that dropped it. The app reports; the operator edits. Nothing is rewritten on their behalf. `codex` was dropped in 0.2.0 and is valid again from 1.0.0 (#31): for that host the planner owns `mcp_servers.lmbrain-lite` in `.codex/config.toml`.
 
 The Environment page in the sidebar shows the effective configuration, deterministic native-file plan, approval state, and drift — strictly read-only. Since 4.0.2 (#87) the Project Lead manages the whole lifecycle through the MCP server: `harness_config_set` proposes the manifest, `harness_plan_preview` shows the exact native-file plan, `harness_manifest_approve` approves the previewed canonical digest for this machine/workspace identity, `harness_config_apply` materializes it, and `harness_approval_revoke` withdraws the approval. Apply uses a shared mutation lock, staged multi-file replacement, structural ownership, rollback, and machine-local applied-content hashes for drift detection (`harness_drift_status`). Approve and apply are digest-bound — a manifest that changed since the preview is refused — and every action is audited with its actor in `.lmbrain-lite/HARNESSES.audit.jsonl`.
 
@@ -181,18 +151,13 @@ The Environment page in the sidebar shows the effective configuration, determini
 { "browser_mcp": { "provider": "playwright", "mode": "isolated", "headed": true } }
 ```
 
-The schema accepts only the `playwright` provider and two modes, `isolated` (the default, phase 1) and `app-hosted` (#16); commands, arguments, URLs, environment variables, and browser-profile paths are rejected as unknown fields. Host adapters derive a fixed `.mcp.json` entry (`mcpServers.lmbrain-browser`) from the profile and never serialize agent-supplied strings:
+The schema accepts only the `playwright` provider and the `isolated` mode; commands, arguments, URLs, environment variables, and browser-profile paths are rejected as unknown fields. The host adapter derives a fixed `.mcp.json` entry (`mcpServers.lmbrain-browser`) from the profile and never serializes agent-supplied strings:
 
 - `isolated`: `node node_modules/@playwright/mcp/cli.js --isolated --browser chromium` (`--headless` appended when `headed` is `false`). The provider spawns its own throwaway Chromium in its own OS window; the app never sees it.
-- `app-hosted`: `node node_modules/@playwright/mcp/cli.js --cdp-endpoint ${LMBRAIN_BROWSER_CDP} --browser chromium`. LMBrain Lite launches the same Playwright-provisioned Chromium itself, bound to loopback on an ephemeral port in a throwaway profile under the app's data directory, and hands the endpoint to the session as the `LMBRAIN_BROWSER_CDP` environment variable, which Claude Code expands when it spawns the server. The value is per run and per workspace and is never written into any file. `--cdp-endpoint` replaces `--isolated`: verified against `@playwright/mcp` 0.0.79, whose browser factory consults the CDP endpoint before the isolated flag, so the provider attaches instead of spawning. Headedness is the app's to decide when it launches, so `--headless` is not passed.
 
-### The Browser page (app-hosted)
+The `app-hosted` mode and the Browser page were removed in 1.0.0 (#30). A manifest that still declares `mode: app-hosted` gets a named error that tells the operator to use `isolated` or to delete the `browser_mcp` section. The app does not rewrite the manifest.
 
-With an approved and applied `app-hosted` capability, the **Browser** page shows the agent's Chromium live: a `Page.startScreencast` feed painted on a canvas, the current URL and title, the navigation history of the session, and the browser's state (not started, starting, running, stopped, with the reason). The browser starts on demand with a native Claude session, or from the page; it is supervised and reaped by the app, dies with the workspace, and leaves no orphan process and no residual profile directory. Without the capability the page explains what to approve rather than showing a dead frame.
-
-Read-only in this release: the operator watches and can stop the browser. No clicks, keys, credentials or take-over are forwarded; screencast frames are pixels, and nothing flows back. Operator take-over is a later issue. Nothing remote enters the app webview: the frame travels over the existing IPC as JPEG bytes, so `default-src 'self'` stands and no `frame-src` is widened.
-
-The sidecar has no browser tools, and this is deliberate: it is stateless and file-only, with no channel to the running app, so browser state could not live there; and a Tauri webview is not drivable at agent grade (no CDP, no accessibility tree). Playwright stays the automation engine; the app owns the Chromium.
+The sidecar has no browser tools: it is stateless and file-only. Playwright is the automation engine.
 
 **Operator provisioning is a prerequisite; LMBrain never installs anything.** Before approving a manifest that declares the capability:
 
@@ -206,19 +171,17 @@ npx playwright install chromium
 
 The plan preview reports discovery-only readiness (package presence and version under the project-local `node_modules`, and a best-effort Chromium runtime probe honoring `PLAYWRIGHT_BROWSERS_PATH`). A missing prerequisite marks the capability `failed` and the host not ready; absence is never reported as active. The same digest approval, atomic apply, preservation, rollback, and drift rules that govern the rest of the manifest apply to the browser entry, and dropping the capability from an approved manifest removes only the LMBrain-owned `lmbrain-browser` entry.
 
-Diorama declares neither this capability nor an LSP policy: a manifest that puts `browser_mcp` under `diorama` is rejected with the phase-1 reason, and `lsp` with the host that does not support it — named, not silently ignored.
-
-Privacy boundary: both modes run an isolated browser context. Neither attaches to the operator's personal browser or profile, and neither injects secrets. The `isolated` mode never exposes a remote-debugging endpoint; the `app-hosted` mode exposes one bound to loopback only, known to the app and the session environment and to no file. Chrome DevTools MCP and attachment to the operator's own browser remain out of scope. Hosts other than Claude Code reject the capability.
+Privacy boundary: the `isolated` mode runs an isolated browser context. It does not attach to the operator's personal browser or profile, it does not inject secrets, and it never exposes a remote-debugging endpoint. Chrome DevTools MCP and attachment to the operator's own browser remain out of scope. Hosts other than Claude Code reject the capability.
 
 ## AGENTS.md
 
-LMBrain scaffolds a concise managed block in root `AGENTS.md` so any host that reads `AGENTS.md` natively (Antigravity does) discovers the Lite contract. The block points to `.lmbrain-lite/AGENT.md` and names the `lite_*` tools to use.
+LMBrain scaffolds a concise managed block in root `AGENTS.md` so any host that reads `AGENTS.md` natively (Codex does) discovers the Lite contract. The block points to `.lmbrain-lite/AGENT.md` and names the `lite_*` tools to use.
 
 `AGENTS.md` is local generated host state in this repository and is ignored by Git.
 
 ## V3 context-pack tools
 
-All MCP-enabled agent hosts (Claude Code and Antigravity) can use the
+Both agent hosts (Claude Code and Codex) can use the
 context-pack MCP tools:
 
 - `lmbrain_project_digest` — project overview (no parameters)
@@ -239,8 +202,8 @@ Skills are documented procedures, not executable MCP tools. The MCP server does 
 These files are machine-specific and should not be committed:
 
 - `.mcp.json`
+- `.codex/`
 - `.claude/`
-- `.diorama/` — Diorama keeps its resumable sessions under `<workspace>/.diorama/sessions`, so a workspace that has run one has this directory. It is local state, like `.claude/`.
 - `AGENTS.md`
 - root `.lmbrain-lite/` dogfooding state
 

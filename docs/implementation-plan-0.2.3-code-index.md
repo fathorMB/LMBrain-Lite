@@ -120,7 +120,6 @@ In scope:
 Out of scope (state them in the PR as follow-ups, do not build them):
 
 - per-worktree indexes and tokensave multi-branch (`branch add`);
-- an Antigravity entry (its config is user-global and single-workspace);
 - Claude Code permission allow-lists for tokensave tools;
 - any app-side use of the index (search page, graph overlay);
 - installing, upgrading or configuring tokensave globally.

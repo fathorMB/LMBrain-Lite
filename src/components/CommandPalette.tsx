@@ -8,7 +8,7 @@ import { Icon } from "./Shared/Icon";
 import { NAV_ITEMS } from "./Layout/navItems";
 
 export function CommandPalette() {
-  const { state, navigateTo, closeCmdk, triggerLeaveWorkspace, setWikiPage } = useWorkspace();
+  const { state, navigateTo, closeCmdk, goToPicker, setWikiPage } = useWorkspace();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -107,12 +107,12 @@ export function CommandPalette() {
               className={["lt-nb", "lt-command-palette-9"].filter(Boolean).join(" ")}
 
               onClick={() => {
-                triggerLeaveWorkspace();
+                void goToPicker();
                 closeCmdk();
               }}
             >
               <Icon name="leave" size={15} />
-              <span className="lt-command-palette-11">Leave workspace…</span>
+              <span className="lt-command-palette-11">Leave workspace</span>
             </button>
           </div>
         )}

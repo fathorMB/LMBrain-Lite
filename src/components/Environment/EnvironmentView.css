@@ -1,100 +1,352 @@
-/* Lite presentation for EnvironmentView; page geometry is preserved. */
-.lt-environment-view-1 {
+/* ─── Environment (#49): toolchain board, Code Index, harness manifest ─── */
+
+.lt-env {
+  display: flex;
   height: 100%;
-  overflow: auto;
-  padding: 24px 26px 40px;
+  min-height: 0;
 }
-
-.lt-environment-view-2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.lt-environment-view-3 {
-  font-size: 12.5px;
-  max-width: 70ch;
-}
-
-.lt-environment-view-4 {
-  margin-left: auto;
-}
-
-.lt-environment-view-5 {
-  font-size: 12.5px;
-}
-
-.lt-environment-view-6 {
-  font-size: var(--text-md);
-  margin: 4px 0 0;
-}
-
-.lt-environment-view-7 {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.lt-environment-view-8 {
-  font-size: 11.5px;
-  overflow-wrap: anywhere;
-}
-
-.lt-environment-view-9 {
-  margin-top: var(--space-3);
-}
-
-.lt-environment-view-10 {
-  font-size: var(--text-sm);
-}
-
-.lt-environment-view-11 {
-  margin-top: 10px;
-}
-
-.lt-environment-view-12 {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.lt-environment-view-13 {
-  font-size: 12.5px;
-  margin-top: 6px;
-}
-
-.lt-environment-view-14 {
-  font-size: var(--text-sm);
-  margin-top: var(--space-1);
-}
-
-.lt-environment-view-15 {
-  color: var(--good);
-}
-
-.lt-environment-view-16 {
-  color: var(--warn);
-}
-
-.lt-environment-view-17 {
-  margin-top: var(--space-2);
+.lt-env-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-0);
+  gap: 22px;
+  padding: 20px 26px 40px;
 }
-
-.lt-environment-view-18 {
+.lt-env-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+.lt-env-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lt-env-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.lt-env-section-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.lt-env-section-head .lt-dim {
+  font-size: 12px;
+}
+.lt-env-section code,
+.lt-env-drawer code {
+  font-family: var(--font-mono);
   font-size: 11.5px;
 }
 
-.lt-environment-view-19 {
-  margin-top: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--r-s);
-  background: rgba(128,168,196,.05);
-  font-size: var(--text-sm);
+/* Toolchain board */
+.lt-env-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.lt-env-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease);
+}
+.lt-env-tile:hover,
+.lt-env-tile:focus-visible,
+.lt-env-tile.is-selected {
+  border-color: var(--line-2);
+  transform: translateY(-2px);
+}
+.lt-env-tile.is-selected {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: 0 0 0 1px var(--cyan-soft), 0 0 18px var(--cyan-soft);
+}
+.lt-env-tile--ready {
+  color: var(--good);
+}
+.lt-env-tile--busy {
+  color: var(--cyan-light);
+}
+.lt-env-tile--degraded {
+  color: var(--warn);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.lt-env-tile--absent {
+  color: var(--dim);
+  opacity: 0.78;
+}
+.lt-env-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lt-env-tile-name {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.lt-env-tile-state {
+  font-size: 12px;
+}
+.lt-env-tile-version {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lt-environment-view-20 {
-  margin-top: var(--space-1);
+/* Code index */
+.lt-env-index {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background:
+    radial-gradient(ellipse at 0% 50%, rgba(34, 211, 238, 0.1), transparent 55%),
+    var(--glass);
+}
+.lt-env-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lt-env-gauge-value {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+.lt-env-gauge-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.lt-env-times {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 11.5px;
+}
+.lt-env-times > div {
+  display: contents;
+}
+.lt-env-times dt {
+  color: var(--dim);
+}
+.lt-env-times dd {
+  margin: 0;
+  color: var(--soft);
+}
+.lt-env-index-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lt-env-index-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lt-env-index-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12px;
+}
+.lt-env-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cyan-light);
+}
+.lt-env-progress-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--cyan-soft);
+}
+.lt-env-progress-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  animation: lt-env-scan calc(var(--dur) * 2) var(--ease) infinite;
+}
+/* Motion off: the bar stays full and still. */
+:root[data-motion="off"] .lt-env-progress-bar {
+  background: var(--cyan);
+}
+@keyframes lt-env-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.lt-env-fix {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--warn);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Harness */
+.lt-env-hosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+}
+.lt-env-host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  min-width: 0;
+}
+.lt-env-host--warn {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.lt-env-host header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lt-env-host-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lt-env-missing {
+  color: var(--crit-light);
+}
+.lt-env-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-env-files li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.lt-env-files li.is-drifted {
+  background: rgba(251, 191, 36, 0.07);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.lt-env-files code {
+  overflow-wrap: anywhere;
+}
+.lt-env-file-detail {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.lt-env-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lt-env-badge--create {
+  color: var(--good);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+.lt-env-badge--update {
+  color: var(--cyan-light);
+  border-color: rgba(34, 211, 238, 0.4);
+}
+.lt-env-badge--conflict {
+  color: var(--warn);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+/* Drawer */
+.lt-env-drawer {
+  width: 380px;
+}
+.lt-env-drawer .lt-code-index {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.lt-env-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.lt-env-facts > div {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.lt-env-facts dt {
+  color: var(--dim);
+}
+.lt-env-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lt-env-drawer .lt-env-fix {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .lt-env-index {
+    grid-template-columns: 1fr;
+  }
+  .lt-env-index-kpis {
+    grid-template-columns: 1fr;
+  }
 }

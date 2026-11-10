@@ -60,5 +60,7 @@ Work in this order:
 7. Log the conversion with \`lite_log\` as you go, so the operator sees it in Pulse.
 8. Finish with one report: every milestone and task you created and its source, what you distilled into knowledge/, and what you left behind and why.
 
-If a spec is ambiguous, or a milestone references specs that do not exist, say so in the report instead of guessing. Never write under \`.lmbrain/\`.`;
+If a spec is ambiguous, or a milestone references specs that do not exist, say so in the report instead of guessing. Never write under \`.lmbrain/\`.
+
+When a \`lite_*\` tool or a kit document does not do what the take-over needs, record it with \`lmbrain_feedback_record\`, with the evidence, and name the note in the report.`;
 }

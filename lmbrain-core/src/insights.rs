@@ -11,11 +11,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::lite::{log_read, read_roadmap, LogEntry, Milestone};
-use crate::subagents::subagent_list;
 
 /// Fewer distinct days than this and the activity chart is not drawn.
 const ACTIVITY_MIN_DAYS: usize = 3;
@@ -134,31 +133,6 @@ pub struct Cadence {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct Count {
-    pub key: String,
-    pub count: usize,
-}
-
-/// Present only when at least one sub-agent request exists (#17).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct DelegationReport {
-    pub total: usize,
-    pub by_state: Vec<Count>,
-    pub by_tier: Vec<Count>,
-    pub by_host: Vec<Count>,
-    pub reworks: usize,
-    pub context_not_reused: usize,
-}
-
-/// Present only when at least one request was dispatched into a worktree (#18).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
-pub struct WorktreeReport {
-    pub requests_in_worktrees: usize,
-    pub distinct_worktrees: usize,
-    pub requests_total: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 pub struct Reliability {
     pub log_lines_parsed: usize,
     pub unparseable_timestamps: usize,
@@ -170,16 +144,32 @@ pub struct Reliability {
     pub notes: Vec<String>,
 }
 
+/// The headline numbers of a range, for the KPI row and its deltas (#43).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, ts_rs::TS)]
+pub struct RangeTotals {
+    /// Timestamped log entries in the range.
+    pub entries: usize,
+    /// Days with at least one entry.
+    pub active_days: usize,
+    /// Milestones done in the range with a lead time.
+    pub done_milestones: usize,
+    pub median_lead_days: Option<f64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
 pub struct InsightsData {
     pub generated_at: String,
+    /// The range in days of the activity, the actor split and the lead time.
+    /// `None`: the whole history. Stuck items and cadence are always now.
+    pub range_days: Option<u32>,
+    pub totals: RangeTotals,
+    /// The totals of the range just before this one. `None` without a range.
+    pub previous: Option<RangeTotals>,
     pub activity: ActivitySeries,
     pub lead_time: LeadTimeReport,
     pub stalled: StalledReport,
     pub actors: ActorSplit,
     pub cadence: Cadence,
-    pub delegation: Option<DelegationReport>,
-    pub worktrees: Option<WorktreeReport>,
     pub reliability: Reliability,
 }
 
@@ -244,16 +234,129 @@ pub fn build_insights(root: &Path, now: NaiveDateTime) -> InsightsData {
         newest_first
     };
     let roadmap = read_roadmap(root);
-    let requests = subagent_list(root);
-    derive_insights(&entries, &roadmap.milestones, &requests, now)
+    derive_insights(&entries, &roadmap.milestones, now)
 }
 
-/// The pure derivation: entries oldest first, plus the milestones and the
-/// sub-agent requests. Unit-tested without a workspace.
+/// Build the insights for the last `range_days` days, as of `now`. `None` or 0: the whole history.
+pub fn build_insights_in_range(
+    root: &Path,
+    now: NaiveDateTime,
+    range_days: Option<u32>,
+) -> InsightsData {
+    let entries = {
+        let mut newest_first = log_read(root, Some(usize::MAX));
+        newest_first.reverse();
+        newest_first
+    };
+    let roadmap = read_roadmap(root);
+    derive_insights_in_range(&entries, &roadmap.milestones, now, range_days)
+}
+
+fn median(values: &[f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mid = sorted.len() / 2;
+    Some(round1(if sorted.len() % 2 == 0 {
+        (sorted[mid - 1] + sorted[mid]) / 2.0
+    } else {
+        sorted[mid]
+    }))
+}
+
+/// The lead times of the milestones done in `[from, to)`.
+fn lead_time_between(
+    report: &LeadTimeReport,
+    from: NaiveDateTime,
+    to: NaiveDateTime,
+) -> LeadTimeReport {
+    let milestones: Vec<MilestoneLeadTime> = report
+        .milestones
+        .iter()
+        .filter(|m| parse_timestamp(&m.done_at).is_some_and(|at| at >= from && at < to))
+        .cloned()
+        .collect();
+    let days: Vec<f64> = milestones.iter().map(|m| m.days).collect();
+    LeadTimeReport {
+        median_days: median(&days),
+        denominator: milestones.len(),
+        low_confidence: milestones
+            .iter()
+            .filter(|m| m.confidence != "logged")
+            .count(),
+        milestones,
+        // An excluded milestone has no usable date, so no range can hold it.
+        excluded: Vec::new(),
+    }
+}
+
+fn entries_between(entries: &[LogEntry], from: NaiveDateTime, to: NaiveDateTime) -> Vec<LogEntry> {
+    entries
+        .iter()
+        .filter(|entry| parse_timestamp(&entry.timestamp).is_some_and(|at| at >= from && at < to))
+        .cloned()
+        .collect()
+}
+
+fn range_totals(entries: &[LogEntry], lead_time: &LeadTimeReport) -> RangeTotals {
+    let days: std::collections::BTreeSet<NaiveDate> = entries
+        .iter()
+        .filter_map(|entry| parse_timestamp(&entry.timestamp).map(|at| at.date()))
+        .collect();
+    RangeTotals {
+        entries: entries
+            .iter()
+            .filter(|entry| parse_timestamp(&entry.timestamp).is_some())
+            .count(),
+        active_days: days.len(),
+        done_milestones: lead_time.milestones.len(),
+        median_lead_days: lead_time.median_days,
+    }
+}
+
+/// The insights of the last `range_days` days (#43). The activity, the actor
+/// split and the lead time cover the range; stuck items, cadence and the
+/// reliability block describe the whole history, as of `now`. `previous`
+/// has the totals of the range just before, for the deltas.
+pub fn derive_insights_in_range(
+    entries: &[LogEntry],
+    milestones: &[Milestone],
+    now: NaiveDateTime,
+    range_days: Option<u32>,
+) -> InsightsData {
+    let full = derive_insights(entries, milestones, now);
+    let Some(range) = range_days.filter(|days| *days > 0) else {
+        return full;
+    };
+    let start = now - Duration::days(i64::from(range));
+    let before = start - Duration::days(i64::from(range));
+    // The end is open: an entry stamped in the current minute still counts.
+    let end = now + Duration::days(1);
+
+    let current = entries_between(entries, start, end);
+    let previous = entries_between(entries, before, start);
+    let windowed = derive_insights(&current, milestones, now);
+    let lead_time = lead_time_between(&full.lead_time, start, end);
+    let previous_lead = lead_time_between(&full.lead_time, before, start);
+
+    InsightsData {
+        range_days: Some(range),
+        totals: range_totals(&current, &lead_time),
+        previous: Some(range_totals(&previous, &previous_lead)),
+        activity: windowed.activity,
+        actors: windowed.actors,
+        lead_time,
+        ..full
+    }
+}
+
+/// The pure derivation: entries oldest first, plus the milestones.
+/// Unit-tested without a workspace.
 pub fn derive_insights(
     entries: &[LogEntry],
     milestones: &[Milestone],
-    requests: &[crate::subagents::SubagentRequest],
     now: NaiveDateTime,
 ) -> InsightsData {
     let mut unparseable = 0usize;
@@ -273,8 +376,6 @@ pub fn derive_insights(
     let stalled = derive_stalled(&parsed, milestones, now);
     let actors = derive_actors(&parsed);
     let cadence = derive_cadence(&parsed, now);
-    let delegation = derive_delegation(requests);
-    let worktrees = derive_worktrees(requests);
 
     let milestones_without_created = milestones
         .iter()
@@ -293,7 +394,9 @@ pub fn derive_insights(
         ));
     }
     if malformed_milestones > 0 {
-        notes.push(format!("{malformed_milestones} malformed milestone file(s) are excluded everywhere."));
+        notes.push(format!(
+            "{malformed_milestones} malformed milestone file(s) are excluded everywhere."
+        ));
     }
     if done_without_logged > 0 {
         notes.push(format!(
@@ -301,7 +404,10 @@ pub fn derive_insights(
         ));
     }
     for exclusion in &lead_time.excluded {
-        notes.push(format!("Lead time excludes {}: {}.", exclusion.id, exclusion.reason));
+        notes.push(format!(
+            "Lead time excludes {}: {}.",
+            exclusion.id, exclusion.reason
+        ));
     }
     if !activity.enough && activity.denominator > 0 {
         notes.push(format!(
@@ -310,15 +416,22 @@ pub fn derive_insights(
         ));
     }
 
+    let totals = RangeTotals {
+        entries: activity.denominator,
+        active_days: activity.buckets.len(),
+        done_milestones: lead_time.milestones.len(),
+        median_lead_days: lead_time.median_days,
+    };
     InsightsData {
         generated_at: now.format("%Y-%m-%dT%H:%M").to_string(),
+        range_days: None,
+        totals,
+        previous: None,
         activity,
         lead_time,
         stalled,
         actors,
         cadence,
-        delegation,
-        worktrees,
         reliability: Reliability {
             log_lines_parsed: parsed.len(),
             unparseable_timestamps: unparseable,
@@ -375,7 +488,10 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
         low_confidence: 0,
     };
     let mut done_without_logged = 0usize;
-    for milestone in milestones.iter().filter(|m| !m.malformed && m.status == "done") {
+    for milestone in milestones
+        .iter()
+        .filter(|m| !m.malformed && m.status == "done")
+    {
         report.denominator += 1;
         let Some(created) = parse_date(&milestone.created) else {
             report.excluded.push(Exclusion {
@@ -410,7 +526,9 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
                     None => {
                         report.excluded.push(Exclusion {
                             id: milestone.id.clone(),
-                            reason: "done with neither a logged transition nor a valid updated date".into(),
+                            reason:
+                                "done with neither a logged transition nor a valid updated date"
+                                    .into(),
                         });
                         continue;
                     }
@@ -429,20 +547,16 @@ fn derive_lead_time(parsed: &[Parsed<'_>], milestones: &[Milestone]) -> (LeadTim
             confidence: confidence.into(),
         });
     }
-    let mut days: Vec<f64> = report.milestones.iter().map(|m| m.days).collect();
-    if !days.is_empty() {
-        days.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let mid = days.len() / 2;
-        report.median_days = Some(round1(if days.len() % 2 == 0 {
-            (days[mid - 1] + days[mid]) / 2.0
-        } else {
-            days[mid]
-        }));
-    }
+    let days: Vec<f64> = report.milestones.iter().map(|m| m.days).collect();
+    report.median_days = median(&days);
     (report, done_without_logged)
 }
 
-fn derive_stalled(parsed: &[Parsed<'_>], milestones: &[Milestone], now: NaiveDateTime) -> StalledReport {
+fn derive_stalled(
+    parsed: &[Parsed<'_>],
+    milestones: &[Milestone],
+    now: NaiveDateTime,
+) -> StalledReport {
     let blocked_tasks = milestones
         .iter()
         .filter(|m| !m.malformed && m.status != "dropped" && m.status != "done")
@@ -466,14 +580,11 @@ fn derive_stalled(parsed: &[Parsed<'_>], milestones: &[Milestone], now: NaiveDat
                 .iter()
                 .rev()
                 .find(|item| {
-                    item.entry
-                        .target
-                        .as_deref()
-                        .map(milestone_of_target)
-                        == Some(m.id.as_str())
+                    item.entry.target.as_deref().map(milestone_of_target) == Some(m.id.as_str())
                 })
                 .map(|item| item.at);
-            let since = last.or_else(|| parse_date(&m.created).map(|d| d.and_hms_opt(0, 0, 0).unwrap()));
+            let since =
+                last.or_else(|| parse_date(&m.created).map(|d| d.and_hms_opt(0, 0, 0).unwrap()));
             let days_idle = since.map(|since| round1(days_between(since, now).max(0.0)));
             IdleMilestone {
                 id: m.id.clone(),
@@ -515,7 +626,11 @@ fn derive_actors(parsed: &[Parsed<'_>]) -> ActorSplit {
             targets_touched: targets.len(),
         })
         .collect();
-    list.sort_by(|a, b| b.entries.cmp(&a.entries).then_with(|| a.actor.cmp(&b.actor)));
+    list.sort_by(|a, b| {
+        b.entries
+            .cmp(&a.entries)
+            .then_with(|| a.actor.cmp(&b.actor))
+    });
     ActorSplit {
         actors: list,
         denominator: parsed.len(),
@@ -541,59 +656,22 @@ fn derive_cadence(parsed: &[Parsed<'_>], now: NaiveDateTime) -> Cadence {
     }
 }
 
-fn counts<'a>(values: impl Iterator<Item = &'a str>) -> Vec<Count> {
-    let mut map: BTreeMap<&str, usize> = BTreeMap::new();
-    for value in values {
-        *map.entry(value).or_insert(0) += 1;
-    }
-    map.into_iter()
-        .map(|(key, count)| Count {
-            key: key.to_string(),
-            count,
-        })
-        .collect()
-}
-
-fn derive_delegation(requests: &[crate::subagents::SubagentRequest]) -> Option<DelegationReport> {
-    let requests: Vec<_> = requests.iter().filter(|r| !r.malformed).collect();
-    if requests.is_empty() {
-        return None;
-    }
-    Some(DelegationReport {
-        total: requests.len(),
-        by_state: counts(requests.iter().map(|r| r.state.as_str())),
-        by_tier: counts(requests.iter().map(|r| r.tier.as_str())),
-        by_host: counts(requests.iter().filter_map(|r| r.host.as_deref())),
-        reworks: requests.iter().filter(|r| r.rework_of.is_some()).count(),
-        context_not_reused: requests.iter().filter(|r| r.context_reused == Some(false)).count(),
-    })
-}
-
-fn derive_worktrees(requests: &[crate::subagents::SubagentRequest]) -> Option<WorktreeReport> {
-    let requests: Vec<_> = requests.iter().filter(|r| !r.malformed).collect();
-    let in_worktrees: Vec<&str> = requests.iter().filter_map(|r| r.worktree.as_deref()).collect();
-    if in_worktrees.is_empty() {
-        return None;
-    }
-    let distinct: std::collections::BTreeSet<&str> = in_worktrees.iter().copied().collect();
-    Some(WorktreeReport {
-        requests_in_worktrees: in_worktrees.len(),
-        distinct_worktrees: distinct.len(),
-        requests_total: requests.len(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::lite::{Task, TaskState};
-    use crate::subagents::{SubagentRequest, SubagentState, SubagentTier};
 
     fn at(value: &str) -> NaiveDateTime {
         parse_timestamp(value).unwrap()
     }
 
-    fn entry(timestamp: &str, by: &str, target: Option<&str>, kind: &str, message: &str) -> LogEntry {
+    fn entry(
+        timestamp: &str,
+        by: &str,
+        target: Option<&str>,
+        kind: &str,
+        message: &str,
+    ) -> LogEntry {
         LogEntry {
             timestamp: timestamp.into(),
             by: by.into(),
@@ -622,41 +700,9 @@ mod tests {
         }
     }
 
-    fn request(id: &str, state: SubagentState, tier: SubagentTier, host: Option<&str>, worktree: Option<&str>) -> SubagentRequest {
-        SubagentRequest {
-            id: id.into(),
-            task: "M-01".into(),
-            title: id.into(),
-            name: id.to_lowercase(),
-            tier,
-            state,
-            created: "2026-09-01T09:00".into(),
-            updated: "2026-09-01T09:00".into(),
-            by: "lead".into(),
-            files: Vec::new(),
-            brief: String::new(),
-            done_when: String::new(),
-            queued: false,
-            session_id: host.map(|_| "s".into()),
-            host: host.map(str::to_string),
-            model: None,
-            declined_reason: None,
-            closed_reason: None,
-            host_session_id: None,
-            rework_of: None,
-            route: None,
-            context_reused: None,
-            awaiting_review: false,
-            worktree: worktree.map(str::to_string),
-            worktree_requested: false,
-            path: String::new(),
-            malformed: false,
-        }
-    }
-
     #[test]
     fn empty_log_renders_empty_states_and_no_hidden_sections() {
-        let data = derive_insights(&[], &[], &[], at("2026-09-05T12:00"));
+        let data = derive_insights(&[], &[], at("2026-09-05T12:00"));
         assert!(data.activity.buckets.is_empty());
         assert!(!data.activity.enough);
         assert_eq!(data.activity.denominator, 0);
@@ -666,22 +712,44 @@ mod tests {
         assert_eq!(data.actors.denominator, 0);
         assert_eq!(data.cadence.last_entry, None);
         assert!(!data.cadence.enough);
-        assert!(data.delegation.is_none());
-        assert!(data.worktrees.is_none());
         assert!(data.reliability.notes.is_empty());
     }
 
     #[test]
     fn activity_actors_and_cadence_come_from_one_pass_with_their_denominators() {
         let entries = vec![
-            entry("2026-09-01T09:00", "lead", Some("M-01"), "milestone", "created"),
-            entry("2026-09-01T10:30", "operator", Some("M-01"), "status", "proposed -> approved"),
-            entry("2026-09-02T09:00", "lead", Some("M-01/T-01"), "task", "done"),
+            entry(
+                "2026-09-01T09:00",
+                "lead",
+                Some("M-01"),
+                "milestone",
+                "created",
+            ),
+            entry(
+                "2026-09-01T10:30",
+                "operator",
+                Some("M-01"),
+                "status",
+                "proposed -> approved",
+            ),
+            entry(
+                "2026-09-02T09:00",
+                "lead",
+                Some("M-01/T-01"),
+                "task",
+                "done",
+            ),
             entry("2026-09-02T09:05", "sub:tests", Some("M-01"), "test", "ran"),
             entry("garbage", "lead", None, "note", "unparseable"),
-            entry("2026-09-04T18:00", "lead", Some("M-01/T-02"), "task", "done"),
+            entry(
+                "2026-09-04T18:00",
+                "lead",
+                Some("M-01/T-02"),
+                "task",
+                "done",
+            ),
         ];
-        let data = derive_insights(&entries, &[], &[], at("2026-09-05T06:00"));
+        let data = derive_insights(&entries, &[], at("2026-09-05T06:00"));
         assert_eq!(data.activity.denominator, 5);
         assert_eq!(data.activity.buckets.len(), 3);
         assert!(data.activity.enough);
@@ -690,33 +758,73 @@ mod tests {
         assert_eq!(data.activity.buckets[0].total, 2);
         assert_eq!(
             data.activity.buckets[1].by_kind,
-            vec![ActorCount { kind: "lead".into(), count: 1 }, ActorCount { kind: "sub".into(), count: 1 }]
+            vec![
+                ActorCount {
+                    kind: "lead".into(),
+                    count: 1
+                },
+                ActorCount {
+                    kind: "sub".into(),
+                    count: 1
+                }
+            ]
         );
 
         assert_eq!(data.actors.denominator, 5);
         assert_eq!(data.actors.actors[0].actor, "lead");
         assert_eq!(data.actors.actors[0].entries, 3);
         assert_eq!(data.actors.actors[0].targets_touched, 3);
-        let sub = data.actors.actors.iter().find(|a| a.actor == "sub:tests").unwrap();
+        let sub = data
+            .actors
+            .actors
+            .iter()
+            .find(|a| a.actor == "sub:tests")
+            .unwrap();
         assert_eq!(sub.kind, "sub");
 
         assert!(data.cadence.enough);
         assert_eq!(data.cadence.last_entry.as_deref(), Some("2026-09-04T18:00"));
         assert_eq!(data.cadence.hours_since_last, Some(12.0));
         assert_eq!(data.cadence.longest_gap_hours, Some(56.9));
-        assert_eq!(data.cadence.longest_gap_from.as_deref(), Some("2026-09-02T09:05"));
+        assert_eq!(
+            data.cadence.longest_gap_from.as_deref(),
+            Some("2026-09-02T09:05")
+        );
 
         assert_eq!(data.reliability.unparseable_timestamps, 1);
         assert_eq!(data.reliability.log_lines_parsed, 5);
-        assert!(data.reliability.notes.iter().any(|n| n.contains("1 log line(s) with an unparseable timestamp")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("1 log line(s) with an unparseable timestamp")));
     }
 
     #[test]
-    fn lead_time_uses_the_logged_transition_falls_back_with_lower_confidence_and_excludes_the_rest() {
+    fn lead_time_uses_the_logged_transition_falls_back_with_lower_confidence_and_excludes_the_rest()
+    {
         let entries = vec![
-            entry("2026-09-10T17:00", "lead", Some("M-01"), "status", "active -> done"),
-            entry("2026-09-12T17:00", "lead", Some("M-01"), "status", "done -> active: reopened"),
-            entry("2026-09-14T09:00", "lead", Some("M-01"), "status", "active -> done: again"),
+            entry(
+                "2026-09-10T17:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done",
+            ),
+            entry(
+                "2026-09-12T17:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "done -> active: reopened",
+            ),
+            entry(
+                "2026-09-14T09:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done: again",
+            ),
         ];
         let milestones = vec![
             milestone("M-01", "done", "2026-09-01", "2026-09-14"),
@@ -725,7 +833,7 @@ mod tests {
             milestone("M-04", "done", "2026-09-03", "not a date"),
             milestone("M-05", "active", "2026-09-04", "2026-09-04"),
         ];
-        let data = derive_insights(&entries, &milestones, &[], at("2026-09-15T00:00"));
+        let data = derive_insights(&entries, &milestones, at("2026-09-15T00:00"));
         let report = &data.lead_time;
         assert_eq!(report.denominator, 4);
         assert_eq!(report.milestones.len(), 2);
@@ -745,23 +853,46 @@ mod tests {
         assert_eq!(report.excluded[1].id, "M-04");
         assert_eq!(data.reliability.milestones_without_created, 1);
         assert_eq!(data.reliability.done_without_logged_transition, 2);
-        assert!(data.reliability.notes.iter().any(|n| n.contains("Lead time excludes M-03")));
-        assert!(data.reliability.notes.iter().any(|n| n.contains("lower confidence")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("Lead time excludes M-03")));
+        assert!(data
+            .reliability
+            .notes
+            .iter()
+            .any(|n| n.contains("lower confidence")));
     }
 
     #[test]
     fn stalled_work_names_blocked_tasks_and_idle_active_milestones_longest_first() {
         let entries = vec![
-            entry("2026-08-01T09:00", "lead", Some("M-01/T-01"), "task", "done"),
+            entry(
+                "2026-08-01T09:00",
+                "lead",
+                Some("M-01/T-01"),
+                "task",
+                "done",
+            ),
             entry("2026-09-04T09:00", "lead", Some("M-02"), "note", "touched"),
         ];
         let mut idle = milestone("M-01", "active", "2026-07-20", "2026-08-01");
-        idle.tasks.push(Task { id: "T-02".into(), title: "Blocked one".into(), state: TaskState::Blocked, reason: Some("waiting on key".into()), line: 0 });
+        idle.tasks.push(Task {
+            id: "T-02".into(),
+            title: "Blocked one".into(),
+            state: TaskState::Blocked,
+            reason: Some("waiting on key".into()),
+            line: 0,
+        });
         let fresh = milestone("M-02", "active", "2026-09-01", "2026-09-04");
         let never = milestone("M-03", "active", "2026-09-03", "2026-09-03");
-        let data = derive_insights(&entries, &[idle, fresh, never], &[], at("2026-09-05T09:00"));
+        let data = derive_insights(&entries, &[idle, fresh, never], at("2026-09-05T09:00"));
         assert_eq!(data.stalled.blocked_tasks.len(), 1);
-        assert_eq!(data.stalled.blocked_tasks[0].reason.as_deref(), Some("waiting on key"));
+        assert_eq!(
+            data.stalled.blocked_tasks[0].reason.as_deref(),
+            Some("waiting on key")
+        );
         let ids: Vec<&str> = data.stalled.active.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["M-01", "M-03", "M-02"]);
         assert_eq!(data.stalled.active[0].days_idle, Some(35.0));
@@ -772,35 +903,6 @@ mod tests {
     }
 
     #[test]
-    fn delegation_and_worktree_sections_exist_only_with_data() {
-        let none = derive_insights(&[], &[], &[], at("2026-09-05T09:00"));
-        assert!(none.delegation.is_none() && none.worktrees.is_none());
-
-        let mut rework = request("SA-03", SubagentState::Dispatched, SubagentTier::Mechanical, Some("claude"), None);
-        rework.rework_of = Some("SA-01".into());
-        rework.context_reused = Some(false);
-        let requests = vec![
-            request("SA-01", SubagentState::Closed, SubagentTier::Implementation, Some("claude"), Some("agent-m-01-t-01-x")),
-            request("SA-02", SubagentState::Declined, SubagentTier::Research, None, None),
-            rework,
-        ];
-        let data = derive_insights(&[], &[], &requests, at("2026-09-05T09:00"));
-        let delegation = data.delegation.unwrap();
-        assert_eq!(delegation.total, 3);
-        assert_eq!(delegation.by_state, vec![Count { key: "closed".into(), count: 1 }, Count { key: "declined".into(), count: 1 }, Count { key: "dispatched".into(), count: 1 }]);
-        assert_eq!(delegation.by_host, vec![Count { key: "claude".into(), count: 2 }]);
-        assert_eq!(delegation.reworks, 1);
-        assert_eq!(delegation.context_not_reused, 1);
-        let worktrees = data.worktrees.unwrap();
-        assert_eq!(worktrees.requests_in_worktrees, 1);
-        assert_eq!(worktrees.distinct_worktrees, 1);
-        assert_eq!(worktrees.requests_total, 3);
-
-        let no_worktree = vec![request("SA-01", SubagentState::Pending, SubagentTier::Research, None, None)];
-        assert!(derive_insights(&[], &[], &no_worktree, at("2026-09-05T09:00")).worktrees.is_none());
-    }
-
-    #[test]
     fn timestamps_accept_the_log_formats_and_reject_the_rest() {
         assert!(parse_timestamp("2026-09-04T10:22").is_some());
         assert!(parse_timestamp("2026-09-04T10:22:15").is_some());
@@ -808,5 +910,71 @@ mod tests {
         assert!(parse_timestamp("yesterday").is_none());
         assert_eq!(actor_kind("sub:tests"), "sub");
         assert_eq!(actor_kind("someone"), "other");
+    }
+
+    #[test]
+    fn a_range_keeps_its_entries_and_its_lead_times_and_compares_with_the_range_before() {
+        let entries = vec![
+            entry(
+                "2026-08-01T10:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "approved -> active",
+            ),
+            entry(
+                "2026-08-20T10:00",
+                "lead",
+                Some("M-01"),
+                "status",
+                "active -> done",
+            ),
+            entry("2026-08-25T10:00", "operator", None, "note", "older window"),
+            entry("2026-08-26T10:00", "lead", None, "note", "older window"),
+            entry(
+                "2026-09-02T10:00",
+                "lead",
+                Some("M-02"),
+                "status",
+                "active -> done",
+            ),
+            entry("2026-09-03T09:00", "sub:tests", None, "test", "ok"),
+            entry("2026-09-03T11:00", "lead", None, "note", "x"),
+            entry("2026-09-04T10:00", "lead", None, "note", "y"),
+        ];
+        let milestones = vec![
+            milestone("M-01", "done", "2026-08-01", "2026-08-20"),
+            milestone("M-02", "done", "2026-08-30", "2026-09-02"),
+        ];
+        let now = at("2026-09-05T12:00");
+
+        let week = derive_insights_in_range(&entries, &milestones, now, Some(7));
+        assert_eq!(week.range_days, Some(7));
+        assert_eq!(week.totals.entries, 4);
+        assert_eq!(week.totals.active_days, 3);
+        assert_eq!(
+            week.lead_time.milestones.len(),
+            1,
+            "only M-02 is done in the week"
+        );
+        assert_eq!(week.lead_time.milestones[0].id, "M-02");
+        assert_eq!(week.totals.median_lead_days, Some(3.4));
+        assert_eq!(week.actors.denominator, 4);
+        let previous = week.previous.clone().expect("a range has a previous range");
+        assert_eq!(previous.entries, 2);
+        assert_eq!(previous.active_days, 2);
+        assert_eq!(previous.done_milestones, 0);
+        // Stuck items and the reliability block are about the whole history.
+        assert_eq!(week.reliability.log_lines_parsed, 8);
+
+        let all = derive_insights_in_range(&entries, &milestones, now, None);
+        assert_eq!(all.range_days, None);
+        assert!(all.previous.is_none());
+        assert_eq!(all.totals.entries, 8);
+        assert_eq!(all.lead_time.milestones.len(), 2);
+        assert_eq!(
+            derive_insights_in_range(&entries, &milestones, now, Some(0)),
+            all
+        );
     }
 }

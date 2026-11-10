@@ -154,7 +154,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join(".lmbrain-lite/specs/backlog")).unwrap();
         fs::write(
-            dir.path().join(".lmbrain-lite/specs/backlog/SPEC-001-demo.md"),
+            dir.path()
+                .join(".lmbrain-lite/specs/backlog/SPEC-001-demo.md"),
             "---\nid: SPEC-001\n---\n\n# Demo\n",
         )
         .unwrap();
@@ -173,7 +174,8 @@ mod tests {
     #[test]
     fn reads_valid_nested_artifact() {
         let dir = workspace();
-        let source = read_artifact(dir.path(), ".lmbrain-lite/specs/backlog/SPEC-001-demo.md").unwrap();
+        let source =
+            read_artifact(dir.path(), ".lmbrain-lite/specs/backlog/SPEC-001-demo.md").unwrap();
         assert!(source.contains("SPEC-001"));
     }
 
@@ -181,7 +183,8 @@ mod tests {
     #[test]
     fn reads_valid_artifact_with_backslash_separators() {
         let dir = workspace();
-        let source = read_artifact(dir.path(), r".lmbrain-lite\specs\backlog\SPEC-001-demo.md").unwrap();
+        let source =
+            read_artifact(dir.path(), r".lmbrain-lite\specs\backlog\SPEC-001-demo.md").unwrap();
         assert!(source.contains("SPEC-001"));
     }
 

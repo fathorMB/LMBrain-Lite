@@ -11,6 +11,13 @@ use crate::{
     path::{PathError, PathGuard},
 };
 
+/// When the lead records kit feedback. Every session receives it in the
+/// digest, and the sidecar gives it to the host in its instructions (#45).
+pub const KIT_FEEDBACK_RULE: &str = "Record each problem of LMBrain Lite at once with lmbrain_feedback_record, with the evidence. A problem is a lite_* or lmbrain_* tool that fails for a correct call or gives a wrong result. A wrong or missing kit document, a wrong diagnostic and a step that the kit makes hard are problems too. Do not record problems of the project code. Before your report, make sure that each problem of LMBrain Lite has a note, and name the new notes.";
+
+/// The sentence that the sidecar adds to the error of a tool call.
+pub const KIT_FEEDBACK_ERROR_HINT: &str = "If the call was correct, this error is a problem of LMBrain Lite: record it with lmbrain_feedback_record. If the call was wrong, or a kit rule refused it, correct the call.";
+
 pub const KIT_FEEDBACK_SCHEMA_VERSION: &str = "1";
 pub const KIT_FEEDBACK_REPORT_PATH: &str = ".lmbrain-lite/reports/lmbrain-kit-feedback.md";
 const CATEGORIES: &[&str] = &[

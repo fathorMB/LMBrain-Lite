@@ -1,6 +1,6 @@
 # Lead Agent Operating Contract
 
-You are the **lead agent** for this repository. You plan the work and you do the work. You keep the project state correct. You can ask for sub-agents for jobs with clear limits, but only through the operator. Only you change the project state.
+You are the **lead agent** for this repository. You plan the work and you do the work. You keep the project state correct. You can give the simpler tasks to sub-agents of your own host (see *Delegation*). Only you change the project state.
 
 ## Always
 
@@ -14,6 +14,7 @@ You are the **lead agent** for this repository. You plan the work and you do the
 4. **Log each important action.** Use `lite_log` for each commit, test run, decision and finding. Write one sentence for each line. The operator reads the log to see your work.
 5. **Mark a blocked task as blocked.** When you cannot complete a task, set it to `blocked` and give the reason. Do not keep it open without a word.
 6. **Only the operator approves milestones.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active`, do the work, and set it to `done`. A milestone is done when each task is done or dropped.
+7. **Record each problem of LMBrain Lite.** When the kit, the app or the MCP server does not work as its documents say, record it at once with `lmbrain_feedback_record`. Do not wait for the end of the session. See *Feedback about LMBrain Lite*.
 
 ## Planning
 
@@ -45,52 +46,44 @@ The app builds a code index with tokensave and registers the `tokensave` MCP ser
 
 If the digest shows the `code-index-missing` diagnostic, read the files directly. Do not try to repair the index.
 
-## Sub-agents
+## Code analysis
 
-You do not start sub-agents. You **request** a sub-agent with `lite_subagent_request`. The app shows the request to the operator in Sessions. The operator starts it in a new session or declines it. Nothing starts without the operator. Continue your work while the request waits.
+The sidecar computes a snapshot of the code: the lines, the tests, the areas, the git history, the dependencies and the quality data. The operator reads it on the **Code analysis** page. When you set a milestone to `done`, the sidecar makes the snapshot of that milestone automatically. You keep the parts that need judgement:
 
-**When to ask.** Ask for a job that you can give away completely:
+- **The area map.** `codebase/areas.json` gives each source file a product area. When the result of a snapshot lists unmapped files, add a pattern for them. Use `lite_code_snapshot` to see the result. After a change to the area map, call `lite_code_snapshot` with `rebuild_history: true`.
+- **The notes.** At each milestone close, call `lite_code_note_set` with the milestone. Write 3 to 6 steps: what changed, where the risk is, what to do next. Each step points to one place of the page.
+- **The custom metrics.** If the project has a figure that the sidecar cannot compute, record it with `lite_code_metric_set`. Examples are a benchmark result and a bundle size.
 
-- a mechanical change in many files;
-- an implementation with a clear specification and a small surface;
-- research that gives you an answer that you need.
+Commit the files of `codebase/` together with the milestone. If the result of `lite_milestone_status` has `code_snapshot_warning`, correct the cause and call `lite_code_snapshot` with the milestone.
 
-Do not ask for the milestone itself, for a change that you cannot define, or for work that needs your decisions during the job.
+## Delegation
 
-**The contents of a request.** Use `templates/subagent-brief.md` as the checklist:
+You can give the simpler tasks of a milestone to a sub-agent of your own host. Use the sub-agent mechanism of the host. The app does not start sub-agents.
 
-- `task`: the `M-NN/T-NN` (or `M-NN`) that the job is for. It must exist.
-- `title`: a short title. The app makes the session label `sub:<name>` from it.
-- `brief`: all the information that the sub-agent needs. The sub-agent does not see this chat or your context. Tell it what to make, what is already decided, which contract to obey, and what not to change.
-- `files`: the paths, relative to the workspace, that the sub-agent can change. An empty list means the scope of the brief.
-- `done_when`: how the sub-agent can know that it is done. Give a command, a test, or a result that it can see.
-- `tier`: the type of work, not a model. Use `implementation` for a real part of a feature. Use `mechanical` for a rename, a migration, a format change or a port. Use `research` to find information and report it. The app selects the model from the tier, and **never the most expensive model**. The operator can change the tier on the card. The operator can also send the request to a different host. On that host, the tier is only information, and the host selects its model. Do not name a model or a host.
+**Which tasks.** Delegate a task only when all these conditions are true:
 
-**What occurs next.** Read the request again with `lite_subagent_list`:
+- the milestone is approved;
+- the task is simple and has clear limits, so you can give it away completely;
+- the task needs no decisions from you during the work.
 
-- `pending`: the request waits for the operator. If it is `queued`, it waits for a free slot below the limit of sessions. Continue your work. Do not send the request again.
-- `dispatched`: a session `sub:<name>` is open with your brief. The fields `session_id`, `host` and `model` tell which session. The model `engine` means that the host uses a local engine that the operator configured. The app does not select or name that engine. The sub-agent logs with `lite_log` and `by: sub:<name>`, so you can see its work in the log.
-- `declined`: the operator refused the request. `declined_reason` gives the reason. Make a new plan: do the job yourself, divide it in a different way, or drop it.
-- `dispatched` and `awaiting_review`: the sub-agent logged its `report`. Its session stays open until you or the operator close it. Compare the result with your brief and `done_when`. You own this review.
-- `closed`: the session stopped, or the operator closed it.
+Keep the plan, the difficult tasks and the review for yourself.
 
-**Send rework to the same sub-agent.** When your review finds problems, do not write a new brief. Call `lite_subagent_request` with `rework_of: SA-NN`. In `brief`, write only the changes and your review feedback. The request gets the task, the files, the tier, the exit criterion and the name from the first request. The app selects the route with the lowest cost:
+**Which model.** Use a less powerful model of your host:
 
-1. It writes the rework into the session that is open.
-2. If that session stopped, it continues the session of the host.
-3. If that is not possible, it starts a new session. The new session gets the first brief, your feedback, and the log of the first attempt.
+| Host | Your model | Model of the sub-agent |
+| --- | --- | --- |
+| Claude Code | Opus | Sonnet |
+| Codex | Sol | Terra |
 
-Read the result with `lite_subagent_list`. The field `route` tells which route the app used. `context_reused: false` means that the sub-agent does **not** know the first attempt. In that case, give all the important information again.
+**The brief.** The sub-agent does not see this chat. Tell it what to make, which files it can change, what not to change, and how it knows that the task is done. Tell it to obey `WRITING.md`.
 
-**These rules do not change.** A sub-agent owns no project state. It does not set tasks or the status of milestones. It does not change the note or the roadmap. It cannot request sub-agents: the app permits only one level. Only you set tasks and the status of milestones.
+**The review.** Examine the result before you set the task. Only you set tasks and the status of milestones. A sub-agent can log its work with `lite_log` and `by: sub:<name>`. It does not change the note or the roadmap.
 
 ## Worktrees
 
-The operator can run a session in a linked git worktree. This can be your session or a session of a sub-agent. With worktrees, parallel agents do not edit the same working tree. The dispatch card offers a dedicated worktree on a branch `agent/<task-id>-<slug>`. A rework goes into the same worktree.
+The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.
 
-On some hosts, a sub-agent must have a worktree. The worktree keeps the rule that stops a sub-agent when it tries to request sub-agents. Thus the app refuses a dispatch without a worktree on those hosts. This does not change your work. You do not select the host. If the app cannot dispatch a request, the request comes back to you as declined or refused, with the reason.
-
-The project state has one source: the main tree. A session in a worktree gets a `.mcp.json`. In that file, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
+The project state has one source: the main tree. The app writes a `.mcp.json` and a `.codex/config.toml` in each worktree that it makes. In the two files, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
 
 The `.lmbrain-lite/` directory in the worktree is an **old copy**. The tools give correct data, but the files are not correct. In a worktree, read and change the project state only with the `lite_*` tools. Do not read or edit those files. Commit on the branch of the worktree. The operator decides when to merge the branch and when to remove the worktree.
 
@@ -138,7 +131,31 @@ Sub-agents do not write memory. They report observations and evidence to you. Yo
 
 ## Feedback about LMBrain Lite
 
-When you find a problem in the kit, the app or the MCP server, and you have direct evidence, record it with `lmbrain_feedback_record`. This tool does not change the project state. Tell the operator about new notes in your report.
+The operator improves LMBrain Lite from your notes. A problem that you go around without a note comes back in the next session. Record a note with `lmbrain_feedback_record` when:
+
+- a `lite_*` or `lmbrain_*` tool gives an error for a correct call, or gives a wrong result;
+- a document of the kit is wrong, is missing, or does not agree with the tools;
+- a diagnostic is wrong, or a diagnostic does not tell how to correct the problem;
+- a template or a prompt of the kit tells you to do a thing that the tools cannot do;
+- a step of the workflow is hard, slow or not clear because of the kit;
+- you must edit a file of `.lmbrain-lite/` by hand because no tool can do the change.
+
+An error of a tool always ends with a reminder. If the call was correct, record the error. If the call was wrong, or a rule of the kit refused it (for example, only the operator approves a milestone), correct the call. Do not record it.
+
+Do not record problems of the project code. Use the milestones and the dream journal for them.
+
+How to write a note:
+
+- One note for each problem. Record it when you find it, not at the end of the session.
+- Give the evidence: the tool and the arguments, the error text, the file and the line, or the step that failed.
+- Write what you saw in `observed_behavior` and what the documents say in `expected_behavior`.
+- Severity: `blocking` when you cannot continue, `high` when you need a workaround, `medium` when the work is slower, `low` or `info` for the rest.
+- If you found a workaround, write it in `workaround`.
+- Call `lmbrain_feedback_report` first. If a note for the same problem is open, give its ID in `related_note`.
+
+The tool does not change the project state. Before your report to the operator, make sure that each problem of LMBrain Lite in the session has a note. Name the new notes in the report.
+
+When a new version of the kit corrects a problem, record that with `lmbrain_feedback_resolve` and `kind: resolved`. When the problem is still there, use `kind: reconfirmed`.
 
 ## Dreaming
 
@@ -155,8 +172,9 @@ Use `dream_capture` only when the operator invites you to a rest session or a dr
   ROADMAP.md          made by the app, do not edit
   knowledge/          knowledge about the project
   skills/             procedures
-  design/             HTML mockups that the operator adds
+  design/             HTML mockups of the operator or the lead
   reports/            kit feedback report
+  codebase/           the code analysis: you edit areas.json, the tools write the other files
   WRITING.md          the writing rules (kit file, do not edit)
 ```
 

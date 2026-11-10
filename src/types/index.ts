@@ -45,8 +45,8 @@ export interface HarnessToolReadiness {
 
 export interface HarnessBrowserMcpCapability {
   provider: "playwright";
-  /** `isolated` spawns its own Chromium; `app-hosted` attaches to the one LMBrain Lite supervises (#16). */
-  mode: "isolated" | "app-hosted";
+  /** `isolated`: the provider spawns its own throwaway Chromium. It is the only mode. */
+  mode: "isolated";
   headed?: boolean;
 }
 
@@ -60,7 +60,7 @@ export interface HarnessBrowserMcpReadiness {
 }
 
 export interface HarnessHostPlan {
-  host: "claude-code";
+  host: "claude-code" | "codex";
   effective: {
     enabled: boolean;
     required_tools: string[];
@@ -95,16 +95,14 @@ export interface HarnessDriftEntry {
 
 export type AppView =
   | "pulse"
-  | "sessions"
   | "wiki"
   | "memory"
-  | "graph"
   | "roadmap"
   | "insights"
+  | "code-analysis"
   | "dreams"
   | "feedback"
   | "design"
-  | "browser"
   | "mcp"
   | "repository"
   | "environment"
@@ -122,6 +120,21 @@ export interface GitFile {
   status: "staged" | "unstaged" | "untracked" | "conflicted" | "deleted" | "renamed";
   diff_target: GitDiffTarget;
   original_path: string | null;
+  /** Lines added, from `git diff --numstat`. `null` for a binary file. */
+  additions: number | null;
+  /** Lines removed. `null` for a binary file. */
+  deletions: number | null;
+}
+
+export interface GitCommit {
+  hash: string;
+  short_hash: string;
+  subject: string;
+  author: string;
+  /** The committer date, in RFC 3339. */
+  date: string;
+  /** The tags that point to the commit. */
+  tags: string[];
 }
 
 export type GitDiffTarget = "staged" | "unstaged" | "untracked" | "conflicted";
@@ -142,6 +155,11 @@ export interface GitDetails {
   owner: string | null;
   repo: string | null;
   files: GitFile[];
+  head_subject: string | null;
+  /** The upstream branch, for example `origin/main`. */
+  upstream: string | null;
+  /** The newest commits of HEAD, newest first. */
+  recent_commits: GitCommit[];
 }
 
 export interface GitHubPullRequest {
@@ -153,6 +171,19 @@ export interface GitHubPullRequest {
   draft: boolean;
   created_at: string;
   updated_at: string;
+  head_branch: string;
+  head_sha: string;
+  /** `null` when the app did not read the reviews (no token). */
+  review_state: "approved" | "changes_requested" | "commented" | "review_required" | null;
+  /** `null` when the app did not read the check runs. */
+  checks: GitHubChecks | null;
+}
+
+export interface GitHubChecks {
+  passed: number;
+  failed: number;
+  pending: number;
+  skipped: number;
 }
 
 export interface GitHubWorkflowRun {

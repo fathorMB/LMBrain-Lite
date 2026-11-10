@@ -1,37 +1,29 @@
 import "./FeedbackView.css";
-import { Icon } from "../Shared/Icon";
 import { useMemo, useState } from "react";
 import { getKitFeedback, saveTextFile } from "../../lib/commands";
-import type { KitFeedbackReport, KitFeedbackNote, KitFeedbackNoteStatus } from "../../types";
+import type { KitFeedbackReport } from "../../types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { RefreshButton } from "../RefreshButton";
-import { CardGrid, PageHeader, PageShell } from "../Shared/PageLayout";
-import { FilterBar, FilterSelect, FilterSearchInput } from "../Shared/FilterBar";
-
-const severityRank: Record<string, number> = {
-  blocking: 5, critical: 4, high: 3, medium: 2, low: 1, info: 0,
-};
-
-function exportFilename(version: string | null): string {
-  const scope = version ? `v${version.replace(/[^a-zA-Z0-9._-]+/g, "_")}` : "all";
-  return `lmbrain-kit-feedback-${scope}.json`;
-}
-
-function feedbackExportContent(report: KitFeedbackReport, version: string | null): string {
-  const notes = version === null
-    ? report.notes
-    : report.notes.filter((note) => note.lmbrain_version === version);
-  const exportedIds = new Set(notes.map((note) => note.id));
-  return JSON.stringify({
-    schema_version: "1",
-    source_report: report.path,
-    scope: version === null ? "all" : "version",
-    lmbrain_version: version,
-    notes,
-    resolutions: (report.resolutions ?? []).filter((event) => exportedIds.has(event.note_id)),
-    note_statuses: (report.note_statuses ?? []).filter((status) => exportedIds.has(status.note_id)),
-  }, null, 2);
-}
+import { Icon } from "../Shared/Icon";
+import { CHIP_ALL, ChipFilter, EmptyState, KpiTile, Skeleton } from "../Viz";
+import { NoteCard, SeverityMatrix, VersionTimeline } from "./FeedbackParts";
+import {
+  CATEGORIES,
+  SEVERITIES,
+  compareVersions,
+  countBy,
+  exportFilename,
+  feedbackExportContent,
+  isSerious,
+  matchesFilter,
+  matrix,
+  resolutionOf,
+  sortNotes,
+  stateOf,
+  statusOf,
+  versionTimeline,
+  type MatrixCell,
+} from "./model";
 
 async function saveFeedbackExport(report: KitFeedbackReport, version: string | null): Promise<boolean> {
   const { save } = await import("@tauri-apps/plugin-dialog");
@@ -44,41 +36,32 @@ async function saveFeedbackExport(report: KitFeedbackReport, version: string | n
   return true;
 }
 
+const ordered = (values: Iterable<string>, known: readonly string[]) =>
+  [...values].sort((a, b) => {
+    const ia = known.indexOf(a);
+    const ib = known.indexOf(b);
+    return (ia < 0 ? known.length : ia) - (ib < 0 ? known.length : ib) || a.localeCompare(b);
+  });
+
+/** Kit Feedback (#45): the problems of LMBrain Lite that the lead recorded. Read-only. */
 export function FeedbackView() {
   const { data: report, loading, error: fetchError, refresh: fetchFeedback } = useAsyncResource(getKitFeedback);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [severity, setSeverity] = useState("all");
-  const [category, setCategory] = useState("all");
-  const [version, setVersion] = useState("all");
   const [exportOpen, setExportOpen] = useState(false);
+  const [severities, setSeverities] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [versions, setVersions] = useState<string[]>([]);
+  const [state, setState] = useState<string>(CHIP_ALL);
   const [query, setQuery] = useState("");
 
   const error = exportError || fetchError;
-
-  const filteredNotes = useMemo(() => {
-    if (!report) return [];
-    return report.notes.filter((note) => {
-      const text = [
-        note.id, note.summary, note.observed_behavior, note.expected_behavior,
-        note.impact, note.workaround, note.suggested_improvement, note.actor
-      ].filter(Boolean).join(" ").toLowerCase();
-
-      return (severity === "all" || note.severity === severity)
-        && (category === "all" || note.category === category)
-        && (version === "all" || note.lmbrain_version === version)
-        && text.includes(query.trim().toLowerCase());
-    }).sort((left, right) => {
-      return (severityRank[right.severity] ?? 0) - (severityRank[left.severity] ?? 0)
-        || right.timestamp.localeCompare(left.timestamp);
-    });
-  }, [report, severity, category, version, query]);
-
-  const categories = Object.keys(report?.counts_by_category ?? {}).sort();
-  const severities = Object.keys(report?.counts_by_severity ?? {}).sort((a, b) =>
-    (severityRank[b] ?? 0) - (severityRank[a] ?? 0)
+  const notes = useMemo(() => report?.notes ?? [], [report]);
+  const statuses = useMemo(() => report?.note_statuses ?? [], [report]);
+  const shown = useMemo(
+    () => sortNotes(notes.filter((note) => matchesFilter(note, statuses, { severities, categories, versions, state, query })), statuses),
+    [notes, statuses, severities, categories, versions, state, query],
   );
-  const versions = [...new Set((report?.notes ?? []).map((note) => note.lmbrain_version).filter(Boolean))]
-    .sort((left, right) => right.localeCompare(left, undefined, { numeric: true, sensitivity: "base" }));
+  const allVersions = [...new Set(notes.map((note) => note.lmbrain_version).filter(Boolean))].sort((a, b) => compareVersions(b, a));
 
   const handleExport = async (selectedVersion: string | null) => {
     if (!report) return;
@@ -91,198 +74,136 @@ export function FeedbackView() {
     }
   };
 
-  return (
-    <PageShell archetype="dense">
-      <PageHeader
-        title="Kit Feedback"
-        description="Evidence-backed observations about LMBrain Lite itself. This view is read-only."
-        actions={<RefreshButton loading={loading} onClick={() => { void fetchFeedback(); }} />}
-      />
+  const toggle = (values: string[], value: string) => (values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  const pickCell = (cell: MatrixCell | null) => {
+    setSeverities(cell ? [cell.severity] : []);
+    setCategories(cell ? [cell.category] : []);
+  };
+  const selectedCell = severities.length === 1 && categories.length === 1 ? { severity: severities[0]!, category: categories[0]! } : null;
 
-      {error && <div role="alert" className="lt-feedback-view-error-style">{error}</div>}
-      {loading && !report && <p role="status" className="lt-feedback-view-muted">Loading kit feedback…</p>}
-
-      {!loading && report && report.total === 0 && (
-        <div className="lt-empty lt-feedback-view-empty">No kit feedback notes found.</div>
-      )}
-
-      {report && report.total > 0 && (
-        <>
-          <div className="lt-feedback-view-1">
-            <button
-              type="button"
-              aria-expanded={exportOpen}
-              aria-controls="feedback-export-options"
-              onClick={() => setExportOpen((open) => !open)}
-              className="lt-btn lt-feedback-view-export-button"
-            >
-              <Icon name="download" size={17} />
-              Export feedback
+  const header = (
+    <header className="lt-fb-head">
+      <div className="lt-fb-notice">
+        <Icon name="visibility" size={14} />
+        <span>Read-only. The lead records a note each time LMBrain Lite does not work as its documents say. Export the notes to send them to the LMBrain Lite team.</span>
+      </div>
+      <div className="lt-fb-actions" role="group" aria-label="Kit Feedback actions">
+        {report && report.total > 0 && (
+          <button type="button" className="lt-btn lt-btn--primary" aria-expanded={exportOpen} aria-controls="feedback-export-options" onClick={() => setExportOpen((open) => !open)}>
+            <Icon name="download" size={15} />
+            Export feedback
+          </button>
+        )}
+        <RefreshButton loading={loading} onClick={() => void fetchFeedback()} />
+      </div>
+      {exportOpen && report && (
+        <section id="feedback-export-options" aria-label="Feedback export options" className="lt-fb-export">
+          <span className="lt-dim">The export has all the notes. It does not use the filters of the page.</span>
+          <button type="button" className="lt-btn" onClick={() => void handleExport(null)}>
+            Download all items
+          </button>
+          {allVersions.map((item) => (
+            <button key={item} type="button" className="lt-btn" onClick={() => void handleExport(item)}>
+              Download v{item}
             </button>
-          </div>
-          {exportOpen && (
-            <section id="feedback-export-options" aria-label="Feedback export options" className="lt-feedback-view-export-options">
-              <span className="lt-feedback-view-muted">Exports use all loaded notes and ignore the current view filters.</span>
-              <button type="button" onClick={() => void handleExport(null)} className="lt-btn lt-feedback-view-export-option-button">
-                Download all items
-              </button>
-              {versions.map((item) => (
-                <button key={item} type="button" onClick={() => void handleExport(item)} className="lt-btn lt-feedback-view-export-option-button">
-                  Download v{item}
-                </button>
-              ))}
-            </section>
-          )}
-
-          <section aria-label="Feedback summary" className="lt-feedback-view-summary-grid">
-            <div className="lt-card lt-card--flat lt-feedback-view-card">
-              <div className="lt-feedback-view-summary-value">{report.total}</div>
-              <div className="lt-feedback-view-muted">Total</div>
-            </div>
-            {Object.entries(report.counts_by_severity).sort((a, b) => (severityRank[b[0]] ?? 0) - (severityRank[a[0]] ?? 0)).map(([label, count]) => (
-              <div key={`sev-${label}`} className="lt-card lt-card--flat lt-feedback-view-card">
-                <div className="lt-feedback-view-summary-value">{count}</div>
-                <div className="lt-feedback-view-muted">{label} (severity)</div>
-              </div>
-            ))}
-            {Object.entries(report.counts_by_category).map(([label, count]) => (
-              <div key={`cat-${label}`} className="lt-card lt-card--flat lt-feedback-view-card">
-                <div className="lt-feedback-view-summary-value">{count}</div>
-                <div className="lt-feedback-view-muted">{label}</div>
-              </div>
-            ))}
-          </section>
-
-          <FilterBar ariaLabel="Feedback filters">
-            <FilterSelect
-              label="Version"
-              ariaLabel="Feedback version"
-              value={version}
-              allLabel="All versions"
-              onChange={setVersion}
-              options={versions.map((item) => ({ value: item, label: `v${item}` }))}
-            />
-            <FilterSelect
-              label="Severity"
-              ariaLabel="Feedback severity"
-              value={severity}
-              allLabel="All"
-              onChange={setSeverity}
-              options={severities}
-            />
-            <FilterSelect
-              label="Category"
-              ariaLabel="Feedback category"
-              value={category}
-              allLabel="All"
-              onChange={setCategory}
-              options={categories}
-            />
-            <FilterSearchInput
-              label="Search"
-              ariaLabel="Search feedback"
-              value={query}
-              onChange={setQuery}
-              placeholder="Search notes…"
-            />
-          </FilterBar>
-
-          {filteredNotes.length === 0 && <div className="lt-empty lt-feedback-view-empty">No feedback matches these filters.</div>}
-
-          {/* Notes expand into multi-paragraph prose, so they get a wider
-              column minimum than the 360px default. */}
-          <CardGrid minColumnWidth={420}>
-            {filteredNotes.map((note) => (
-              <FeedbackNoteCard
-                key={note.id}
-                note={note}
-                status={report?.note_statuses?.find((status) => status.note_id === note.id) ?? null}
-              />
-            ))}
-          </CardGrid>
-        </>
+          ))}
+        </section>
       )}
-    </PageShell>
+    </header>
   );
-}
 
-function FeedbackNoteCard({
-  note,
-  status,
-}: {
-  note: KitFeedbackNote;
-  status: KitFeedbackNoteStatus | null;
-}) {
-  const [expanded, setExpanded] = useState(false);
+  if (!report) {
+    return (
+      <div className="lt-fb">
+        {header}
+        {error ? (
+          <div role="alert" className="lt-critbox">
+            {error}
+          </div>
+        ) : (
+          <Skeleton variant="block" height={120} label="Loading kit feedback" />
+        )}
+      </div>
+    );
+  }
+
+  if (report.total === 0) {
+    return (
+      <div className="lt-fb">
+        {header}
+        {error && (
+          <div role="alert" className="lt-critbox">
+            {error}
+          </div>
+        )}
+        <EmptyState
+          illustration={<Icon name="feedback" size={28} />}
+          title="No kit feedback yet"
+          hint={
+            <>
+              The lead records a note with <code>lmbrain_feedback_record</code> when a tool of LMBrain Lite fails for a correct call, when a kit document is wrong or missing, or when the kit makes a step
+              of the work hard. The notes show up here, with the evidence, and you can export them for the LMBrain Lite team.
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
+  const open = notes.filter((note) => stateOf(note, statuses) === "open");
+  const serious = open.filter((note) => isSerious(note.severity)).length;
+  const affected = new Set(open.map((note) => note.lmbrain_version).filter(Boolean)).size;
+  const grid = matrix(notes);
+  const timeline = versionTimeline(report);
+  const severityCounts = countBy(notes.map((note) => note.severity));
+  const categoryCounts = countBy(notes.map((note) => note.category));
+  const versionCounts = countBy(notes.map((note) => note.lmbrain_version));
 
   return (
-    <div className="lt-card lt-card--flat lt-feedback-view-finding-card">
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="lt-feedback-view-2"
-        aria-expanded={expanded}
-      >
-        <div className="lt-feedback-view-3">
-          <strong className="lt-feedback-view-4">{note.id}</strong>
-          <span className={`lt-pill lt-pill--${["blocking", "critical", "high"].includes(note.severity) ? "crit" : note.severity === "medium" ? "warn" : note.severity === "low" ? "done" : "neutral"}`}>{note.severity}</span>
-          <span className="lt-feedback-view-tag-badge-style">{note.category}</span>
-          <span className="lt-feedback-view-tag-badge-style">v{note.lmbrain_version}</span>
-          {status?.status === "resolved" && (
-            <span className="lt-feedback-view-5">
-              resolved{status.resolved_in ? ` in ${status.resolved_in}` : ""}
-            </span>
-          )}
-          {status?.status === "open" && status.reconfirmed_in.length > 0 && (
-            <span className="lt-feedback-view-6">
-              reconfirmed {status.reconfirmed_in[status.reconfirmed_in.length - 1]}
-            </span>
-          )}
+    <div className="lt-fb">
+      {header}
+      {error && (
+        <div role="alert" className="lt-critbox">
+          {error}
         </div>
-        <div className="lt-feedback-view-7">{note.summary}</div>
-      </button>
+      )}
 
-      {expanded && (
-        <div className="lt-feedback-view-8">
-          <div className="lt-feedback-view-9">
-            <strong className="lt-feedback-view-10">Observed Behavior</strong>
-            <div className="lt-feedback-view-11">{note.observed_behavior}</div>
-          </div>
+      <div className="lt-fb-kpis lt-stagger">
+        <KpiTile label="Open" value={open.length} color={open.length ? "var(--warn)" : "var(--good)"} hint={`of ${report.total} notes`} />
+        <KpiTile label="Resolved" value={notes.length - open.length} color="var(--good)" hint="closed against a release" />
+        <KpiTile label="High severity" value={serious} color={serious ? "var(--crit)" : "var(--good)"} hint="open, blocking or high" />
+        <KpiTile label="Versions affected" value={affected} color="var(--violet)" hint="with open notes" />
+      </div>
 
-          <div className="lt-feedback-view-9">
-            <strong className="lt-feedback-view-10">Expected Behavior</strong>
-            <div className="lt-feedback-view-11">{note.expected_behavior}</div>
-          </div>
+      <div className="lt-fb-grid">
+        <section className="lt-fb-card" aria-label="Severity by category">
+          <div className="lt-fb-label">Severity × category</div>
+          <SeverityMatrix {...grid} selected={selectedCell} onSelect={pickCell} />
+        </section>
+        <section className="lt-fb-card" aria-label="By version">
+          <div className="lt-fb-label">By version</div>
+          <VersionTimeline points={timeline} selected={versions} onSelect={(version) => setVersions((current) => toggle(current, version))} />
+        </section>
+      </div>
 
-          <div className="lt-feedback-view-9">
-            <strong className="lt-feedback-view-10">Impact</strong>
-            <div className="lt-feedback-view-11">{note.impact}</div>
-          </div>
+      <div className="lt-fb-filters">
+        <label className="lt-fb-search">
+          <Icon name="search" size={13} />
+          <input type="search" value={query} placeholder="Search notes…" aria-label="Search feedback" onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        <ChipFilter label="State" value={state} onChange={setState} allLabel="All" allCount={notes.length} options={[{ value: "open", count: open.length }, { value: "resolved", count: notes.length - open.length }]} />
+        <ChipFilter label="Severity" multiple value={severities} onChange={setSeverities} options={ordered(severityCounts.keys(), SEVERITIES).map((value) => ({ value, count: severityCounts.get(value) }))} />
+        <ChipFilter label="Category" multiple value={categories} onChange={setCategories} options={ordered(categoryCounts.keys(), CATEGORIES).map((value) => ({ value, count: categoryCounts.get(value) }))} />
+        <ChipFilter label="Version" multiple value={versions} onChange={setVersions} options={allVersions.map((value) => ({ value, label: `v${value}`, count: versionCounts.get(value) }))} />
+      </div>
 
-          <div className="lt-feedback-view-9">
-            <strong className="lt-feedback-view-10">Evidence</strong>
-            <div className="lt-feedback-view-12">{note.evidence}</div>
-          </div>
-
-          {note.workaround && (
-            <div className="lt-feedback-view-9">
-              <strong className="lt-feedback-view-10">Workaround</strong>
-              <div className="lt-feedback-view-11">{note.workaround}</div>
-            </div>
-          )}
-
-          {note.suggested_improvement && (
-            <div className="lt-feedback-view-9">
-              <strong className="lt-feedback-view-10">Suggested Improvement</strong>
-              <div className="lt-feedback-view-11">{note.suggested_improvement}</div>
-            </div>
-          )}
-
-          <div className="lt-feedback-view-13">
-            <span>Actor: {note.actor}</span>
-            <span>Date: {note.timestamp}</span>
-            {note.related_note && <span>Related: {note.related_note}</span>}
-          </div>
+      {shown.length === 0 ? (
+        <EmptyState compact title="No feedback matches these filters" hint="Clear a chip or a cell of the matrix to see more." />
+      ) : (
+        <div className="lt-fb-notes lt-stagger">
+          {shown.map((note, index) => (
+            <NoteCard key={note.id} note={note} index={index} status={statusOf(note, statuses)} resolution={resolutionOf(note, report.resolutions ?? [])} />
+          ))}
         </div>
       )}
     </div>

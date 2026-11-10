@@ -17,7 +17,8 @@ export type KitFeedbackReport = { schema_version: string, path: string, updated:
 
 export type KitMigrationItem = { path: string, 
 /**
- * `add` when the project does not have the file, `update` when it differs.
+ * `add` when the project does not have the file, `update` when it differs,
+ * `delete` when the kit retired the path.
  */
 action: string, classification: string, description: string, };
 
@@ -91,7 +92,184 @@ export type ProjectDigest = { project: string, kit_version: string, milestones: 
 /**
  * The language contract (0.2.3). Every session reads it first.
  */
-writing_rules: string, };
+writing_rules: string, 
+/**
+ * When to record kit feedback (#45).
+ */
+kit_feedback_rule: string, };
+
+export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
+
+export type CodeCategoryPatterns = { spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
+
+export type CodeTestCounter = { glob: string, pattern: string, };
+
+export type CodeAreasConfig = { schema_version: number, areas: Array<CodeAreaDef>, categories: CodeCategoryPatterns, 
+/**
+ * More test-file patterns, on top of the general rules.
+ */
+test_patterns: Array<string>, test_counters: Array<CodeTestCounter>, 
+/**
+ * Files that the snapshot does not count.
+ */
+exclude: Array<string>, 
+/**
+ * A commit with more files than this number is ignored for the change
+ * coupling.
+ */
+coupling_max_commit_files: number, };
+
+export type CodeTotals = { 
+/**
+ * Code lines of the production files, without their inline tests.
+ */
+prod_code: number, 
+/**
+ * Code lines of the test files and of the inline tests.
+ */
+test_code: number, 
+/**
+ * Comment lines of the production and test files.
+ */
+comment_lines: number, blank_lines: number, spike_code: number, tooling_code: number, 
+/**
+ * Lines of the documents, without the blank lines.
+ */
+docs_lines: number, 
+/**
+ * The production and test files.
+ */
+source_files: number, tests: number, };
+
+export type CodeLanguageRow = { language: string, 
+/**
+ * `prod`, `test`, `spike`, `tooling` or `docs`.
+ */
+category: string, files: number, code: number, comments: number, blanks: number, };
+
+export type CodeLanguageShare = { language: string, code: number, };
+
+export type CodeAreaRow = { id: string, name: string, description: string, files: number, code: number, test_code: number, tests: number, languages: Array<CodeLanguageShare>, };
+
+export type CodeFunction = { name: string, file: string, line: number, lines: number, cognitive: number, cyclomatic: number, maintainability: number, };
+
+export type CodeFile = { path: string, language: string, 
+/**
+ * `prod` or `test`.
+ */
+category: string, area: string | null, 
+/**
+ * Code lines that are not test code. 0 for a test file.
+ */
+code: number, 
+/**
+ * Code lines of a test file, or of the inline tests of a production file.
+ */
+test_code: number, comments: number, tests: number, commits?: number, first_commit?: string, last_commit?: string, functions?: number, max_cognitive?: number, max_cyclomatic?: number, top_functions?: Array<CodeFunction>, };
+
+export type CodePair = { a: string, b: string, shared: number, 
+/**
+ * The shared commits divided by the smaller of the two commit counts.
+ */
+strength: number, };
+
+export type CodeGit = { commits: number, 
+/**
+ * Commits that the coupling ignores because they change too many files.
+ */
+ignored_commits: number, coupling_max_commit_files: number, coupling: Array<CodePair>, };
+
+export type CodeHealth = { acyclicity: number, depth: number, equality: number, redundancy: number, modularity: number, score: number, };
+
+export type CodeDeadFunction = { name: string, file: string, line: number, };
+
+export type CodeAreaMatrix = { areas: Array<string>, counts: Array<Array<number>>, };
+
+export type CodeQuality = { functions: number, cyclomatic_over_15: number, cognitive_over_30: number, median_maintainability: number | null, dead_functions: number, health: CodeHealth, top_functions: Array<CodeFunction>, dead: Array<CodeDeadFunction>, area_matrix: CodeAreaMatrix | null, };
+
+export type CodeDependencies = { 
+/**
+ * `cargo`, `npm`, `python`, `dotnet` or `go`.
+ */
+ecosystem: string, manifests: number, direct: number, 
+/**
+ * Development and build dependencies that are not direct dependencies.
+ */
+dev: number, 
+/**
+ * The resolved packages of the lock file, if there is one.
+ */
+total: number | null, };
+
+export type CodeStatusCount = { status: string, count: number, };
+
+export type CodeMilestones = { statuses: Array<CodeStatusCount>, tasks_total: number, tasks_done: number, tasks_blocked: number, };
+
+export type CodeMetric = { key: string, label: string, value: number, unit: string | null, updated: string, by: string, };
+
+export type CodeSnapshot = { schema_version: number, 
+/**
+ * `full` or `lines`.
+ */
+detail: string, milestone: string | null, commit: string | null, created: string, 
+/**
+ * The identity of the area map that gave the areas of this snapshot.
+ */
+areas_hash: string, unmapped_count: number, 
+/**
+ * Why the snapshot has no quality section.
+ */
+quality_missing: string | null, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
+
+export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
+
+export type CodeSnapshotOutcome = { 
+/**
+ * The files that the call wrote, relative to the workspace root.
+ */
+paths: Array<string>, milestone: string | null, commit: string | null, totals: CodeTotals, unmapped_count: number, 
+/**
+ * The first files with no area.
+ */
+unmapped: Array<string>, quality_missing: string | null, };
+
+export type CodeHistorySkip = { milestone: string, reason: string, };
+
+export type CodeHistoryRebuild = { 
+/**
+ * Milestones whose snapshot was counted again from their commit.
+ */
+rebuilt: Array<string>, 
+/**
+ * Snapshots whose files got their areas from the current area map.
+ */
+remapped: Array<string>, skipped: Array<CodeHistorySkip>, };
+
+export type CodeNoteFocus = { 
+/**
+ * `map`, `growth`, `risk`, `structure` or `coupling`.
+ */
+chapter: string, 
+/**
+ * `area`, `language`, `complexity`, `churn` or `tests`.
+ */
+lens?: string, area?: string, file?: string, function?: string, 
+/**
+ * Two file paths.
+ */
+pair?: Array<string>, };
+
+export type CodeNoteStep = { title: string, body: string, 
+/**
+ * The figure that the step shows, as a short text.
+ */
+figure?: string, focus: CodeNoteFocus, };
+
+export type CodeNote = { 
+/**
+ * `None` for the note of the current snapshot.
+ */
+milestone: string | null, updated: string, by: string, steps: Array<CodeNoteStep>, };
 
 export type EntryOwnership = "absent" | "owned" | "foreign";
 
@@ -115,7 +293,25 @@ db_bytes: number | null,
 /**
  * The last change of the main index database, RFC 3339.
  */
-db_modified: string | null, };
+db_modified: string | null, 
+/**
+ * The number of symbols in the index. `None` when the index cannot be read.
+ */
+nodes: number | null, 
+/**
+ * The number of relations between the symbols.
+ */
+edges: number | null, 
+/**
+ * The number of indexed files.
+ */
+files: number | null, 
+/**
+ * The last change in the working tree, RFC 3339: the newest of the HEAD
+ * commit and the files that git reports as changed. The index is fresh
+ * when it is newer than this time.
+ */
+tree_modified: string | null, };
 
 export type CodeIndexSettings = { 
 /**
@@ -149,74 +345,103 @@ export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null,
  */
 entry: EntryOwnership, last_sync: string | null, last_error: string | null, job_started: string | null, };
 
-export type SubagentTier = "implementation" | "mechanical" | "research";
+export type McpRegistrationState = "registered" | "degraded" | "missing";
 
-export type SubagentState = "pending" | "dispatched" | "declined" | "closed";
+export type McpHostFileState = "written" | "failed" | "drifted";
 
-export type ReworkRoute = "live" | "resumed" | "fresh";
+export type McpHostRegistration = { 
+/**
+ * `claude-code` or `codex`.
+ */
+host: string, 
+/**
+ * The registration file, relative to the workspace root.
+ */
+file: string, state: McpHostFileState, 
+/**
+ * Why the state is not `written`.
+ */
+detail: string | null, };
 
-export type SubagentRequest = { id: string, 
+export type McpConnection = { pid: number, 
 /**
- * `M-NN` or `M-NN/T-NN`.
+ * `claude-code`, `codex`, or `unknown`.
  */
-task: string, title: string, 
+host: string, 
 /**
- * The `sub:<name>` the session is labelled with and the sub-agent logs as.
+ * The name and version that the client gave in `initialize`.
  */
-name: string, tier: SubagentTier, state: SubagentState, created: string, updated: string, by: string, 
+client_name: string | null, client_version: string | null, 
 /**
- * Workspace-relative paths the sub-agent may touch.
+ * Start of the sidecar, in seconds since the Unix epoch.
  */
-files: Array<string>, brief: string, done_when: string, 
+started: number, last_tool: string | null, 
 /**
- * The operator confirmed the dispatch while every slot was taken; the app
- * opens the session on its own once one frees.
+ * Time of the last recorded tool call, in seconds since the Unix epoch.
  */
-queued: boolean, 
+last_call: number | null, };
+
+export type McpStatus = { registration: McpRegistrationState, 
 /**
- * LMBrain session id that served the request, once dispatched.
+ * The command in the two registration files.
  */
-session_id: string | null, host: string | null, 
+command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>, 
 /**
- * The model the tier resolved to (or the operator chose), once dispatched
- * or queued. Informational for the lead; never a string it supplied.
+ * Each registration problem as one sentence, for the tooltip.
  */
-model: string | null, declined_reason: string | null, closed_reason: string | null, 
+problems: Array<string>, connections: Array<McpConnection>, };
+
+export type McpToolParameter = { name: string, 
 /**
- * The host's own session id, assigned by the app at launch (#22). Route 2
- * of a rework resumes it after the LMBrain session is gone.
+ * A short form of the type, for example `string`, `integer 1–200`,
+ * `open | done | blocked` or `object[]`.
  */
-host_session_id: string | null, 
+kind: string, required: boolean, description: string | null, };
+
+export type KitRelease = { 
 /**
- * The earlier request this one reworks (#22). Rework goes back to the
- * sub-agent that did the work.
+ * The version, for example `1.0.0`.
  */
-rework_of: string | null, 
+version: string, 
 /**
- * How a rework reached its sub-agent: `live` (into the running session),
- * `resumed` (the host reopened its own session), or `fresh` (a new
- * session that had to be told everything).
+ * The date of the heading, for example `2026-11-09`.
  */
-route: ReworkRoute | null, 
+date: string | null, 
 /**
- * Set on every dispatched rework: `false` means the sub-agent does not
- * remember the previous attempt and the lead must restate what matters.
+ * One Markdown item for each change.
  */
-context_reused: boolean | null, 
+changes: Array<string>, };
+
+export type McpToolEntry = { name: string, category: string, description: string, 
 /**
- * The sub-agent logged a `report`; the session stays open for review.
+ * The parameters of the input schema: the required ones first, then by name.
  */
-awaiting_review: boolean, 
+parameters: Array<McpToolParameter>, 
 /**
- * The git worktree the sub-agent was given (#18), by the name git
- * registers; `None` when it works in the main tree. A rework goes back
- * into the same worktree.
+ * True when the tool writes: each tool that writes accepts `by`.
  */
-worktree: string | null, 
+writes: boolean, };
+
+export type McpServerWriter = "app" | "operator";
+
+export type McpServerEntry = { name: string, 
 /**
- * The operator asked for a dedicated worktree while the request queued.
+ * `claude-code` or `codex`: the host that reads `file`.
  */
-worktree_requested: boolean, path: string, malformed: boolean, };
+host: string, 
+/**
+ * The registration file, relative to the root of the workspace.
+ */
+file: string, 
+/**
+ * The command, or the URL of a remote server. Empty when the entry has
+ * neither.
+ */
+command: string, args: Array<string>, written_by: McpServerWriter, 
+/**
+ * Why the app wrote the entry. `None` for an entry of the operator.
+ */
+purpose: string | null, };
 
 export type ActorCount = { 
 /**
@@ -301,19 +526,36 @@ export type Cadence = { last_entry: string | null, hours_since_last: number | nu
  */
 enough: boolean, };
 
-export type Count = { key: string, count: number, };
-
-export type DelegationReport = { total: number, by_state: Array<Count>, by_tier: Array<Count>, by_host: Array<Count>, reworks: number, context_not_reused: number, };
-
-export type WorktreeReport = { requests_in_worktrees: number, distinct_worktrees: number, requests_total: number, };
-
 export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number, 
 /**
  * One line per exclusion, naming the metric and the count.
  */
 notes: Array<string>, };
 
-export type InsightsData = { generated_at: string, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, delegation: DelegationReport | null, worktrees: WorktreeReport | null, reliability: Reliability, };
+export type RangeTotals = { 
+/**
+ * Timestamped log entries in the range.
+ */
+entries: number, 
+/**
+ * Days with at least one entry.
+ */
+active_days: number, 
+/**
+ * Milestones done in the range with a lead time.
+ */
+done_milestones: number, median_lead_days: number | null, };
+
+export type InsightsData = { generated_at: string, 
+/**
+ * The range in days of the activity, the actor split and the lead time.
+ * `None`: the whole history. Stuck items and cadence are always now.
+ */
+range_days: number | null, totals: RangeTotals, 
+/**
+ * The totals of the range just before this one. `None` without a range.
+ */
+previous: RangeTotals | null, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
 
 export type Skill = { id: string, title: string, 
 /**
@@ -323,9 +565,41 @@ status: string, kind: string | null, risk: string | null, applies_to: Array<stri
 
 export type DesignMockupKind = "package" | "html-file";
 
-export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind, modified: string | null, size: bigint, summary: string | null, manifest_title: string | null, manifest_description: string | null, has_manifest: boolean, has_readme: boolean, };
+export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind, 
+/**
+ * The age of the last change, for example `2d 3h 10m ago`.
+ */
+modified: string | null, 
+/**
+ * The time of the last change of a file of the mockup, in RFC 3339.
+ */
+modified_at: string | null, size: number, file_count: number, summary: string | null, manifest_title: string | null, manifest_description: string | null, 
+/**
+ * The manifest `group`: mockups with the same group are variants of one decision.
+ */
+group: string | null, 
+/**
+ * The colour themes that the mockup supports: `light`, `dark`, or none.
+ */
+themes: Array<string>, has_manifest: boolean, has_readme: boolean, };
 
 export type DesignMockupHtml = { path: string, content: string, };
+
+export type DesignMockupFile = { 
+/**
+ * The path relative to the mockup folder.
+ */
+path: string, size: number, };
+
+export type DesignMockupDetails = { path: string, 
+/**
+ * The manifest as formatted JSON, or the raw text when it is not valid JSON.
+ */
+manifest: string | null, manifest_valid: boolean, readme: string | null, files: Array<DesignMockupFile>, 
+/**
+ * True when the package has more files than `files` shows.
+ */
+files_truncated: boolean, };
 
 export type FileContent = { path: string, content: string, size: bigint, modified: string, };
 
@@ -339,81 +613,7 @@ export type GitInfo = { branch: string | null, is_clean: boolean | null, current
 
 export type ParsedDocument = { path: string, frontmatter: Record<string, unknown>, body: string, wikilinks: Array<string>, diagnostics: Array<string>, malformed: boolean, };
 
-export type AgentHost = "claude" | "diorama";
-
-export type ClaudeModel = "opus" | "sonnet" | "haiku";
-
-export type ModelRoute = "native" | "ollama";
-
-export type SessionStatus = "running" | "exited";
-
-export type SessionStartRequest = { host: AgentHost, route: ModelRoute, 
-/**
- * The Ollama model on the Ollama route.
- */
-model: string | null, 
-/**
- * The Claude model on the native route; `None` leaves the host's default.
- */
-claude_model: ClaudeModel | null, label: string | null, 
-/**
- * A linked git worktree to run in, by the name git registers (#18). The
- * path is resolved through git's registry, never taken from the client.
- */
-worktree: string | null, };
-
-export type SessionInfo = { id: string, label: string, host: AgentHost, route: ModelRoute, 
-/**
- * The model the session runs on, for display: the Ollama model or the
- * Claude alias. `None` when the host's default is in use.
- */
-model: string | null, status: SessionStatus, exit_code: number | null, 
-/**
- * The sub-agent request (`SA-NN`) this session was dispatched for, if any.
- */
-subagent_request: string | null, 
-/**
- * The host's own session id, assigned by the app at launch (#22). Claude
- * Code stores its sessions itself, so this survives the LMBrain session.
- */
-host_session_id: string | null, 
-/**
- * The worktree the session runs in (#18); `None` for the main tree. A
- * session on another tree must never look like one on the main tree.
- */
-worktree: string | null, };
-
-export type SessionOutputPayload = { id: string, data: string, };
-
-export type SessionExitPayload = { id: string, code: number | null, };
-
-export type OllamaModel = { name: string, cloud: boolean, capabilities: Array<string>, };
-
-export type DispatchTarget = { "host": "claude", model: ClaudeModel, } | { "host": "diorama" };
-
-export type SubagentSettings = { max_concurrent: number, };
-
-export type SubagentDispatchOutcome = { request: SubagentRequest, session_id: string | null, queued: boolean, detail: string, };
-
-export type BrowserState = "not-started" | "starting" | "running" | "stopped";
-
-export type NavigationEntry = { at: string, url: string, title: string, };
-
-export type BrowserStatus = { state: BrowserState, 
-/**
- * Why it is in that state, when that is worth saying.
- */
-reason: string | null, url: string | null, title: string | null, history: Array<NavigationEntry>, headed: boolean, 
-/**
- * The workspace the browser belongs to, when running.
- */
-workspace: string | null, };
-
-export type BrowserFramePayload = { 
-/**
- * Base64 JPEG, straight from CDP.
- */
-data: string, width: number, height: number, };
+export type AgentHost = "claude" | "codex";
 
 export type StatusCount = { status: string, count: number, };
 
@@ -427,11 +627,83 @@ export type WikiPage = { path: string, name: string, content_html: string, front
 
 export type WikiTree = { root: WikiNode, };
 
+export type WikiBacklink = { source: string, source_name: string, sentence: string, };
+
+export type WikiDocument = { 
+/**
+ * The path from the workspace root, as in the tree: `.lmbrain-lite/knowledge/x.md`.
+ */
+path: string, 
+/**
+ * The file name without `.md`: the name that a wikilink uses.
+ */
+name: string, 
+/**
+ * The folder under the kit, empty for a root document.
+ */
+folder: string, 
+/**
+ * The modification time of the file, local `YYYY-MM-DDTHH:MM`.
+ */
+modified: string | null, 
+/**
+ * The author and time of the newest log line that names the file.
+ */
+changed_by: string | null, changed_at: string | null, 
+/**
+ * The first paragraph, as plain text.
+ */
+excerpt: string, words: number, 
+/**
+ * The wikilink targets of the document, without alias and heading.
+ */
+links: Array<string>, backlinks: Array<WikiBacklink>, };
+
+export type WikiOverview = { 
+/**
+ * Newest first.
+ */
+documents: Array<WikiDocument>, };
+
 export type KitHealth = "ok" | "warn" | "none";
 
 export type KitMigrationStatus = "up-to-date" | "migration-available" | "project-newer-than-app" | "unknown-project-version" | "unknown-bundled-version" | "migration-guidance-missing";
 
 export type WorkspaceSummary = { path: string, name: string, health: KitHealth, last_opened: string, branch: string | null, is_clean: boolean | null, };
+
+export type WorkspaceCard = { path: string, 
+/**
+ * False when the folder does not exist any more.
+ */
+exists: boolean, 
+/**
+ * True when the folder has a `.lmbrain-lite/` directory.
+ */
+has_kit: boolean, 
+/**
+ * The app fills the git fields; the core does not run git.
+ */
+branch: string | null, is_clean: boolean | null, active_milestone: Milestone | null, 
+/**
+ * The log lines of each day, oldest first. The last item is `today`.
+ */
+activity: Array<number>, 
+/**
+ * The newest log lines, newest first.
+ */
+recent_log: Array<LogEntry>, 
+/**
+ * The diagnostics with severity warning or error.
+ */
+diagnostics: Array<Diagnostic>, 
+/**
+ * The newest milestone snapshot of the code, when there is one.
+ */
+code: CodeSnapshotHead | null, 
+/**
+ * The production lines that the newest snapshot added to the snapshot before it.
+ */
+code_lines_added: number | null, };
 
 export type FamilyCount = { family: string, count: number, 
 /**
@@ -472,28 +744,12 @@ export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams
 
 export type HarnessProbeState = "installed" | "missing" | "error";
 
-export type BinarySource = "path" | "configured";
-
-export type HarnessSettings = { 
-/**
- * An absolute path to the Diorama executable. `None` means "resolve it
- * on `PATH`", which is the fallback whenever it resolves there.
- */
-diorama_bin: string | null, };
-
 export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, 
 /**
  * Whether the app can run the harness's own updater. Claude Code has
- * `claude update`; Diorama is a wheel `pip` owns, so the app probes and
- * reports it but never updates it, and says so instead of offering a
- * button that cannot work (#20).
+ * `claude update`.
  */
-self_updatable: boolean, 
-/**
- * How the executable was resolved: the path the operator configured for
- * this machine, or `PATH`. `None` when nothing resolved (#20).
- */
-binary_source: BinarySource | null, };
+self_updatable: boolean, };
 
 export type HarnessUpdateRequest = { host: AgentHost, };
 

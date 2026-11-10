@@ -129,6 +129,7 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
 
     let roadmap = lite::read_roadmap(root);
     out.extend(roadmap.diagnostics.iter().cloned());
+    out.extend(crate::codebase::codebase_diagnostics(root));
 
     let memories = crate::memory::list_memories(root);
     let mut identities: BTreeMap<String, Vec<&crate::memory::ProjectMemory>> = BTreeMap::new();

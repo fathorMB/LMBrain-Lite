@@ -5,100 +5,29 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
-
-use crate::commands::sessions::command_on_path;
-use crate::models::harness::{HarnessProbeState, HarnessStatus, HarnessUpdateResult};
-use crate::models::session::AgentHost;
+use crate::commands::process::command_on_path;
+use crate::models::harness::{AgentHost, HarnessProbeState, HarnessStatus, HarnessUpdateResult};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_CAPTURE_BYTES: usize = 64 * 1024;
 
-/// Machine-local harness preferences, like the other settings: kept beside
-/// them in the app data directory and never written into the kit.
-///
-/// `diorama_bin` exists because Diorama is installed into a virtual
-/// environment and is frequently not on `PATH` (#20). It is a path the
-/// operator sets once for the machine, not a field passed per session — the
-/// 0.1.x `codex_bin` mistake #19 removed.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
-pub struct HarnessSettings {
-    /// An absolute path to the Diorama executable. `None` means "resolve it
-    /// on `PATH`", which is the fallback whenever it resolves there.
-    #[serde(default)]
-    pub diorama_bin: Option<String>,
-}
-
 #[derive(Clone)]
 pub struct HarnessManager {
     updating: Arc<Mutex<Option<AgentHost>>>,
-    settings: Arc<Mutex<HarnessSettings>>,
-    path: Arc<PathBuf>,
+}
+
+impl Default for HarnessManager {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl HarnessManager {
-    /// Reads the stored preferences. A missing or damaged file is ordinary:
-    /// the defaults stand, and PATH is where Diorama is looked for.
-    pub fn initialize(app_data_dir: &Path) -> Result<Self, String> {
-        let directory = app_data_dir.join("lmbrain");
-        std::fs::create_dir_all(&directory)
-            .map_err(|error| format!("Cannot create settings directory: {error}"))?;
-        let path = directory.join("harnesses.json");
-        let settings = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|content| serde_json::from_str::<HarnessSettings>(&content).ok())
-            .unwrap_or_default();
-        Ok(Self {
+    pub fn new() -> Self {
+        Self {
             updating: Arc::new(Mutex::new(None)),
-            settings: Arc::new(Mutex::new(settings)),
-            path: Arc::new(path),
-        })
-    }
-
-    pub fn settings(&self) -> HarnessSettings {
-        self.settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    /// Sets, or clears with an empty value, the configured Diorama path.
-    ///
-    /// A path is accepted only if it is absolute and is a file that exists
-    /// now: a typo is worth saying at the moment it is made, where the
-    /// operator can fix it. A path that stops resolving *later* is not an
-    /// error here — the probe reports it, with the path it tried.
-    pub fn set_diorama_bin(&self, value: Option<String>) -> Result<HarnessSettings, String> {
-        let cleaned = value
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned);
-        if let Some(candidate) = cleaned.as_deref() {
-            let path = Path::new(candidate);
-            if !path.is_absolute() {
-                return Err(format!(
-                    "The Diorama path must be absolute; `{candidate}` is relative"
-                ));
-            }
-            if !path.is_file() {
-                return Err(format!("No file at `{candidate}`"));
-            }
         }
-        let mut settings = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        settings.diorama_bin = cleaned;
-        let snapshot = settings.clone();
-        drop(settings);
-        let serialized = serde_json::to_string_pretty(&snapshot)
-            .map_err(|error| format!("Cannot serialize harness settings: {error}"))?;
-        std::fs::write(self.path.as_path(), serialized)
-            .map_err(|error| format!("Cannot write harness settings: {error}"))?;
-        Ok(snapshot)
     }
 
     pub fn try_begin(&self, host: &AgentHost) -> Result<HarnessUpdateLease, String> {
@@ -135,21 +64,19 @@ impl Drop for HarnessUpdateLease {
     }
 }
 
-pub fn probe_all(settings: &HarnessSettings) -> Vec<HarnessStatus> {
-    [AgentHost::Claude, AgentHost::Diorama]
+pub fn probe_all() -> Vec<HarnessStatus> {
+    [AgentHost::Claude, AgentHost::Codex]
         .into_iter()
-        .map(|host| probe_harness(&host, settings))
+        .map(|host| probe_harness(&host))
         .collect()
 }
 
-pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessStatus {
+pub fn probe_harness(host: &AgentHost) -> HarnessStatus {
     let probed_at = chrono::Local::now().to_rfc3339();
     let (install_url, install_command) = install_guidance(host);
-    let (executable, source) = match resolve_harness(host, settings) {
-        Resolution::Found { executable, source } => (executable, source),
-        // Not found is `missing`, never `error`, and it says where it looked:
-        // a configured path that no longer resolves is the operator's to fix,
-        // and they cannot fix what the app will not name (#20).
+    let executable = match resolve_harness(host) {
+        Resolution::Found { executable } => executable,
+        // Not found is `missing`, never `error`, and it says where it looked.
         Resolution::Missing { detail } => {
             return HarnessStatus {
                 host: host.clone(),
@@ -162,7 +89,6 @@ pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessSta
                 install_url: install_url.into(),
                 install_command: install_command.into(),
                 self_updatable: update_args(host).is_some(),
-                binary_source: None,
             };
         }
     };
@@ -186,12 +112,10 @@ pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessSta
                     install_url: install_url.into(),
                     install_command: install_command.into(),
                     self_updatable: update_args(host).is_some(),
-                    binary_source: Some(source),
                 },
                 None => error_status(
                     host,
                     executable,
-                    source,
                     probed_at,
                     install_url,
                     install_command,
@@ -205,7 +129,6 @@ pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessSta
         Ok(output) => error_status(
             host,
             executable,
-            source,
             probed_at,
             install_url,
             install_command,
@@ -222,7 +145,6 @@ pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessSta
         Err(error) => error_status(
             host,
             executable,
-            source,
             probed_at,
             install_url,
             install_command,
@@ -231,17 +153,14 @@ pub fn probe_harness(host: &AgentHost, settings: &HarnessSettings) -> HarnessSta
     }
 }
 
-pub fn update_harness(
-    host: &AgentHost,
-    settings: &HarnessSettings,
-) -> Result<HarnessUpdateResult, String> {
+pub fn update_harness(host: &AgentHost) -> Result<HarnessUpdateResult, String> {
     let Some(args) = update_args(host) else {
         return Err(format!(
             "{} is not updated by LMBrain Lite; update it where it was installed",
             harness_label(host)
         ));
     };
-    let before = probe_harness(host, settings);
+    let before = probe_harness(host);
     if before.state != HarnessProbeState::Installed {
         return Err(format!(
             "{} cannot be updated because its installation is not ready",
@@ -255,7 +174,7 @@ pub fn update_harness(
             .ok_or_else(|| "Installed harness has no executable path".to_string())?,
     );
     let output = run_process(&executable, args, UPDATE_TIMEOUT)?;
-    let after = probe_harness(host, settings);
+    let after = probe_harness(host);
     let (success, already_current) =
         update_outcome(output.exit_code, output.timed_out, &before, &after);
     Ok(HarnessUpdateResult {
@@ -281,17 +200,6 @@ fn update_outcome(
     (success, success && before.version == after.version)
 }
 
-pub fn active_session_error(host: &AgentHost, running: &[String]) -> Option<String> {
-    if running.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Close the running {} session(s) before updating: {}",
-        harness_label(host),
-        running.join(", ")
-    ))
-}
-
 #[derive(Debug)]
 pub(crate) struct ProcessOutput {
     pub(crate) exit_code: Option<i32>,
@@ -303,24 +211,14 @@ pub(crate) struct ProcessOutput {
 /// Harness self-updates run outside the workspace, deliberately: nothing an
 /// updater does belongs to a project.
 fn run_process(program: &Path, args: &[&str], timeout: Duration) -> Result<ProcessOutput, String> {
-    run_process_in(program, args, timeout, user_home().as_deref())
-}
-
-/// The same bounded, captured run, in a directory the caller chooses. A
-/// preflight is about a workspace, so it runs in that workspace (#20).
-pub(crate) fn run_process_in(
-    program: &Path,
-    args: &[&str],
-    timeout: Duration,
-    cwd: Option<&Path>,
-) -> Result<ProcessOutput, String> {
+    let cwd = user_home();
     let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(directory) = cwd {
+    if let Some(directory) = cwd.as_deref() {
         command.current_dir(directory);
     }
     configure_process_group(&mut command);
@@ -350,7 +248,9 @@ pub(crate) fn run_process_in(
     })
 }
 
-pub(crate) fn spawn_bounded_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
+pub(crate) fn spawn_bounded_reader<R: Read + Send + 'static>(
+    mut reader: R,
+) -> mpsc::Receiver<Vec<u8>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut captured = Vec::new();
@@ -436,86 +336,40 @@ pub(crate) fn terminate_process_tree(child: &mut std::process::Child) {
 /// the sentence the operator reads, so the reason is decided once, here, by
 /// the code that did the looking.
 pub enum Resolution {
-    Found {
-        executable: PathBuf,
-        source: BinarySource,
-    },
-    Missing {
-        detail: String,
-    },
+    Found { executable: PathBuf },
+    Missing { detail: String },
 }
 
-/// Which of the two resolution routes produced the executable. It is reported,
-/// not merely used: an operator whose configured venv path is ignored in
-/// favour of an older install on `PATH` has to be able to see that (#20).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum BinarySource {
-    /// Resolved from `PATH`.
-    Path,
-    /// The path the operator configured for this machine.
-    Configured,
-}
-
-/// Resolves a harness executable. Claude Code lives on `PATH`. Diorama is
-/// installed into a virtual environment and frequently is not, so an explicit
-/// configured path wins when it is set, and `PATH` is the fallback — never
-/// `PATH` faith alone (#20).
-pub fn resolve_harness(host: &AgentHost, settings: &HarnessSettings) -> Resolution {
+/// Resolves a harness executable on `PATH`.
+pub fn resolve_harness(host: &AgentHost) -> Resolution {
     match host {
         AgentHost::Claude => match command_on_path("claude") {
-            Some(executable) => Resolution::Found {
-                executable,
-                source: BinarySource::Path,
-            },
+            Some(executable) => Resolution::Found { executable },
             None => Resolution::Missing {
                 detail: "`claude` was not found on PATH".into(),
             },
         },
-        AgentHost::Diorama => match settings.diorama_bin.as_deref() {
-            Some(configured) => {
-                let path = PathBuf::from(configured);
-                if path.is_file() {
-                    Resolution::Found {
-                        executable: path,
-                        source: BinarySource::Configured,
-                    }
-                } else {
-                    Resolution::Missing {
-                        detail: format!(
-                            "The configured Diorama path no longer resolves: `{configured}`"
-                        ),
-                    }
-                }
-            }
-            None => match command_on_path("diorama") {
-                Some(executable) => Resolution::Found {
-                    executable,
-                    source: BinarySource::Path,
-                },
-                None => Resolution::Missing {
-                    detail: "`diorama` was not found on PATH. Diorama usually lives in a virtual environment: set its path in Settings.".into(),
-                },
+        AgentHost::Codex => match command_on_path("codex") {
+            Some(executable) => Resolution::Found { executable },
+            None => Resolution::Missing {
+                detail: "`codex` was not found on PATH".into(),
             },
         },
     }
 }
 
 /// The harness's own updater, when the app is allowed to run it. `None` means
-/// the app never updates this harness: Diorama ships as a wheel `pip` owns, so
-/// LMBrain Lite probes and reports it and leaves updating to whoever installed
-/// it (#20).
+/// the app never updates this harness.
 fn update_args(host: &AgentHost) -> Option<&'static [&'static str]> {
     match host {
-        AgentHost::Claude => Some(&["update"]),
-        AgentHost::Diorama => None,
+        AgentHost::Claude | AgentHost::Codex => Some(&["update"]),
     }
 }
 
 fn harness_label(host: &AgentHost) -> &'static str {
     match host {
         AgentHost::Claude => "Claude Code",
-        AgentHost::Diorama => "Diorama",
+        AgentHost::Codex => "Codex",
     }
 }
 
@@ -525,9 +379,9 @@ fn install_guidance(host: &AgentHost) -> (&'static str, &'static str) {
             "https://docs.anthropic.com/en/docs/claude-code/getting-started",
             "npm install -g @anthropic-ai/claude-code",
         ),
-        AgentHost::Diorama => (
-            "https://github.com/fathorMB/Diorama",
-            "pip install --upgrade diorama",
+        AgentHost::Codex => (
+            "https://github.com/openai/codex#installing-and-running-codex-cli",
+            "npm install -g @openai/codex",
         ),
     }
 }
@@ -535,7 +389,6 @@ fn install_guidance(host: &AgentHost) -> (&'static str, &'static str) {
 fn error_status(
     host: &AgentHost,
     executable: PathBuf,
-    source: BinarySource,
     probed_at: String,
     install_url: &str,
     install_command: &str,
@@ -552,7 +405,6 @@ fn error_status(
         install_url: install_url.into(),
         install_command: install_command.into(),
         self_updatable: update_args(host).is_some(),
-        binary_source: Some(source),
     }
 }
 
@@ -589,11 +441,9 @@ fn user_home() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::{
-        active_session_error, install_guidance, parse_version, resolve_harness, run_process,
-        truncate_text, update_args, update_outcome, BinarySource, HarnessManager, HarnessProbeState,
-        HarnessSettings, HarnessStatus, Resolution, MAX_CAPTURE_BYTES,
+        install_guidance, parse_version, run_process, truncate_text, update_args, update_outcome,
+        AgentHost, HarnessManager, HarnessProbeState, HarnessStatus, MAX_CAPTURE_BYTES,
     };
-    use crate::models::session::AgentHost;
     use std::time::Duration;
 
     #[test]
@@ -602,7 +452,7 @@ mod tests {
             parse_version("2.1.206 (Claude Code)"),
             Some("2.1.206".into())
         );
-        assert_eq!(parse_version("some-cli 0.144.1"), Some("0.144.1".into()));
+        assert_eq!(parse_version("codex-cli 0.144.1"), Some("0.144.1".into()));
         assert_eq!(parse_version("0.79.10"), Some("0.79.10".into()));
         assert_eq!(parse_version("not a version"), None);
     }
@@ -610,111 +460,25 @@ mod tests {
     #[test]
     fn updater_arguments_are_fixed_and_host_specific() {
         assert_eq!(update_args(&AgentHost::Claude), Some(&["update"][..]));
-    }
-
-    #[test]
-    fn diorama_is_probed_but_never_updated_by_the_app() {
-        assert_eq!(update_args(&AgentHost::Diorama), None);
-        let error =
-            super::update_harness(&AgentHost::Diorama, &HarnessSettings::default()).unwrap_err();
-        assert!(
-            error.contains("not updated by LMBrain Lite"),
-            "unexpected refusal: {error}"
-        );
-    }
-
-    #[test]
-    fn the_configured_diorama_path_wins_and_a_stale_one_is_reported_with_the_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let binary = dir.path().join(if cfg!(windows) {
-            "diorama.exe"
-        } else {
-            "diorama"
-        });
-        std::fs::write(&binary, "").unwrap();
-        let configured = HarnessSettings {
-            diorama_bin: Some(binary.to_string_lossy().into_owned()),
-        };
-        let Resolution::Found { executable, source } =
-            resolve_harness(&AgentHost::Diorama, &configured)
-        else {
-            panic!("a configured path that exists must resolve");
-        };
-        assert_eq!(executable, binary);
-        assert_eq!(source, BinarySource::Configured);
-
-        // A path that stops resolving is missing, and says which path: the
-        // operator cannot fix what the app will not name.
-        std::fs::remove_file(&binary).unwrap();
-        let status = super::probe_harness(&AgentHost::Diorama, &configured);
-        assert_eq!(status.state, HarnessProbeState::Missing);
-        assert!(status.executable.is_none());
-        let detail = status.detail.unwrap();
-        assert!(
-            detail.contains(&binary.to_string_lossy().into_owned()),
-            "the tried path must be named: {detail}"
-        );
-
-        // Unset, the harness is looked for on PATH and says so when it is not
-        // there, rather than blaming a path nobody configured.
-        if let Resolution::Missing { detail } =
-            resolve_harness(&AgentHost::Diorama, &HarnessSettings::default())
-        {
-            assert!(detail.contains("PATH"), "{detail}");
-        }
-    }
-
-    #[test]
-    fn a_configured_path_must_be_absolute_and_exist_and_an_empty_value_clears_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let manager = HarnessManager::initialize(dir.path()).unwrap();
-        assert!(manager.settings().diorama_bin.is_none());
-
-        let relative = manager.set_diorama_bin(Some("diorama".into())).unwrap_err();
-        assert!(relative.contains("absolute"), "{relative}");
-        let absent = dir.path().join("nowhere.exe");
-        let missing = manager
-            .set_diorama_bin(Some(absent.to_string_lossy().into_owned()))
-            .unwrap_err();
-        assert!(
-            missing.contains(&absent.to_string_lossy().into_owned()),
-            "{missing}"
-        );
-
-        let binary = dir.path().join("diorama.exe");
-        std::fs::write(&binary, "").unwrap();
-        let saved = manager
-            .set_diorama_bin(Some(format!("  {}  ", binary.display())))
-            .unwrap();
-        assert_eq!(
-            saved.diorama_bin.as_deref(),
-            Some(binary.to_string_lossy().as_ref())
-        );
-        // The preference is machine-local and survives a restart.
-        let reopened = HarnessManager::initialize(dir.path()).unwrap();
-        assert_eq!(reopened.settings().diorama_bin, saved.diorama_bin);
-
-        assert!(manager
-            .set_diorama_bin(Some("   ".into()))
-            .unwrap()
-            .diorama_bin
-            .is_none());
+        assert_eq!(update_args(&AgentHost::Codex), Some(&["update"][..]));
     }
 
     #[test]
     fn update_manager_serializes_mutations_and_releases_lease() {
-        let dir = tempfile::tempdir().unwrap();
-        let manager = HarnessManager::initialize(dir.path()).unwrap();
+        let manager = HarnessManager::new();
         let lease = manager.try_begin(&AgentHost::Claude).unwrap();
         assert!(manager.try_begin(&AgentHost::Claude).is_err());
+        assert!(manager.try_begin(&AgentHost::Codex).is_err());
         drop(lease);
         assert!(manager.try_begin(&AgentHost::Claude).is_ok());
     }
 
     #[test]
     fn install_guidance_never_uses_elevation() {
-        let (_, command) = install_guidance(&AgentHost::Claude);
-        assert!(!command.contains("sudo"));
+        for host in [AgentHost::Claude, AgentHost::Codex] {
+            let (_, command) = install_guidance(&host);
+            assert!(!command.contains("sudo"));
+        }
     }
 
     #[test]
@@ -750,16 +514,6 @@ mod tests {
             update_outcome(Some(0), false, &before, &failed_probe),
             (false, false)
         );
-    }
-
-    #[test]
-    fn active_session_gate_is_host_specific_and_actionable() {
-        assert!(active_session_error(&AgentHost::Claude, &[]).is_none());
-        let error =
-            active_session_error(&AgentHost::Claude, &["Review work".into(), "Debug".into()])
-                .unwrap();
-        assert!(error.contains("Claude Code"));
-        assert!(error.contains("Review work, Debug"));
     }
 
     #[test]
@@ -824,7 +578,7 @@ mod tests {
     #[test]
     #[ignore = "manual read-only smoke test for operator-installed harnesses"]
     fn probes_operator_installed_harnesses() {
-        let statuses = super::probe_all(&HarnessSettings::default());
+        let statuses = super::probe_all();
         assert_eq!(statuses.len(), 2);
         for status in statuses {
             eprintln!(
@@ -847,7 +601,6 @@ mod tests {
             install_url: "https://example.com".into(),
             install_command: "install".into(),
             self_updatable: true,
-            binary_source: Some(BinarySource::Path),
         }
     }
 }

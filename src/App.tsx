@@ -3,17 +3,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
 import { useWorkspace } from "./hooks/useWorkspace";
 import { AppShell } from "./components/Layout/AppShell";
-import { resolveOpenSessions, routeWindowCloseRequest } from "./lib/windowClose";
+import { TooltipLayer } from "./components/Viz/Tooltip";
+import { closeWindow } from "./lib/windowClose";
 import * as commands from "./lib/commands";
 
 function AppInner() {
-  const { toggleCmdk, closeCmdk, state, setSessions, setShowWindowCloseConfirm } = useWorkspace();
-  const sessionsRef = useRef(state.sessions);
+  const { toggleCmdk, closeCmdk } = useWorkspace();
   const closeRequestInFlight = useRef(false);
-
-  useEffect(() => {
-    sessionsRef.current = state.sessions;
-  }, [state.sessions]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -30,8 +26,8 @@ function AppInner() {
     return () => window.removeEventListener("keydown", handler);
   }, [toggleCmdk, closeCmdk]);
 
-  // Tauri prevents native close while a JS close listener exists. Route every
-  // request explicitly: destroy immediately when safe, otherwise show our modal.
+  // Tauri prevents native close while a JS close listener exists. Handle every
+  // request explicitly: stop the file watcher, then destroy the window.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let disposed = false;
@@ -40,23 +36,15 @@ function AppInner() {
         const appWindow = getCurrentWindow();
         const removeListener = await appWindow.onCloseRequested(async (event) => {
           // @tauri-apps/api destroys the window after this handler resolves
-          // unless preventDefault is set. Claim the request synchronously, then
-          // make the close/confirm decision ourselves.
+          // unless preventDefault is set. Claim the request synchronously, so
+          // the watcher stops before the window goes.
           event.preventDefault();
           if (closeRequestInFlight.current) return;
           closeRequestInFlight.current = true;
           try {
-            const openSessions = await resolveOpenSessions({
-              listSessions: commands.sessionList,
-              fallbackSessions: sessionsRef.current,
-            });
-            if (openSessions.length > 0) {
-              setSessions(openSessions);
-            }
-            await routeWindowCloseRequest({
-              openSessionCount: openSessions.length,
+            await closeWindow({
+              stopWatcher: commands.stopWatcher,
               destroy: () => appWindow.destroy(),
-              showConfirmation: () => setShowWindowCloseConfirm(true),
             });
           } finally {
             closeRequestInFlight.current = false;
@@ -76,9 +64,14 @@ function AppInner() {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [setSessions, setShowWindowCloseConfirm]);
+  }, []);
 
-  return <AppShell />;
+  return (
+    <>
+      <AppShell />
+      <TooltipLayer />
+    </>
+  );
 }
 
 export default function App() {

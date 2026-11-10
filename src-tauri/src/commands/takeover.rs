@@ -159,10 +159,16 @@ pub fn inspect_standard_project(root: &Path) -> Option<StandardProjectInventory>
         count: count_files(&dir),
         note: note.to_string(),
     };
-    let root_docs = ["CONTRACT.md", "QUALITY.md", "STATUS.md", "BACKLOG.md", "OPERATOR-DECISIONS.md"]
-        .iter()
-        .filter(|name| standard.join(name).is_file())
-        .count();
+    let root_docs = [
+        "CONTRACT.md",
+        "QUALITY.md",
+        "STATUS.md",
+        "BACKLOG.md",
+        "OPERATOR-DECISIONS.md",
+    ]
+    .iter()
+    .filter(|name| standard.join(name).is_file())
+    .count();
     let left_behind = vec![
         left("reviews", standard.join("reviews"), "Lite has no reviews"),
         left("debts", standard.join("debts"), "Lite has no debts; distil what is still true into knowledge/"),
@@ -241,14 +247,18 @@ pub fn takeover(
     let baseline_recorded = lmbrain_core::record_kit_baseline(root, template).is_ok();
     let mut carried = Vec::new();
     for family in CARRIED_FAMILIES {
-        let copied = carry_family(&root.join(STANDARD_DIR).join(family), &root.join(LITE_DIR).join(family))?;
+        let copied = carry_family(
+            &root.join(STANDARD_DIR).join(family),
+            &root.join(LITE_DIR).join(family),
+        )?;
         carried.push(FamilyCount {
             family: (*family).to_string(),
             count: copied,
             note: format!("copied into .lmbrain-lite/{family}/"),
         });
     }
-    let mcp_registered = crate::commands::mcp_registration::register_mcp_server(root, mcp_command).is_ok();
+    let mcp_registered =
+        crate::commands::mcp_registration::register_mcp_server(root, mcp_command).is_ok();
     // An agent that keeps reading the standard contract keeps behaving like
     // a standard lead: the managed block now points at the Lite one.
     let agents_md_rewritten = crate::commands::agents_md::scaffold_agents_md(root).is_ok();
@@ -287,10 +297,22 @@ mod tests {
         write(&s.join("CONTRACT.md"), "# Contract\n");
         write(&s.join("QUALITY.md"), "# Quality\n");
         write(&s.join("specs/README.md"), "specs");
-        write(&s.join("specs/done/SPEC-001-a.md"), "---\nid: SPEC-001\n---\n");
-        write(&s.join("specs/done/SPEC-002-b.md"), "---\nid: SPEC-002\n---\n");
-        write(&s.join("specs/backlog/SPEC-003-c.md"), "---\nid: SPEC-003\n---\n");
-        write(&s.join("specs/discarded/SPEC-004-d.md"), "---\nid: SPEC-004\n---\n");
+        write(
+            &s.join("specs/done/SPEC-001-a.md"),
+            "---\nid: SPEC-001\n---\n",
+        );
+        write(
+            &s.join("specs/done/SPEC-002-b.md"),
+            "---\nid: SPEC-002\n---\n",
+        );
+        write(
+            &s.join("specs/backlog/SPEC-003-c.md"),
+            "---\nid: SPEC-003\n---\n",
+        );
+        write(
+            &s.join("specs/discarded/SPEC-004-d.md"),
+            "---\nid: SPEC-004\n---\n",
+        );
         write(&s.join("reviews/accepted/REVIEW-001.md"), "r");
         write(&s.join("debts/open/DEBT-001.md"), "d");
         write(&s.join("decisions/ADR-001-x.md"), "adr");
@@ -318,7 +340,13 @@ mod tests {
                 if path.is_dir() {
                     walk(base, &path, out);
                 } else {
-                    out.insert(path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"), fs::read(&path).unwrap());
+                    out.insert(
+                        path.strip_prefix(base)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                        fs::read(&path).unwrap(),
+                    );
                 }
             }
         }
@@ -335,17 +363,61 @@ mod tests {
         let dir = standard_project();
         let inventory = inspect_standard_project(dir.path()).unwrap();
         assert_eq!(inventory.milestones.len(), 2);
-        assert_eq!(inventory.milestones[0], StandardMilestone { id: "M-01".into(), title: "Foundations".into(), status: "done".into(), specs: 2 });
+        assert_eq!(
+            inventory.milestones[0],
+            StandardMilestone {
+                id: "M-01".into(),
+                title: "Foundations".into(),
+                status: "done".into(),
+                specs: 2
+            }
+        );
         assert_eq!(inventory.milestones[1].specs, 0);
-        assert_eq!(inventory.specs_total, 3, "discarded specs are not converted");
-        let done = inventory.specs_by_state.iter().find(|f| f.family == "done").unwrap();
+        assert_eq!(
+            inventory.specs_total, 3,
+            "discarded specs are not converted"
+        );
+        let done = inventory
+            .specs_by_state
+            .iter()
+            .find(|f| f.family == "done")
+            .unwrap();
         assert_eq!(done.count, 2);
-        let carried: Vec<(&str, usize)> = inventory.carried.iter().map(|f| (f.family.as_str(), f.count)).collect();
-        assert_eq!(carried, vec![("knowledge", 2), ("skills", 1), ("design", 0), ("reports", 1)]);
-        let left: Vec<&str> = inventory.left_behind.iter().map(|f| f.family.as_str()).collect();
-        assert_eq!(left, vec!["reviews", "debts", "decisions", "agent profiles", "handoffs", "contract", "root documents"]);
+        let carried: Vec<(&str, usize)> = inventory
+            .carried
+            .iter()
+            .map(|f| (f.family.as_str(), f.count))
+            .collect();
+        assert_eq!(
+            carried,
+            vec![
+                ("knowledge", 2),
+                ("skills", 1),
+                ("design", 0),
+                ("reports", 1)
+            ]
+        );
+        let left: Vec<&str> = inventory
+            .left_behind
+            .iter()
+            .map(|f| f.family.as_str())
+            .collect();
+        assert_eq!(
+            left,
+            vec![
+                "reviews",
+                "debts",
+                "decisions",
+                "agent profiles",
+                "handoffs",
+                "contract",
+                "root documents"
+            ]
+        );
         assert!(inventory.has_status && inventory.has_project);
-        assert!(inspect_standard_project(&tempfile::tempdir().unwrap().path().join("nope")).is_none());
+        assert!(
+            inspect_standard_project(&tempfile::tempdir().unwrap().path().join("nope")).is_none()
+        );
     }
 
     #[test]
@@ -356,12 +428,27 @@ mod tests {
         let result = takeover(dir.path(), &bundled_kit(), &service, "lmbrain-lite-mcp").unwrap();
 
         assert!(dir.path().join(".lmbrain-lite/AGENT.md").is_file());
-        assert!(dir.path().join(".lmbrain-lite/knowledge/architecture.md").is_file());
-        assert!(dir.path().join(".lmbrain-lite/knowledge/nested/map.md").is_file());
-        assert!(dir.path().join(".lmbrain-lite/skills/SKILL-001-release.md").is_file());
-        assert!(dir.path().join(".lmbrain-lite/reports/lmbrain-kit-feedback.md").is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/knowledge/architecture.md")
+            .is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/knowledge/nested/map.md")
+            .is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/skills/SKILL-001-release.md")
+            .is_file());
+        assert!(dir
+            .path()
+            .join(".lmbrain-lite/reports/lmbrain-kit-feedback.md")
+            .is_file());
         // The kit's own README is kept, not overwritten by the standard one.
-        assert_ne!(fs::read_to_string(dir.path().join(".lmbrain-lite/knowledge/README.md")).unwrap(), "kit readme");
+        assert_ne!(
+            fs::read_to_string(dir.path().join(".lmbrain-lite/knowledge/README.md")).unwrap(),
+            "kit readme"
+        );
         let carried: Vec<usize> = result.carried.iter().map(|f| f.count).collect();
         assert_eq!(carried, vec![2, 1, 0, 1]);
         assert!(result.baseline_recorded);
@@ -375,9 +462,16 @@ mod tests {
         assert_eq!(result.info.health, crate::models::workspace::KitHealth::Ok);
         // Milestones are the agent's job, not the app's: none were invented.
         assert_eq!(result.info.milestone_count, 0);
-        assert!(result.info.standard_project.is_some(), "the archive is still visible to the app");
+        assert!(
+            result.info.standard_project.is_some(),
+            "the archive is still visible to the app"
+        );
 
-        assert_eq!(fingerprint(&dir.path().join(".lmbrain")), before, ".lmbrain/ must be byte-for-byte unchanged");
+        assert_eq!(
+            fingerprint(&dir.path().join(".lmbrain")),
+            before,
+            ".lmbrain/ must be byte-for-byte unchanged"
+        );
 
         // Never twice over its own output.
         let again = takeover(dir.path(), &bundled_kit(), &service, "lmbrain-lite-mcp").unwrap_err();
@@ -389,7 +483,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let service = WorkspaceService::new();
         let error = takeover(dir.path(), &bundled_kit(), &service, "lmbrain-lite-mcp").unwrap_err();
-        assert!(error.to_string().contains("not an LMBrain standard project"));
+        assert!(error
+            .to_string()
+            .contains("not an LMBrain standard project"));
         assert!(!dir.path().join(".lmbrain-lite").exists());
     }
 }

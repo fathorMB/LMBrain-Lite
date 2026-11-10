@@ -23,7 +23,7 @@ use crate::commands::harnesses::{
     configure_process_group, join_reader, parse_version, spawn_bounded_reader,
     terminate_process_tree,
 };
-use crate::commands::sessions::command_on_path;
+use crate::commands::process::command_on_path;
 
 /// The tokensave version that this release was verified against.
 pub const MIN_TOKENSAVE_VERSION: &str = "7.16.0";
@@ -347,7 +347,10 @@ fn run(
 }
 
 fn tail(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
     let start = lines.len().saturating_sub(ERROR_TAIL_LINES);
     strip_ansi(&lines[start..].join("\n"))
 }
@@ -418,7 +421,9 @@ pub struct CodeIndexService {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -631,7 +636,9 @@ impl CodeIndexService {
     fn run_job(&self, app: Option<&AppHandle>, root: &Path, kind: JobKind, cancel: &AtomicBool) {
         let settings = self.settings();
         if !settings.enabled_for(root) {
-            self.set_runtime(root, |runtime| runtime.state = Some(CodeIndexState::Disabled));
+            self.set_runtime(root, |runtime| {
+                runtime.state = Some(CodeIndexState::Disabled)
+            });
             self.apply_entry(root, None);
             self.emit(app, root);
             return;
@@ -720,7 +727,13 @@ impl CodeIndexService {
     ) -> Result<(), String> {
         if initializing {
             step(
-                run(executable, &["init", "--no-git-hook"], Some(root), INIT_TIMEOUT, Some(cancel)),
+                run(
+                    executable,
+                    &["init", "--no-git-hook"],
+                    Some(root),
+                    INIT_TIMEOUT,
+                    Some(cancel),
+                ),
                 "tokensave init",
             )?;
         }
@@ -730,7 +743,11 @@ impl CodeIndexService {
         } else {
             &["sync"]
         };
-        let timeout = if args.len() > 1 { INIT_TIMEOUT } else { SYNC_TIMEOUT };
+        let timeout = if args.len() > 1 {
+            INIT_TIMEOUT
+        } else {
+            SYNC_TIMEOUT
+        };
         step(
             run(executable, args, Some(root), timeout, Some(cancel)),
             "tokensave sync",
@@ -783,17 +800,14 @@ mod tests {
         std::fs::write(&binary, b"").unwrap();
         let other = dir.path().join("other").join(executable_name());
 
-        let (found, source) = resolve_tokensave(
-            Some(&binary.to_string_lossy()),
-            Some(other.clone()),
-            &[],
-        )
-        .unwrap();
+        let (found, source) =
+            resolve_tokensave(Some(&binary.to_string_lossy()), Some(other.clone()), &[]).unwrap();
         assert_eq!(found, binary);
         assert_eq!(source, TokensaveSource::Configured);
 
         let stale = dir.path().join("gone.exe");
-        let error = resolve_tokensave(Some(&stale.to_string_lossy()), Some(other), &[]).unwrap_err();
+        let error =
+            resolve_tokensave(Some(&stale.to_string_lossy()), Some(other), &[]).unwrap_err();
         assert!(error.contains(&*stale.to_string_lossy()), "{error}");
     }
 
@@ -846,7 +860,11 @@ mod tests {
         assert!(service
             .set_tokensave_bin(Some(missing.to_string_lossy().into_owned()))
             .is_err());
-        assert!(service.set_tokensave_bin(Some("  ".into())).unwrap().tokensave_bin.is_none());
+        assert!(service
+            .set_tokensave_bin(Some("  ".into()))
+            .unwrap()
+            .tokensave_bin
+            .is_none());
     }
 
     #[test]
@@ -854,9 +872,16 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(merge_scope_file(root.path()).is_err());
         std::fs::create_dir_all(root.path().join(code_index::INDEX_DIR)).unwrap();
-        std::fs::write(root.path().join(code_index::CONFIG_PATH), r#"{"version":2}"#).unwrap();
+        std::fs::write(
+            root.path().join(code_index::CONFIG_PATH),
+            r#"{"version":2}"#,
+        )
+        .unwrap();
         assert!(merge_scope_file(root.path()).unwrap());
-        assert!(!merge_scope_file(root.path()).unwrap(), "the second merge writes nothing");
+        assert!(
+            !merge_scope_file(root.path()).unwrap(),
+            "the second merge writes nothing"
+        );
         std::fs::write(root.path().join(code_index::CONFIG_PATH), "{broken").unwrap();
         assert!(merge_scope_file(root.path()).is_err());
         assert_eq!(
@@ -899,7 +924,11 @@ mod tests {
             path
         } else {
             let path = dir.join("tokensave");
-            let sync = if fail_sync { "echo sync broke >&2; exit 1" } else { "exit 0" };
+            let sync = if fail_sync {
+                "echo sync broke >&2; exit 1"
+            } else {
+                "exit 0"
+            };
             let script = format!(
                 "#!/bin/sh
 case \"$1\" in
@@ -940,23 +969,37 @@ esac
         service.run_job(None, root.path(), JobKind::Ensure, &AtomicBool::new(false));
 
         let status = service.status(Some(root.path()));
-        assert_eq!(status.state, CodeIndexState::Ready, "{:?}", status.last_error);
+        assert_eq!(
+            status.state,
+            CodeIndexState::Ready,
+            "{:?}",
+            status.last_error
+        );
         assert!(status.index.present);
         assert!(status.last_sync.is_some());
         let config = std::fs::read_to_string(root.path().join(code_index::CONFIG_PATH)).unwrap();
         assert!(config.contains(".lmbrain-lite/knowledge/**"));
         assert!(config.contains(".lmbrain-lite/LOG.md"));
         let mcp = std::fs::read_to_string(root.path().join(".mcp.json")).unwrap();
-        assert_eq!(code_index::entry_ownership(Some(&mcp)), EntryOwnership::Owned);
+        assert_eq!(
+            code_index::entry_ownership(Some(&mcp)),
+            EntryOwnership::Owned
+        );
         assert!(mcp.contains("lmbrain-lite"), "the sidecar entry stays");
 
         // Off removes the owned entry and keeps the index.
         service.set_enabled_for(root.path(), false).unwrap();
         service.run_job(None, root.path(), JobKind::Ensure, &AtomicBool::new(false));
         let mcp = std::fs::read_to_string(root.path().join(".mcp.json")).unwrap();
-        assert_eq!(code_index::entry_ownership(Some(&mcp)), EntryOwnership::Absent);
+        assert_eq!(
+            code_index::entry_ownership(Some(&mcp)),
+            EntryOwnership::Absent
+        );
         assert!(code_index::index_present(root.path()));
-        assert_eq!(service.status(Some(root.path())).state, CodeIndexState::Disabled);
+        assert_eq!(
+            service.status(Some(root.path())).state,
+            CodeIndexState::Disabled
+        );
     }
 
     #[test]
@@ -977,7 +1020,10 @@ esac
         let mcp: Value =
             serde_json::from_str(&std::fs::read_to_string(root.path().join(".mcp.json")).unwrap())
                 .unwrap();
-        assert_eq!(mcp["mcpServers"]["tokensave"]["args"], serde_json::json!(["serve"]));
+        assert_eq!(
+            mcp["mcpServers"]["tokensave"]["args"],
+            serde_json::json!(["serve"])
+        );
     }
 
     #[test]
