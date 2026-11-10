@@ -311,7 +311,8 @@ pub fn tree_modified(root: &Path) -> Option<String> {
             continue;
         };
         let changed = chrono::DateTime::<chrono::Local>::from(changed).fixed_offset();
-        if newest.is_none_or(|current| changed > current) {
+        // `Option::is_none_or` needs Rust 1.82; the MSRV is lower.
+        if newest.map_or(true, |current| changed > current) {
             newest = Some(changed);
         }
     }
