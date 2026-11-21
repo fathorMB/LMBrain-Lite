@@ -80,8 +80,6 @@ export function BlockedBand({ tasks, log, onOpen }: { tasks: TaskRef[]; log: Log
 
 // ─── Hero ────────────────────────────────────────────────────────
 
-const TASK_STATUS = { done: "done", open: "active", blocked: "blocked" } as const;
-
 export function MilestoneHero({ milestone, log, onOpenTask }: { milestone: Milestone | null; log: LogEntry[]; onOpenTask: (milestone: string, task: string | null) => void }) {
   if (!milestone) {
     return (
@@ -96,18 +94,19 @@ export function MilestoneHero({ milestone, log, onOpenTask }: { milestone: Miles
   }
   const times = milestoneTimes(milestone, log);
   const open = milestone.total - milestone.done - milestone.blocked;
-  const segments: Segment[] = milestone.tasks.map((task) => ({
+  const dropped = milestone.tasks.filter((task) => task.state === "dropped");
+  const segments: Segment[] = milestone.tasks.filter((task) => task.state !== "dropped").map((task) => ({
     key: task.id,
     label: `${task.id} ${task.state}`,
     value: 1,
-    color: statusColor(TASK_STATUS[task.state]),
+    color: statusColor(task.state === "open" ? "active" : task.state),
     ariaLabel: `${task.id} ${task.title}, ${task.state}. Open it on the Roadmap`,
     tooltip: <TooltipRows title={`${task.id} · ${task.title}`} rows={[["State", task.state], ...(task.reason ? [["Reason", task.reason] as [string, string]] : [])]} />,
     onSelect: () => onOpenTask(milestone.id, task.id),
   }));
   return (
     <div className="lt-pulse-hero">
-      <ProgressRing size={188} thickness={16} segments={segments} total={Math.max(milestone.tasks.length, 1)} ariaLabel={`Tasks of ${milestone.id}: ${milestone.done} done, ${open} open, ${milestone.blocked} blocked`}>
+      <ProgressRing size={188} thickness={16} segments={segments} total={Math.max(milestone.total, 1)} ariaLabel={`Tasks of ${milestone.id}: ${milestone.done} done, ${open} open, ${milestone.blocked} blocked`}>
         <span className="lt-pulse-hero-pct">
           <AnimatedNumber value={Math.round(milestone.progress * 100)} initial={0} />
           <small>%</small>
@@ -137,6 +136,25 @@ export function MilestoneHero({ milestone, log, onOpenTask }: { milestone: Miles
             <b>{milestone.blocked}</b> blocked
           </li>
         </ul>
+        {dropped.length > 0 && (
+          <ul className="lt-pulse-dropped-tasks" aria-label="Dropped tasks">
+            {dropped.map((task) => (
+              <li key={task.id}>
+                <button
+                  type="button"
+                  className="lt-btn lt-btn--ghost"
+                  aria-label={`${task.id} ${task.title}, dropped. Open it on the Roadmap`}
+                  onClick={() => onOpenTask(milestone.id, task.id)}
+                >
+                  <span className="lt-mono">{task.id}</span>
+                  <del>{task.title}</del>
+                  <span>dropped</span>
+                </button>
+                {task.reason && <span>{task.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

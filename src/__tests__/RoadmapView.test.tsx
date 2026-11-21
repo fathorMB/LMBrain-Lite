@@ -21,9 +21,10 @@ function milestone(id: string, status: string, priority: number, tasks: Array<[s
   const list = tasks.map(([tid, state, reason], line) => ({ id: tid, title: `Task ${tid}`, state, reason: reason ?? null, line }));
   const done = list.filter((t) => t.state === "done").length;
   const blocked = list.filter((t) => t.state === "blocked").length;
+  const total = list.filter((t) => t.state !== "dropped").length;
   return {
     id, title: `Title ${id}`, status, priority, outcome: `Outcome ${id}`, tasks: list, path: `.lmbrain-lite/milestones/${id}.md`, created: "2026-09-01", updated: "2026-09-04",
-    total: list.length, done, blocked, progress: list.length ? done / list.length : 0, malformed: false, ...extra,
+    total, done, blocked, progress: total ? done / total : 0, malformed: false, ...extra,
   };
 }
 
@@ -84,6 +85,24 @@ describe("Roadmap (#40)", () => {
     renderRoadmap();
     const card = screen.getByRole("article", { name: "M-01 Title M-01" });
     await waitFor(() => expect(within(card).getByText(/lead time 4\.2 d/)).toBeDefined());
+  });
+
+  it("shows dropped tasks with their reason and excludes them from progress and open work", () => {
+    const active = milestone("M-02", "active", 2, [
+      ["T-01", "done"],
+      ["T-02", "open"],
+      ["T-03", "dropped", "The new adapter replaces it."],
+    ]);
+    renderRoadmap({ ...ROADMAP, milestones: [active] });
+    const card = screen.getByRole("article", { name: "M-02 Title M-02" });
+    const dropped = within(card).getByRole("region", { name: "dropped tasks" });
+    expect(within(dropped).getByText("Task T-03")).toBeVisible();
+    expect(within(dropped).getByText("The new adapter replaces it.")).toBeVisible();
+    const open = within(card).getByRole("region", { name: "open tasks" });
+    expect(within(open).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(open).queryByText("Task T-03")).toBeNull();
+    expect(within(card).getByText("1/2")).toBeVisible();
+    expect(screen.getByRole("button", { name: /M-02 Title M-02, active, 50% done/ })).toBeVisible();
   });
 
   it("approves only after the confirmation, then glows", async () => {
@@ -151,6 +170,7 @@ describe("Roadmap model", () => {
   it("reads the state of a task log line", () => {
     expect(taskEventState("done — Form")).toBe("done");
     expect(taskEventState("blocked: needs a key — Deploy")).toBe("blocked");
+    expect(taskEventState("dropped: The new adapter replaces it. — Old adapter")).toBe("dropped");
     expect(taskEventState("open — Form")).toBe("open");
     expect(taskEventState("added 'Rate limit'")).toBe("added");
     expect(taskEventState("renamed")).toBeNull();
@@ -169,6 +189,18 @@ describe("Roadmap model", () => {
     const changes = taskChanges(M02, LOG);
     expect(changes.get("T-01")).toBe("2026-09-02T10:00");
     expect(changes.get("T-03")).toBe("2026-09-04T11:52");
+  });
+
+  it("removes dropped work from the burn-down and restores it when it reopens", () => {
+    const active = milestone("M-02", "active", 2, [["T-01", "open"], ["T-02", "dropped", "The plan changed."]]);
+    const log = [
+      entry("2026-09-04T10:00", "lead", "M-02/T-02", "task", "dropped: The plan changed. — Adapter"),
+      entry("2026-09-03T10:01", "lead", "M-02/T-01", "task", "open — Tests"),
+      entry("2026-09-03T10:00", "lead", "M-02/T-01", "task", "dropped: The plan changed. — Tests"),
+      entry("2026-09-02T10:00", "lead", "M-02/T-01", "task", "done — Tests"),
+    ];
+    expect(burnDown(active, log).map((point) => point.open)).toEqual([2, 1, 1, 2, 1]);
+    expect(taskChanges(active, log).get("T-02")).toBe("2026-09-04T10:00");
   });
 
   it("orders the journey, counts the statuses, groups the tasks and moves ids", () => {

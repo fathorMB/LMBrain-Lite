@@ -1,6 +1,6 @@
 [package]
 name = "lmbrain"
-version = "1.0.0"
+version = "1.0.1"
 description = "LMBrain Lite - Markdown project brain for a single lead coding agent"
 authors = ["LMBrain"]
 license = "MIT"

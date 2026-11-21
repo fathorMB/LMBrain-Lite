@@ -323,7 +323,7 @@ span.lt-ms-burn {
   margin-top: 10px;
 }
 
-/* Task flow: blocked → open → done */
+/* Task flow */
 .lt-flow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -375,6 +375,13 @@ span.lt-ms-burn {
 .lt-flow-col--done .lt-flow-title {
   color: var(--muted);
 }
+.lt-flow-col--dropped {
+  grid-column: 1 / -1;
+}
+.lt-flow-col--dropped .lt-flow-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 .lt-flow-id {
   font-size: 10.5px;
   color: var(--dim);
@@ -401,6 +408,11 @@ span.lt-ms-burn {
   color: var(--crit);
   background: rgba(248, 113, 113, 0.12);
   border: 1px solid rgba(248, 113, 113, 0.35);
+}
+.lt-flow-col--dropped .lt-flow-reason {
+  color: var(--muted);
+  background: var(--glass);
+  border-color: var(--line);
 }
 
 /* A task that a link from Pulse points to. */

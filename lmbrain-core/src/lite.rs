@@ -57,6 +57,7 @@ pub enum TaskState {
     Open,
     Done,
     Blocked,
+    Dropped,
 }
 
 impl TaskState {
@@ -65,6 +66,7 @@ impl TaskState {
             Self::Open => " ",
             Self::Done => "x",
             Self::Blocked => "!",
+            Self::Dropped => "-",
         }
     }
 
@@ -73,6 +75,7 @@ impl TaskState {
             Self::Open => "open",
             Self::Done => "done",
             Self::Blocked => "blocked",
+            Self::Dropped => "dropped",
         }
     }
 
@@ -81,6 +84,7 @@ impl TaskState {
             "open" | "todo" | " " | "" => Some(Self::Open),
             "done" | "x" => Some(Self::Done),
             "blocked" | "!" => Some(Self::Blocked),
+            "dropped" | "-" => Some(Self::Dropped),
             _ => None,
         }
     }
@@ -90,8 +94,13 @@ impl TaskState {
             " " => Some(Self::Open),
             "x" | "X" => Some(Self::Done),
             "!" => Some(Self::Blocked),
+            "-" => Some(Self::Dropped),
             _ => None,
         }
+    }
+
+    fn needs_reason(self) -> bool {
+        matches!(self, Self::Blocked | Self::Dropped)
     }
 }
 
@@ -166,6 +175,16 @@ pub struct LogEntry {
     pub target: Option<String>,
     pub kind: String,
     pub message: String,
+    /// The number of the line in LOG.md, from 1. `lite_log` takes it in
+    /// `corrects`. The numbers do not change, because the log is append-only.
+    #[serde(default)]
+    #[ts(as = "Option<u32>", optional)]
+    pub seq: u32,
+    /// The first text of a corrected line. `message` is then the text of the
+    /// newest correction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub original: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -205,6 +224,9 @@ pub struct ProjectDigest {
     pub writing_rules: String,
     /// When to record kit feedback (#45).
     pub kit_feedback_rule: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TaskRef>>", optional)]
+    pub dropped_tasks: Vec<TaskRef>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -214,6 +236,25 @@ pub struct MilestoneCreate {
     pub priority: Option<u32>,
     #[serde(default)]
     pub tasks: Vec<String>,
+    pub by: String,
+}
+
+/// A new title for an existing task. The id and the state do not change.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TaskRetitle {
+    pub task_id: String,
+    pub title: String,
+}
+
+/// The text of a milestone to change. A field that is `None` (or an empty
+/// task list) keeps its current text.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MilestoneUpdate {
+    pub id: String,
+    pub title: Option<String>,
+    pub outcome: Option<String>,
+    #[serde(default)]
+    pub tasks: Vec<TaskRetitle>,
     pub by: String,
 }
 
@@ -289,8 +330,7 @@ fn format_task_id(number: u32) -> String {
     format!("T-{number:02}")
 }
 
-/// Parse one task line: `- [ ] T-01 Title`, `- [x] T-02 Title`,
-/// `- [!] T-03 Title — reason`. Returns `None` for any other line.
+/// Read one checklist line. Blocked and dropped tasks can have a reason.
 fn parse_task_line(line: &str) -> Option<(TaskState, String, String, Option<String>)> {
     let trimmed = line.trim_start();
     let rest = trimmed.strip_prefix("- [")?;
@@ -300,11 +340,14 @@ fn parse_task_line(line: &str) -> Option<(TaskState, String, String, Option<Stri
     let (id, title) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     parse_task_id(id)?;
     let title = title.trim();
-    let (title, reason) = if state == TaskState::Blocked {
+    let (title, mut reason) = if state.needs_reason() {
         split_reason(title)
     } else {
         (title.to_string(), None)
     };
+    if state == TaskState::Dropped {
+        reason = reason.map(|text| text.replace("&#8212;", "—").replace("&amp;", "&"));
+    }
     Some((state, id.to_string(), title, reason))
 }
 
@@ -322,10 +365,15 @@ fn split_reason(title: &str) -> (String, Option<String>) {
 
 fn render_task_line(task: &Task) -> String {
     let mut line = format!("- [{}] {} {}", task.state.marker(), task.id, task.title);
-    if task.state == TaskState::Blocked {
+    if task.state.needs_reason() {
         if let Some(reason) = task.reason.as_deref().filter(|r| !r.trim().is_empty()) {
             line.push_str(" — ");
-            line.push_str(reason.trim());
+            if task.state == TaskState::Dropped {
+                // Encode dash separators in the reason so the title keeps its dashes.
+                line.push_str(&reason.trim().replace('&', "&amp;").replace('—', "&#8212;"));
+            } else {
+                line.push_str(reason.trim());
+            }
         }
     }
     line
@@ -455,6 +503,17 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
     for task in &tasks {
         *seen.entry(task.id.as_str()).or_default() += 1;
+        if task.state == TaskState::Dropped && task.reason.is_none() {
+            diagnostics.push(diagnostic(
+                "task-drop-reason-missing",
+                DiagnosticSeverity::Warning,
+                Some(format!("{id}/{}", task.id)),
+                Some(rel.clone()),
+                "A dropped task needs a reason.",
+                "Use lite_task_set to give the reason.",
+                DiagnosticFixability::GovernedMutation,
+            ));
+        }
     }
     for (task_id, count) in seen {
         if count > 1 {
@@ -470,7 +529,10 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
         }
     }
 
-    let total = tasks.len();
+    let total = tasks
+        .iter()
+        .filter(|t| t.state != TaskState::Dropped)
+        .count();
     let done = tasks.iter().filter(|t| t.state == TaskState::Done).count();
     let blocked = tasks
         .iter()
@@ -571,9 +633,45 @@ pub fn log_read(root: &Path, limit: Option<usize>) -> Vec<LogEntry> {
     let Ok(source) = fs::read_to_string(root.join(LOG_PATH)) else {
         return Vec::new();
     };
-    let mut entries: Vec<LogEntry> = source.lines().filter_map(parse_log_line).collect();
+    let mut entries = log_entries(&source);
     entries.reverse();
     entries.truncate(limit);
+    entries
+}
+
+/// The `kind` of a line that corrects the text of an earlier line.
+pub const LOG_CORRECTION_KIND: &str = "correction";
+
+/// Read a correction message: `#<seq> <text>`.
+fn parse_correction(message: &str) -> Option<(u32, &str)> {
+    let rest = message.strip_prefix('#')?;
+    let (number, text) = rest.split_once(' ').unwrap_or((rest, ""));
+    let seq = number.parse::<u32>().ok().filter(|seq| *seq > 0)?;
+    let text = text.trim();
+    (!text.is_empty()).then_some((seq, text))
+}
+
+/// Every line of LOG.md, oldest first, with its number. A correction line
+/// does not show as an entry: it replaces the message of the line it corrects.
+fn log_entries(source: &str) -> Vec<LogEntry> {
+    let mut entries: Vec<LogEntry> = Vec::new();
+    let mut corrections: Vec<(u32, String)> = Vec::new();
+    for (index, mut entry) in source.lines().filter_map(parse_log_line).enumerate() {
+        entry.seq = index as u32 + 1;
+        if entry.kind == LOG_CORRECTION_KIND {
+            if let Some((seq, text)) = parse_correction(&entry.message) {
+                corrections.push((seq, text.to_string()));
+                continue;
+            }
+        }
+        entries.push(entry);
+    }
+    for (seq, text) in corrections {
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.seq == seq) {
+            let first = std::mem::replace(&mut entry.message, text);
+            entry.original.get_or_insert(first);
+        }
+    }
     entries
 }
 
@@ -597,6 +695,8 @@ fn parse_log_line(line: &str) -> Option<LogEntry> {
         target,
         kind: parts[3].to_string(),
         message: parts[4..].join(" | "),
+        seq: 0,
+        original: None,
     })
 }
 
@@ -641,24 +741,29 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
 
     let mut open_tasks = Vec::new();
     let mut blocked_tasks = Vec::new();
+    let mut dropped_tasks = Vec::new();
     let mut total_tasks = 0;
     let mut done_tasks = 0;
-    for milestone in roadmap.milestones.iter().filter(|m| m.status != "dropped") {
-        total_tasks += milestone.total;
-        done_tasks += milestone.done;
+    for milestone in &roadmap.milestones {
+        let counted = milestone.status != "dropped";
+        if counted {
+            total_tasks += milestone.total;
+            done_tasks += milestone.done;
+        }
         for task in &milestone.tasks {
-            let reference = TaskRef {
+            let list = match task.state {
+                TaskState::Open if milestone.status == "active" => &mut open_tasks,
+                TaskState::Blocked if counted => &mut blocked_tasks,
+                TaskState::Dropped => &mut dropped_tasks,
+                _ => continue,
+            };
+            list.push(TaskRef {
                 milestone_id: milestone.id.clone(),
                 task_id: task.id.clone(),
                 title: task.title.clone(),
                 state: task.state,
                 reason: task.reason.clone(),
-            };
-            match task.state {
-                TaskState::Open if milestone.status == "active" => open_tasks.push(reference),
-                TaskState::Blocked => blocked_tasks.push(reference),
-                _ => {}
-            }
+            });
         }
     }
 
@@ -689,6 +794,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         memory: crate::memory::memory_digest(root),
         writing_rules: crate::writing::WRITING_RULES.to_string(),
         kit_feedback_rule: crate::kit_feedback::KIT_FEEDBACK_RULE.to_string(),
+        dropped_tasks,
     }
 }
 
@@ -740,6 +846,8 @@ pub(crate) fn append_log_line(
         target: target.map(single_line).filter(|t| !t.is_empty()),
         kind: single_line(kind),
         message: single_line(message),
+        seq: content.lines().filter_map(parse_log_line).count() as u32 + 1,
+        original: None,
     };
     content.push_str(&format!(
         "{} | by:{} | {} | {} | {}\n",
@@ -768,6 +876,72 @@ pub fn log_append(
     ensure_kit(&guard)?;
     let _lock = WorkspaceLock::acquire(guard.root())?;
     append_log_line(guard.root(), by, target, kind, message)
+}
+
+/// The commit hashes in a log message: words of 7 to 40 lower-case hex
+/// characters with at least one digit.
+fn commit_hashes(message: &str) -> Vec<&str> {
+    message
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| {
+            (7..=40).contains(&word.len())
+                && word.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+                && word.chars().any(|c| c.is_ascii_digit())
+        })
+        .collect()
+}
+
+/// Correct the text of log line `seq`. LOG.md stays append-only: the tool
+/// appends a `correction` line, and `log_read` shows the new text in place of
+/// the old one. Returns the corrected entry.
+pub fn log_correct(
+    root: impl AsRef<Path>,
+    by: &str,
+    seq: u32,
+    message: &str,
+) -> Result<LogEntry, LiteError> {
+    require_non_empty("by", by)?;
+    require_non_empty("message", message)?;
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+    let path = root.join(LOG_PATH);
+    let source = fs::read_to_string(&path).unwrap_or_default();
+    let line = source
+        .lines()
+        .filter_map(parse_log_line)
+        .nth((seq as usize).wrapping_sub(1))
+        .ok_or_else(|| LiteError::NotFound(format!("log line {seq}")))?;
+    if line.kind == LOG_CORRECTION_KIND {
+        if let Some((original, _)) = parse_correction(&line.message) {
+            return Err(LiteError::Invalid(format!(
+                "log line {seq} is a correction; correct line {original} instead"
+            )));
+        }
+    }
+    let message = single_line(message);
+    if line.kind == "commit" {
+        if let Some(hash) = commit_hashes(&line.message)
+            .into_iter()
+            .find(|hash| !message.contains(hash))
+        {
+            return Err(LiteError::Invalid(format!(
+                "the correction of a commit line must keep the commit hash {hash}"
+            )));
+        }
+    }
+    append_log_line(
+        root,
+        by,
+        line.target.as_deref(),
+        LOG_CORRECTION_KIND,
+        &format!("#{seq} {message}"),
+    )?;
+    log_entries(&fs::read_to_string(&path)?)
+        .into_iter()
+        .find(|entry| entry.seq == seq)
+        .ok_or_else(|| LiteError::NotFound(format!("log line {seq} after write")))
 }
 
 /// Explicit successful note mutation result; errors never imply a clear.
@@ -1157,7 +1331,7 @@ pub fn task_add(
         .ok_or_else(|| LiteError::NotFound(format!("task {} after write", task.id)))
 }
 
-/// Set a task to open, done, or blocked. Blocked tasks carry a reason.
+/// Set a task state. Give a reason for a blocked or dropped task.
 pub fn task_set(
     root: impl AsRef<Path>,
     milestone_id: &str,
@@ -1170,8 +1344,11 @@ pub fn task_set(
     let task_number = parse_task_id(task_id)
         .ok_or_else(|| LiteError::Invalid(format!("'{task_id}' is not a task id (T-NN)")))?;
     let reason = reason.map(single_line).filter(|r| !r.is_empty());
-    if state == TaskState::Blocked && reason.is_none() {
-        return Err(LiteError::Invalid("a blocked task needs a reason".into()));
+    if state.needs_reason() && reason.is_none() {
+        return Err(LiteError::Invalid(format!(
+            "a {} task needs a reason",
+            state.as_str()
+        )));
     }
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
@@ -1190,7 +1367,7 @@ pub fn task_set(
         .ok_or_else(|| LiteError::NotFound(format!("task {task_id} in {milestone_id}")))?;
     let updated = Task {
         state,
-        reason: if state == TaskState::Blocked {
+        reason: if state.needs_reason() {
             reason.clone()
         } else {
             None
@@ -1203,7 +1380,6 @@ pub fn task_set(
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
     let message = match (&state, reason.as_deref()) {
-        (TaskState::Blocked, Some(reason)) => format!("blocked: {reason}"),
         (state, Some(reason)) => format!("{}: {reason}", state.as_str()),
         (state, None) => state.as_str().to_string(),
     };
@@ -1216,6 +1392,166 @@ pub fn task_set(
     )?;
     render_roadmap_index(root)?;
     Ok(updated)
+}
+
+/// The statuses in which `milestone_update` can change the outcome and the
+/// task titles. The title can change only in `proposed`.
+const TEXT_EDIT_STATUSES: &[&str] = &["proposed", "approved", "active"];
+
+/// Collapse the whitespace of a title to single spaces.
+fn one_line(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Replace the body of the `## Outcome` section. Add the section before
+/// `## Tasks` if it does not exist.
+fn replace_outcome(body: &str, outcome: &str) -> String {
+    if let Some(section) = markdown::find_section(body, "Outcome", 2) {
+        let start = section.as_ptr() as usize - body.as_ptr() as usize;
+        let rest = &body[start + section.len()..];
+        let gap = if rest.is_empty() { "" } else { "\n" };
+        return format!("{}\n{outcome}\n{gap}{rest}", &body[..start]);
+    }
+    let mut lines: Vec<String> = body.lines().map(str::to_string).collect();
+    let mask = markdown::fence_mask(&body.lines().collect::<Vec<_>>());
+    let tasks = lines.iter().enumerate().position(|(index, line)| {
+        !mask.get(index).copied().unwrap_or(false) && line.trim().eq_ignore_ascii_case("## Tasks")
+    });
+    let section = [
+        "## Outcome".to_string(),
+        String::new(),
+        outcome.to_string(),
+        String::new(),
+    ];
+    match tasks {
+        Some(index) => {
+            lines.splice(index..index, section);
+        }
+        None => {
+            lines.push(String::new());
+            lines.extend(section);
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Replace the `# M-NN — title` heading. Other headings do not change.
+fn replace_heading(body: &str, id: &str, title: &str) -> String {
+    let lines: Vec<&str> = body.lines().collect();
+    let mask = markdown::fence_mask(&lines);
+    let prefix = format!("# {id}");
+    let mut out: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
+    if let Some(index) = lines.iter().enumerate().position(|(index, line)| {
+        !mask.get(index).copied().unwrap_or(false) && line.trim_start().starts_with(&prefix)
+    }) {
+        out[index] = format!("# {id} — {title}");
+    }
+    out.join("\n") + "\n"
+}
+
+/// Change the text of a milestone: the title (only in `proposed`), the
+/// outcome and the titles of existing tasks (in `proposed`, `approved` and
+/// `active`). Ids, states, reasons and the priority do not change. A
+/// milestone that is `done` or `dropped` keeps its text.
+pub fn milestone_update(
+    root: impl AsRef<Path>,
+    input: MilestoneUpdate,
+) -> Result<Milestone, LiteError> {
+    require_non_empty("by", &input.by)?;
+    let title = input.title.as_deref().map(one_line);
+    if title.as_deref() == Some("") {
+        return Err(LiteError::Invalid("title must contain text".into()));
+    }
+    let outcome = input.outcome.as_deref().map(str::trim);
+    if outcome == Some("") {
+        return Err(LiteError::Invalid("outcome must contain text".into()));
+    }
+    let mut retitles: Vec<(u32, String)> = Vec::new();
+    for retitle in &input.tasks {
+        let number = parse_task_id(&retitle.task_id).ok_or_else(|| {
+            LiteError::Invalid(format!("'{}' is not a task id (T-NN)", retitle.task_id))
+        })?;
+        let new_title = single_line(&retitle.title);
+        if new_title.is_empty() {
+            return Err(LiteError::Invalid(format!(
+                "the title of {} must contain text",
+                retitle.task_id
+            )));
+        }
+        retitles.retain(|(seen, _)| *seen != number);
+        retitles.push((number, new_title));
+    }
+    if title.is_none() && outcome.is_none() && retitles.is_empty() {
+        return Err(LiteError::Invalid(
+            "give a title, an outcome or tasks to change".into(),
+        ));
+    }
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+
+    let (path, mut document) = load_milestone_document(root, &input.id)?;
+    let milestone_id = document.value("id").unwrap_or_else(|| input.id.clone());
+    let status = document
+        .value("status")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    if !TEXT_EDIT_STATUSES.contains(&status.as_str()) {
+        return Err(LiteError::Invalid(format!(
+            "{milestone_id} is {status}; its text cannot change"
+        )));
+    }
+    if title.is_some() && status != "proposed" {
+        return Err(LiteError::Invalid(format!(
+            "the title of {milestone_id} can change only while it is proposed (status: {status})"
+        )));
+    }
+
+    let mut changed: Vec<String> = Vec::new();
+    if !retitles.is_empty() {
+        let tasks = parse_tasks(&document.body);
+        let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
+        for (number, new_title) in &retitles {
+            let task = tasks
+                .iter()
+                .find(|t| parse_task_id(&t.id) == Some(*number))
+                .ok_or_else(|| {
+                    LiteError::NotFound(format!(
+                        "task {} in {milestone_id}",
+                        format_task_id(*number)
+                    ))
+                })?;
+            lines[task.line] = render_task_line(&Task {
+                title: new_title.clone(),
+                ..task.clone()
+            });
+            changed.push(task.id.clone());
+        }
+        document.body = lines.join("\n") + "\n";
+    }
+    if let Some(outcome) = outcome {
+        document.body = replace_outcome(&document.body, outcome);
+        changed.insert(0, "outcome".into());
+    }
+    if let Some(title) = &title {
+        document.set("title", title);
+        document.body = replace_heading(&document.body, &milestone_id, title);
+        changed.insert(0, "title".into());
+    }
+    document.set("updated", &today());
+    write_milestone(root, &path, &document.render())?;
+    append_log_line(
+        root,
+        &input.by,
+        Some(&milestone_id),
+        "edit",
+        &format!("changed the text of {} ({status})", changed.join(", ")),
+    )?;
+    render_roadmap_index(root)?;
+
+    validate_milestone(root, &path)
 }
 
 /// Regenerate `ROADMAP.md` from the milestone files.
@@ -1291,6 +1627,17 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
             ));
             if !m.outcome.is_empty() {
                 out.push_str(&format!("- `outcome`: {}\n", single_line(&m.outcome)));
+            }
+            for task in m
+                .tasks
+                .iter()
+                .filter(|task| task.state == TaskState::Dropped)
+            {
+                out.push_str(&format!("- **Dropped** ~~{} {}~~", task.id, task.title));
+                if let Some(reason) = &task.reason {
+                    out.push_str(&format!(" — {reason}"));
+                }
+                out.push('\n');
             }
             out.push('\n');
         }
@@ -1425,6 +1772,27 @@ mod tests {
         assert_eq!(parse_task_line("- [ ] no id here"), None);
         assert_eq!(parse_task_line("- [?] T-04 odd marker"), None);
         assert_eq!(parse_task_line("plain text"), None);
+    }
+
+    #[test]
+    fn a_dropped_task_line_keeps_the_title_and_reason() {
+        let line = "- [-] T-04 Old adapter — The new adapter replaces it.";
+        let (state, id, title, reason) = parse_task_line(line).unwrap();
+        assert_eq!(state, TaskState::Dropped);
+        assert_eq!(id, "T-04");
+        assert_eq!(title, "Old adapter");
+        assert_eq!(reason.as_deref(), Some("The new adapter replaces it."));
+        let mut task = Task {
+            state,
+            id,
+            title,
+            reason,
+            line: 0,
+        };
+        assert_eq!(render_task_line(&task), line);
+        task.title = "Adapter — first version".into();
+        task.reason = Some("Use R&D — see the note &#8212;.".into());
+        assert_eq!(parse_tasks(&render_task_line(&task)), vec![task]);
     }
 
     #[test]
@@ -1586,6 +1954,118 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_keeps_the_id_and_changes_the_progress_until_the_task_reopens() {
+        let dir = workspace();
+        let root = dir.path();
+        let milestone = create(&dir, "M", &["First", "Second", "Old adapter"]);
+        milestone_set_status(root, "M-01", "approved", "operator", None).unwrap();
+        milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
+        for id in ["T-01", "T-03"] {
+            task_set(root, "M-01", id, TaskState::Done, None, "lead").unwrap();
+        }
+
+        let path = root.join(milestone.path);
+        let state_files = [path.clone(), root.join(LOG_PATH), root.join(ROADMAP_PATH)];
+        let before = state_files.each_ref().map(|path| fs::read(path).unwrap());
+        for reason in [None, Some(" \n ")] {
+            let error =
+                task_set(root, "M-01", "T-03", TaskState::Dropped, reason, "lead").unwrap_err();
+            assert!(error.to_string().contains("a dropped task needs a reason"));
+            assert_eq!(
+                state_files.each_ref().map(|path| fs::read(path).unwrap()),
+                before
+            );
+        }
+
+        let log_count = log_read(root, Some(usize::MAX)).len();
+        let reason = "The new adapter replaces it.";
+        let task = task_set(
+            root,
+            "M-01",
+            "T-03",
+            TaskState::Dropped,
+            Some(reason),
+            "lead",
+        )
+        .unwrap();
+        assert_eq!(task.id, "T-03");
+        assert_eq!(task.reason.as_deref(), Some(reason));
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains("- [-] T-03 Old adapter — The new adapter replaces it."));
+        let log = log_read(root, Some(usize::MAX));
+        assert_eq!(log.len(), log_count + 1);
+        assert_eq!(log[0].target.as_deref(), Some("M-01/T-03"));
+        assert_eq!(log[0].kind, "task");
+        assert_eq!(
+            log[0].message,
+            "dropped: The new adapter replaces it. — Old adapter"
+        );
+
+        let roadmap = fs::read_to_string(root.join(ROADMAP_PATH)).unwrap();
+        assert!(roadmap.contains("| active | 1/2 | 50% |"));
+        assert!(roadmap.contains("**Dropped** ~~T-03 Old adapter~~ — The new adapter replaces it."));
+        let digest = build_digest(root);
+        let active = digest.active_milestone.unwrap();
+        assert_eq!((active.total, active.done, active.progress), (2, 1, 0.5));
+        assert_eq!(active.tasks[2], task);
+        assert_eq!(
+            (digest.total_tasks, digest.done_tasks, digest.progress),
+            (2, 1, 0.5)
+        );
+        assert_eq!(digest.open_tasks.len(), 1);
+        assert_eq!(digest.open_tasks[0].task_id, "T-02");
+        assert!(digest.blocked_tasks.is_empty());
+        assert_eq!(digest.dropped_tasks[0].task_id, "T-03");
+        assert_eq!(digest.dropped_tasks[0].state, TaskState::Dropped);
+
+        assert_eq!(
+            task_add(root, "M-01", "Check the new adapter", "lead")
+                .unwrap()
+                .id,
+            "T-04"
+        );
+        let reopened = task_set(root, "M-01", "T-03", TaskState::Open, None, "lead").unwrap();
+        assert_eq!(
+            (reopened.id.as_str(), reopened.state, reopened.reason),
+            ("T-03", TaskState::Open, None)
+        );
+        assert!(fs::read_to_string(path)
+            .unwrap()
+            .contains("- [ ] T-03 Old adapter"));
+        let digest = build_digest(root);
+        assert_eq!(
+            (digest.total_tasks, digest.done_tasks, digest.progress),
+            (4, 1, 0.25)
+        );
+        assert!(digest.open_tasks.iter().any(|task| task.task_id == "T-03"));
+        assert!(digest.dropped_tasks.is_empty());
+        assert!(!fs::read_to_string(root.join(ROADMAP_PATH))
+            .unwrap()
+            .contains("**Dropped**"));
+    }
+
+    #[test]
+    fn a_dropped_line_without_a_reason_keeps_its_id_and_has_a_diagnostic() {
+        let dir = workspace();
+        let milestone = create(&dir, "M", &["Old adapter"]);
+        let path = dir.path().join(milestone.path);
+        let source = fs::read_to_string(&path).unwrap().replace("- [ ]", "- [-]");
+        fs::write(path, source).unwrap();
+        let roadmap = read_roadmap(dir.path());
+        let milestone = &roadmap.milestones[0];
+        assert_eq!(milestone.tasks[0].id, "T-01");
+        assert_eq!(
+            (milestone.total, milestone.done, milestone.progress),
+            (0, 0, 0.0)
+        );
+        assert!(roadmap
+            .diagnostics
+            .iter()
+            .any(|item| item.code == "task-drop-reason-missing"));
+    }
+
+    #[test]
     fn reorder_rewrites_priorities() {
         let dir = workspace();
         create(&dir, "A", &["a"]);
@@ -1703,6 +2183,275 @@ mod tests {
         assert_eq!(entries[0].message, "entry 4");
         assert_eq!(entries[0].target, None);
         assert_eq!(entries[0].kind, "note");
+    }
+
+    fn update(id: &str) -> MilestoneUpdate {
+        MilestoneUpdate {
+            id: id.into(),
+            title: None,
+            outcome: None,
+            tasks: Vec::new(),
+            by: "lead".into(),
+        }
+    }
+
+    fn retitle(task_id: &str, title: &str) -> TaskRetitle {
+        TaskRetitle {
+            task_id: task_id.into(),
+            title: title.into(),
+        }
+    }
+
+    #[test]
+    fn milestone_update_changes_text_and_keeps_ids_states_and_priority() {
+        let dir = workspace();
+        create(&dir, "First", &["Other"]);
+        create(&dir, "Old title", &["One", "Two", "Three"]);
+        task_set(dir.path(), "M-02", "T-01", TaskState::Done, None, "lead").unwrap();
+        task_set(
+            dir.path(),
+            "M-02",
+            "T-03",
+            TaskState::Blocked,
+            Some("waits for the key"),
+            "lead",
+        )
+        .unwrap();
+        let milestone = milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                title: Some("New: title".into()),
+                outcome: Some("The operator sees the new outcome.".into()),
+                tasks: vec![retitle("T-01", "Uno"), retitle("T-03", "Tre")],
+                ..update("M-02")
+            },
+        )
+        .unwrap();
+        assert_eq!(milestone.title, "New: title");
+        assert_eq!(milestone.outcome, "The operator sees the new outcome.");
+        assert_eq!(milestone.priority, 2);
+        assert_eq!(milestone.status, "proposed");
+        let tasks: Vec<_> = milestone
+            .tasks
+            .iter()
+            .map(|t| {
+                (
+                    t.id.as_str(),
+                    t.title.as_str(),
+                    t.state,
+                    t.reason.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            tasks,
+            vec![
+                ("T-01", "Uno", TaskState::Done, None),
+                ("T-02", "Two", TaskState::Open, None),
+                ("T-03", "Tre", TaskState::Blocked, Some("waits for the key")),
+            ]
+        );
+        let file = fs::read_to_string(dir.path().join(MILESTONES_DIR).join("M-02.md")).unwrap();
+        assert!(file.contains("# M-02 — New: title\n"), "{file}");
+        assert!(!file.contains("Something useful"), "{file}");
+        assert!(file.contains("## Notes"), "{file}");
+        let index = fs::read_to_string(dir.path().join(ROADMAP_PATH)).unwrap();
+        assert!(index.contains("New: title"));
+        let log = log_read(dir.path(), Some(1));
+        assert_eq!(log[0].kind, "edit");
+        assert_eq!(log[0].target.as_deref(), Some("M-02"));
+        assert_eq!(
+            log[0].message,
+            "changed the text of title, outcome, T-01, T-03 (proposed)"
+        );
+    }
+
+    #[test]
+    fn milestone_update_follows_the_status_rule() {
+        let dir = workspace();
+        create(&dir, "Work", &["One"]);
+        milestone_set_status(dir.path(), "M-01", "approved", "operator", None).unwrap();
+        let title = milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                title: Some("Other".into()),
+                ..update("M-01")
+            },
+        )
+        .unwrap_err();
+        assert!(
+            title.to_string().contains("only while it is proposed"),
+            "{title}"
+        );
+        let milestone = milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                outcome: Some("A better outcome.".into()),
+                tasks: vec![retitle("T-01", "Better task")],
+                ..update("M-01")
+            },
+        )
+        .unwrap();
+        assert_eq!(milestone.outcome, "A better outcome.");
+        assert_eq!(milestone.tasks[0].title, "Better task");
+        assert!(log_read(dir.path(), Some(1))[0]
+            .message
+            .ends_with("(approved)"));
+
+        milestone_set_status(dir.path(), "M-01", "active", "lead", None).unwrap();
+        milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                tasks: vec![retitle("T-01", "Active task")],
+                ..update("M-01")
+            },
+        )
+        .unwrap();
+        milestone_set_status(dir.path(), "M-01", "done", "lead", None).unwrap();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read(&path).unwrap();
+        let done = milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                outcome: Some("Too late.".into()),
+                ..update("M-01")
+            },
+        )
+        .unwrap_err();
+        assert!(done.to_string().contains("is done"), "{done}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn milestone_update_refuses_bad_input_without_a_write() {
+        let dir = workspace();
+        create(&dir, "Work", &["One"]);
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read(&path).unwrap();
+        let cases = [
+            update("M-01"),
+            MilestoneUpdate {
+                title: Some("  ".into()),
+                ..update("M-01")
+            },
+            MilestoneUpdate {
+                outcome: Some("".into()),
+                ..update("M-01")
+            },
+            MilestoneUpdate {
+                tasks: vec![retitle("T-09", "Missing")],
+                ..update("M-01")
+            },
+            MilestoneUpdate {
+                tasks: vec![retitle("nine", "Bad id")],
+                ..update("M-01")
+            },
+            MilestoneUpdate {
+                outcome: Some("Fine.".into()),
+                ..update("M-07")
+            },
+        ];
+        for case in cases {
+            assert!(milestone_update(dir.path(), case).is_err());
+        }
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn milestone_update_adds_a_missing_outcome_section() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        fs::write(
+            &path,
+            "---\nid: M-01\ntitle: Hand made\nstatus: proposed\npriority: 1\n---\n# M-01 — Hand made\n\n## Tasks\n\n- [ ] T-01 One\n",
+        )
+        .unwrap();
+        let milestone = milestone_update(
+            dir.path(),
+            MilestoneUpdate {
+                outcome: Some("Now it has an outcome.".into()),
+                ..update("M-01")
+            },
+        )
+        .unwrap();
+        assert_eq!(milestone.outcome, "Now it has an outcome.");
+        assert_eq!(milestone.total, 1);
+    }
+
+    #[test]
+    fn log_lines_have_stable_numbers() {
+        let dir = workspace();
+        let first = log_append(dir.path(), "lead", None, "note", "one").unwrap();
+        create(&dir, "Work", &["One"]);
+        let last = log_append(dir.path(), "lead", None, "note", "three").unwrap();
+        assert_eq!(first.seq, 1);
+        assert_eq!(last.seq, 3);
+        let seqs: Vec<u32> = log_read(dir.path(), None).iter().map(|e| e.seq).collect();
+        assert_eq!(seqs, vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn log_correct_shows_the_newest_text_and_keeps_the_log_append_only() {
+        let dir = workspace();
+        log_append(
+            dir.path(),
+            "lead",
+            Some("M-01"),
+            "decision",
+            "A very long first text",
+        )
+        .unwrap();
+        log_append(dir.path(), "lead", None, "note", "Other line").unwrap();
+        let before = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
+
+        let corrected = log_correct(dir.path(), "lead", 1, "Short text.").unwrap();
+        assert_eq!(corrected.seq, 1);
+        assert_eq!(corrected.kind, "decision");
+        assert_eq!(corrected.target.as_deref(), Some("M-01"));
+        assert_eq!(corrected.message, "Short text.");
+        assert_eq!(
+            corrected.original.as_deref(),
+            Some("A very long first text")
+        );
+        let again = log_correct(dir.path(), "lead", 1, "Shorter.").unwrap();
+        assert_eq!(again.message, "Shorter.");
+        assert_eq!(again.original.as_deref(), Some("A very long first text"));
+
+        let after = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
+        assert!(after.starts_with(&before), "the log is append-only");
+        assert!(after.contains("| M-01 | correction | #1 Short text."));
+        let entries = log_read(dir.path(), None);
+        assert_eq!(entries.len(), 2, "correction lines do not show as entries");
+        assert_eq!(entries[1].message, "Shorter.");
+        assert_eq!(entries[0].message, "Other line");
+        assert_eq!(entries[0].original, None);
+        assert_eq!(build_digest(dir.path()).recent_log[1].message, "Shorter.");
+    }
+
+    #[test]
+    fn log_correct_refuses_bad_targets() {
+        let dir = workspace();
+        log_append(
+            dir.path(),
+            "lead",
+            Some("M-01"),
+            "commit",
+            "Made commit 9b45630 on main.",
+        )
+        .unwrap();
+        log_correct(dir.path(), "lead", 1, "Made commit 9b45630.").unwrap();
+        let before = fs::read(dir.path().join(LOG_PATH)).unwrap();
+        for (seq, message, expected) in [
+            (0, "Text.", "not found"),
+            (9, "Text.", "not found"),
+            (2, "Text.", "correct line 1 instead"),
+            (1, "Made a commit.", "keep the commit hash 9b45630"),
+            (1, "  ", "message is required"),
+        ] {
+            let error = log_correct(dir.path(), "lead", seq, message).unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        }
+        assert_eq!(fs::read(dir.path().join(LOG_PATH)).unwrap(), before);
     }
 
     #[test]

@@ -1,12 +1,12 @@
-//! The quality section of a snapshot. It is read from the tokensave index
-//! (`.tokensave/`), which is a SQLite database. The index is only read. When
-//! the index is absent or cannot be read, the snapshot has no quality
-//! section.
+//! Read the quality section of a snapshot from the tokensave index.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
+use syn::parse::Parser;
+use syn::punctuated::Punctuated;
+use syn::visit::Visit;
 
 use super::{CodeAreaMatrix, CodeDeadFunction, CodeFunction, CodeHealth, CodeQuality};
 use crate::code_index::{index_db_path, BRANCH_META_PATH};
@@ -18,8 +18,9 @@ const MAX_DEAD_FUNCTIONS: usize = 100;
 const MIN_LINES_FOR_MEDIAN: u32 = 5;
 
 /// What the snapshot knows about one counted file.
-pub struct QualityFile {
+pub struct QualityFile<'a> {
     pub prod: bool,
+    pub language: &'a str,
     /// For a Rust production file: the lines of its inline test modules.
     pub test_lines: Option<Vec<bool>>,
     /// The index of its area in the list that `analyze` gets.
@@ -42,7 +43,7 @@ pub struct Analysis {
 
 /// The database of the index: the one of `branch`, or the one of the default
 /// branch, or `tokensave.db`.
-fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
+pub(super) fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
     let fallback = index_db_path(root);
     let Ok(text) = std::fs::read_to_string(root.join(BRANCH_META_PATH)) else {
         return fallback;
@@ -66,6 +67,18 @@ fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
                 .and_then(file_of)
         })
         .unwrap_or(fallback)
+}
+
+pub(super) fn database_modified(db: &Path) -> Option<chrono::DateTime<chrono::Local>> {
+    let modified = crate::code_index::file_modified(db)?;
+    let mut wal = db.as_os_str().to_os_string();
+    wal.push("-wal");
+    let wal = std::fs::metadata(wal)
+        .ok()
+        .filter(|meta| meta.len() > 0)
+        .and_then(|meta| meta.modified().ok())
+        .map(chrono::DateTime::from);
+    Some(wal.map_or(modified, |wal| modified.max(wal)))
 }
 
 pub(crate) fn open(path: &Path) -> Result<Connection, String> {
@@ -323,7 +336,9 @@ const DEAD_CODE_SQL: &str = "SELECT id, name, file_path, start_line FROM nodes \
     AND id NOT IN (SELECT target FROM edges WHERE kind = 'annotates' AND source IN ( \
         SELECT id FROM nodes WHERE kind = 'annotation_usage' AND ( \
             name = 'test' OR name LIKE '%::test' \
-            OR name = 'wasm_bindgen_test' OR name LIKE '%::wasm_bindgen_test')))";
+            OR name = 'wasm_bindgen_test' OR name LIKE '%::wasm_bindgen_test' \
+            OR name IN ('tauri::command','wasm_bindgen','wasm_bindgen::wasm_bindgen', \
+                        'no_mangle','export_name'))))";
 
 struct DeadRow {
     name: String,
@@ -375,7 +390,107 @@ fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
     Ok(dead.into_iter().map(|(_, row)| row).collect())
 }
 
-fn in_test_lines(file: &QualityFile, start_line: u32) -> bool {
+const SERDE_FUNCTION_KEYS: &[&str] = &[
+    "default",
+    "with",
+    "serialize_with",
+    "deserialize_with",
+    "skip_serializing_if",
+];
+
+#[derive(Default)]
+struct SerdeFunctions(HashSet<String>);
+
+impl<'ast> Visit<'ast> for SerdeFunctions {
+    fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
+        if !attr.path().is_ident("serde") {
+            return;
+        }
+        let Ok(entries) =
+            attr.parse_args_with(Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+        else {
+            return;
+        };
+        for entry in entries {
+            let syn::Meta::NameValue(entry) = entry else {
+                continue;
+            };
+            if !SERDE_FUNCTION_KEYS
+                .iter()
+                .any(|key| entry.path.is_ident(key))
+            {
+                continue;
+            }
+            let syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(value),
+                ..
+            }) = entry.value
+            else {
+                continue;
+            };
+            if let Ok(path) = syn::Path::parse_mod_style.parse_str(&value.value()) {
+                if let Some(name) = path.segments.last() {
+                    self.0.insert(name.ident.to_string());
+                }
+            }
+        }
+    }
+}
+
+fn exclude_serde_functions(
+    root: &Path,
+    files: &HashMap<String, QualityFile<'_>>,
+    dead: &mut Vec<DeadRow>,
+) {
+    if !dead.iter().any(|row| files[&row.file].language == "Rust") {
+        return;
+    }
+    let mut packages_by_dir = HashMap::new();
+    let mut packages_by_file = HashMap::new();
+    for (path, _) in files.iter().filter(|(_, file)| file.language == "Rust") {
+        let Some(parent) = Path::new(path).parent() else {
+            continue;
+        };
+        let package = packages_by_dir.entry(parent).or_insert_with(|| {
+            parent
+                .ancestors()
+                .find(|dir| root.join(dir).join("Cargo.toml").is_file())
+        });
+        if let Some(package) = *package {
+            packages_by_file.insert(path.as_str(), package);
+        }
+    }
+    let mut references = HashMap::new();
+    for row in dead.iter() {
+        if let Some(&package) = packages_by_file.get(row.file.as_str()) {
+            references
+                .entry(package)
+                .or_insert_with(SerdeFunctions::default);
+        }
+    }
+    for (path, package) in &packages_by_file {
+        let Some(functions) = references.get_mut(package) else {
+            continue;
+        };
+        let Ok(source) = std::fs::read_to_string(root.join(path)) else {
+            continue;
+        };
+        if !source.contains("serde") {
+            continue;
+        }
+        if let Ok(syntax) = syn::parse_file(&source) {
+            functions.visit_file(&syntax);
+        }
+    }
+    dead.retain(|row| {
+        !packages_by_file
+            .get(row.file.as_str())
+            .and_then(|package| references.get(package))
+            .is_some_and(|functions| functions.0.contains(&row.name))
+    });
+}
+
+fn in_test_lines(file: &QualityFile<'_>, start_line: u32) -> bool {
     file.test_lines
         .as_ref()
         .and_then(|lines| lines.get(start_line as usize))
@@ -389,10 +504,19 @@ fn in_test_lines(file: &QualityFile, start_line: u32) -> bool {
 pub fn analyze(
     root: &Path,
     branch: Option<&str>,
-    files: &HashMap<String, QualityFile>,
+    files: &HashMap<String, QualityFile<'_>>,
     areas: &[String],
 ) -> Result<Analysis, String> {
-    let connection = open(&database_path(root, branch))?;
+    analyze_database(root, &database_path(root, branch), files, areas)
+}
+
+pub(super) fn analyze_database(
+    root: &Path,
+    database: &Path,
+    files: &HashMap<String, QualityFile<'_>>,
+    areas: &[String],
+) -> Result<Analysis, String> {
+    let connection = open(database)?;
     let production = |path: &str, start_line: u32| {
         files
             .get(path)
@@ -402,8 +526,8 @@ pub fn analyze(
     // ── Functions ──
     let mut statement = sql(connection.prepare(
         "SELECT name, file_path, start_line, end_line, branches, cognitive_complexity, \
-         distinct_operators + distinct_operands, total_operators + total_operands \
-         FROM nodes WHERE kind IN ('function','method')",
+         distinct_operators + distinct_operands, total_operators + total_operands, kind \
+         FROM nodes WHERE kind IN ('function','method','singleton_method')",
     ))?;
     let rows = sql(statement.query_map([], |row| {
         Ok((
@@ -415,12 +539,18 @@ pub fn analyze(
             count(row.get(5)?),
             count(row.get(6)?),
             count(row.get(7)?),
+            row.get::<_, String>(8)?,
         ))
     }))?;
     let mut functions: Vec<CodeFunction> = Vec::new();
+    let mut total_functions = 0u32;
     for row in rows {
-        let (name, file, start, end, branches, cognitive, distinct, total) = sql(row)?;
+        let (name, file, start, end, branches, cognitive, distinct, total, kind) = sql(row)?;
         if !production(&file, start) {
+            continue;
+        }
+        total_functions += 1;
+        if kind == "singleton_method" {
             continue;
         }
         let lines = end.saturating_sub(start).saturating_add(1).max(1);
@@ -466,20 +596,18 @@ pub fn analyze(
     let median_maintainability = (!scores.is_empty()).then(|| scores[scores.len() / 2]);
 
     // ── Dead code ──
-    let all_dead = dead_functions(&connection)?;
-    let total_functions: i64 = sql(connection.query_row(
-        "SELECT COUNT(*) FROM nodes WHERE kind IN ('function','method','singleton_method')",
-        [],
-        |row| row.get(0),
-    ))?;
+    let mut candidates: Vec<_> = dead_functions(&connection)?
+        .into_iter()
+        .filter(|row| production(&row.file, row.start_line))
+        .collect();
+    exclude_serde_functions(root, files, &mut candidates);
     let redundancy = if total_functions > 0 {
-        (1.0 - all_dead.len() as f64 / total_functions as f64).clamp(0.0, 1.0)
+        1.0 - candidates.len() as f64 / f64::from(total_functions)
     } else {
         1.0
     };
-    let mut dead: Vec<CodeDeadFunction> = all_dead
+    let mut dead: Vec<CodeDeadFunction> = candidates
         .into_iter()
-        .filter(|row| production(&row.file, row.start_line))
         .map(|row| CodeDeadFunction {
             name: row.name,
             file: row.file,
@@ -495,37 +623,49 @@ pub fn analyze(
     let mut statement = sql(connection.prepare("SELECT path FROM files"))?;
     let paths = sql(statement.query_map([], |row| row.get::<_, String>(0)))?;
     for path in paths {
-        let next = index.len();
-        index.entry(sql(path)?).or_insert(next);
+        let path = sql(path)?;
+        if files.get(&path).is_some_and(|file| file.prod) {
+            let next = index.len();
+            index.entry(path).or_insert(next);
+        }
     }
     let mut graph = FileGraph {
         out: vec![Vec::new(); index.len()],
     };
     let mut matrix = vec![vec![0u32; areas.len()]; areas.len()];
     let mut statement = sql(connection.prepare(
-        "SELECT n1.file_path, n2.file_path, COUNT(*) FROM edges e \
+        "SELECT n1.file_path, n2.file_path, n1.start_line, n2.start_line, COUNT(*) FROM edges e \
          JOIN nodes n1 ON e.source = n1.id JOIN nodes n2 ON e.target = n2.id \
          WHERE e.kind IN ('calls','uses') AND n1.file_path != n2.file_path \
-         GROUP BY n1.file_path, n2.file_path",
+         GROUP BY n1.file_path, n2.file_path, n1.start_line, n2.start_line \
+         ORDER BY n1.file_path, n2.file_path",
     ))?;
     let rows = sql(statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             count(row.get(2)?),
+            count(row.get(3)?),
+            count(row.get(4)?),
         ))
     }))?;
     for row in rows {
-        let (source, target, edges) = sql(row)?;
-        for path in [&source, &target] {
-            if !index.contains_key(path) {
-                index.insert(path.clone(), graph.out.len());
-                graph.out.push(Vec::new());
-            }
+        let (source, target, source_line, target_line, edges) = sql(row)?;
+        let (Some(&from), Some(&to)) = (index.get(&source), index.get(&target)) else {
+            continue;
+        };
+        let source_file = &files[&source];
+        let target_file = &files[&target];
+        if source_file.language != target_file.language
+            || in_test_lines(source_file, source_line)
+            || in_test_lines(target_file, target_line)
+        {
+            continue;
         }
-        graph.out[index[&source]].push(index[&target]);
-        let area = |path: &str| files.get(path).and_then(|file| file.area);
-        if let (Some(a), Some(b)) = (area(&source), area(&target)) {
+        if graph.out[from].last() != Some(&to) {
+            graph.out[from].push(to);
+        }
+        if let (Some(a), Some(b)) = (source_file.area, target_file.area) {
             if let Some(cell) = matrix.get_mut(a).and_then(|row| row.get_mut(b)) {
                 *cell = cell.saturating_add(edges);
             }
@@ -535,22 +675,28 @@ pub fn analyze(
     // ── Equality of the complexity ──
     let mut complexity = vec![0f64; graph.out.len()];
     let mut statement = sql(connection.prepare(
-        "SELECT file_path, SUM(COALESCE(branches,0) * 2 + COALESCE(loops,0) * 2 \
-         + COALESCE(max_nesting,0) * 3 + (end_line - start_line + 1)) \
-         FROM nodes WHERE kind != 'file' GROUP BY file_path",
+        "SELECT file_path, start_line, COALESCE(branches,0) * 2 + COALESCE(loops,0) * 2 \
+         + COALESCE(max_nesting,0) * 3 + (end_line - start_line + 1) \
+         FROM nodes WHERE kind != 'file'",
     ))?;
     let rows = sql(statement.query_map([], |row| {
         Ok((
             row.get::<_, Option<String>>(0)?,
-            row.get::<_, Option<f64>>(1)?,
+            count(row.get(1)?),
+            row.get::<_, Option<f64>>(2)?,
         ))
     }))?;
     for row in rows {
-        if let (Some(path), Some(value)) = sql(row)? {
+        if let (Some(path), line, Some(value)) = sql(row)? {
             if let Some(&position) = index.get(&path) {
-                complexity[position] = value.max(0.0);
+                if production(&path, line) {
+                    complexity[position] += value;
+                }
             }
         }
+    }
+    for value in &mut complexity {
+        *value = value.max(0.0);
     }
 
     let acyclicity = graph.acyclicity();
@@ -669,21 +815,36 @@ mod tests {
 
     fn index(root: &Path) -> Connection {
         std::fs::create_dir_all(root.join(".tokensave")).unwrap();
-        let connection = Connection::open(root.join(".tokensave/tokensave.db")).unwrap();
-        connection
-            .execute_batch(
-                "CREATE TABLE nodes (id TEXT PRIMARY KEY, kind TEXT, name TEXT, file_path TEXT, \
-                 start_line INTEGER, end_line INTEGER, visibility TEXT, branches INTEGER, loops INTEGER, \
-                 max_nesting INTEGER, parent_id TEXT, cognitive_complexity INTEGER, \
-                 distinct_operators INTEGER, distinct_operands INTEGER, total_operators INTEGER, \
-                 total_operands INTEGER, signature TEXT);
-                 CREATE TABLE edges (id INTEGER PRIMARY KEY, source TEXT, target TEXT, kind TEXT);
-                 CREATE TABLE files (path TEXT PRIMARY KEY);
-                 CREATE TABLE ambiguous_calls (from_node_id TEXT, reference_name TEXT, \
-                 file_path TEXT, line INTEGER, candidate_node_ids TEXT);",
-            )
+        super::super::tests::index_fixture(&index_db_path(root))
+    }
+
+    #[test]
+    fn the_index_time_includes_a_nonempty_wal() {
+        use std::fs::{File, FileTimes};
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        let older = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let newer = older + Duration::from_secs(60);
+        File::create(&db)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(older))
             .unwrap();
-        connection
+        let wal = db.with_file_name("index.db-wal");
+        File::create(&wal)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(newer))
+            .unwrap();
+        assert_eq!(database_modified(&db), Some(older.into()));
+        std::fs::write(&wal, "WAL data").unwrap();
+        File::options()
+            .write(true)
+            .open(&wal)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(newer))
+            .unwrap();
+        assert_eq!(database_modified(&db), Some(newer.into()));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -703,6 +864,182 @@ mod tests {
                 rusqlite::params![id, file, start, end, visibility, branches, cognitive],
             )
             .unwrap();
+    }
+
+    fn add_file(connection: &Connection, path: &str, name: &str, branches: u32) {
+        connection
+            .execute("INSERT INTO files VALUES (?1)", [path])
+            .unwrap();
+        function(connection, name, path, 0, 5, "public", branches, 0);
+    }
+
+    fn edge(connection: &Connection, kind: &str, source: &str, target: &str) {
+        connection
+            .execute(
+                "INSERT INTO edges (kind, source, target) VALUES (?1, ?2, ?3)",
+                [kind, source, target],
+            )
+            .unwrap();
+    }
+
+    fn quality_file(prod: bool, language: &str) -> QualityFile<'_> {
+        QualityFile {
+            prod,
+            language,
+            test_lines: None,
+            area: Some(0),
+        }
+    }
+
+    #[test]
+    fn only_production_files_change_the_graph_and_its_complexity() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        add_file(&connection, "src/a.rs", "a", 1);
+        add_file(&connection, "src/b.rs", "b", 1);
+        edge(&connection, "calls", "a", "b");
+        let areas = ["core".to_string()];
+        let mut files = HashMap::from([
+            ("src/a.rs".into(), quality_file(true, "Rust")),
+            ("src/b.rs".into(), quality_file(true, "Rust")),
+        ]);
+        let baseline = analyze(dir.path(), None, &files, &areas).unwrap().quality;
+
+        for (name, path, language) in [
+            ("spike", "spikes/a.rs", "Rust"),
+            ("tooling", "tools/a.rs", "Rust"),
+            ("test", "tests/a.rs", "Rust"),
+            ("docs", "docs/a.md", "Markdown"),
+            ("outside", "outside.rs", "Rust"),
+        ] {
+            add_file(&connection, path, name, 100);
+            edge(&connection, "calls", "b", name);
+            edge(&connection, "uses", name, "a");
+            if name != "outside" {
+                files.insert(path.into(), quality_file(false, language));
+            }
+            let actual = analyze(dir.path(), None, &files, &areas).unwrap().quality;
+            assert_eq!(actual.health, baseline.health, "{name}");
+            assert_eq!(actual.area_matrix, baseline.area_matrix, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_match_between_languages_does_not_add_a_cycle() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        add_file(&connection, "src/a.rs", "rust", 1);
+        add_file(&connection, "src/b.ts", "typescript", 1);
+        connection
+            .execute("UPDATE nodes SET name = 'shared'", [])
+            .unwrap();
+        edge(&connection, "calls", "rust", "typescript");
+        edge(&connection, "uses", "typescript", "rust");
+        let files = HashMap::from([
+            ("src/a.rs".into(), quality_file(true, "Rust")),
+            ("src/b.ts".into(), quality_file(true, "TypeScript")),
+        ]);
+        let quality = analyze(dir.path(), None, &files, &["core".into()])
+            .unwrap()
+            .quality;
+        assert_eq!(quality.health.acyclicity, 1.0);
+        assert_eq!(quality.area_matrix.unwrap().counts, vec![vec![0]]);
+    }
+
+    #[test]
+    fn rust_entry_points_and_function_values_are_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let path = "src/lib.rs";
+        let files = HashMap::from([(path.into(), quality_file(true, "Rust"))]);
+        function(&connection, "unused", path, 0, 0, "private", 0, 0);
+        function(&connection, "callback", path, 1, 1, "private", 0, 0);
+        edge(&connection, "uses", "unused", "callback");
+        for (line, annotation) in [
+            "tauri::command",
+            "wasm_bindgen",
+            "wasm_bindgen::wasm_bindgen",
+            "no_mangle",
+            "export_name",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("entry_{line}");
+            function(
+                &connection,
+                &id,
+                path,
+                line as u32 + 2,
+                line as u32 + 2,
+                "private",
+                0,
+                0,
+            );
+            connection.execute(
+                "INSERT INTO nodes (id, kind, name, file_path) VALUES (?1, 'annotation_usage', ?2, ?3)",
+                [annotation, annotation, path],
+            ).unwrap();
+            edge(&connection, "annotates", annotation, &id);
+            let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+            assert_eq!(quality.dead_functions, 1, "{annotation}");
+            assert_eq!(quality.dead[0].name, "unused", "{annotation}");
+        }
+    }
+
+    #[test]
+    fn serde_references_keep_functions_in_use_in_the_same_package() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let models = "first/src/model.rs";
+        let helpers = "first/src/helpers.rs";
+        let other = "second/src/lib.rs";
+        for package in ["first", "second"] {
+            std::fs::create_dir_all(dir.path().join(package).join("src")).unwrap();
+            std::fs::write(
+                dir.path().join(package).join("Cargo.toml"),
+                format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\n"),
+            )
+            .unwrap();
+        }
+        let files = HashMap::from([
+            (models.into(), quality_file(true, "Rust")),
+            (helpers.into(), quality_file(true, "Rust")),
+            (other.into(), quality_file(true, "Rust")),
+        ]);
+        function(&connection, "same_name", other, 0, 0, "private", 0, 0);
+        connection
+            .execute(
+                "UPDATE nodes SET name = 'convert' WHERE id = 'same_name'",
+                [],
+            )
+            .unwrap();
+        function(&connection, "convert", helpers, 0, 0, "private", 0, 0);
+        function(&connection, "renamed", helpers, 1, 1, "private", 0, 0);
+        for key in [
+            "default",
+            "with",
+            "serialize_with",
+            "deserialize_with",
+            "skip_serializing_if",
+        ] {
+            std::fs::write(
+                dir.path().join(models),
+                format!(
+                    r##"struct Data {{
+                    #[serde(rename = "renamed",
+                            {key} = "crate::helpers::convert")]
+                    field: u32,
+                }}"##
+                ),
+            )
+            .unwrap();
+            let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+            assert_eq!(quality.dead_functions, 2, "{key}");
+            assert_eq!(quality.dead[0].name, "renamed", "{key}");
+            assert_eq!(quality.dead[1].file, other, "{key}");
+            assert_eq!(quality.health.redundancy, 0.333, "{key}");
+        }
     }
 
     #[test]
@@ -747,6 +1084,7 @@ mod tests {
                 "src/a.rs",
                 QualityFile {
                     prod: true,
+                    language: "Rust",
                     test_lines: Some(test_lines),
                     area: Some(0),
                 },
@@ -755,6 +1093,7 @@ mod tests {
                 "src/b.rs",
                 QualityFile {
                     prod: true,
+                    language: "Rust",
                     test_lines: None,
                     area: Some(1),
                 },
@@ -763,6 +1102,7 @@ mod tests {
                 "tests/t.rs",
                 QualityFile {
                     prod: false,
+                    language: "Rust",
                     test_lines: None,
                     area: Some(1),
                 },
@@ -793,10 +1133,11 @@ mod tests {
         assert_eq!(quality.dead_functions, 1);
         assert_eq!(quality.dead[0].name, "a_helper");
         assert_eq!(quality.dead[0].line, 21);
+        assert_eq!(quality.health.redundancy, 0.75);
         assert_eq!(quality.health.acyclicity, 1.0);
         assert!((0.0..=1.0).contains(&quality.health.score));
         let matrix = quality.area_matrix.as_ref().unwrap();
-        assert_eq!(matrix.counts, vec![vec![0, 2], vec![1, 0]]);
+        assert_eq!(matrix.counts, vec![vec![0, 2], vec![0, 0]]);
 
         let a = &analysis.files["src/a.rs"];
         assert_eq!(

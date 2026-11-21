@@ -1,10 +1,10 @@
-//! Code Index (tokensave) support that needs no process: the scope that admits
-//! the brain documents into the index, the `.mcp.json` server entry and its
-//! ownership rule, and the facts the app reads from `.tokensave/`.
-//!
-//! The app runs the tokensave binary. This module only reads and writes JSON.
+//! The tokensave scope, server entry, index facts and milestone sync.
 
+use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -27,6 +27,13 @@ pub const CONFIG_PATH: &str = ".tokensave/config.json";
 
 /// The tokensave branch metadata.
 pub const BRANCH_META_PATH: &str = ".tokensave/branch-meta.json";
+
+const SNAPSHOT_SYNC_TIMEOUT: Duration = Duration::from_secs(45);
+const TOKENSAVE_EXECUTABLE: &str = if cfg!(windows) {
+    "tokensave.exe"
+} else {
+    "tokensave"
+};
 
 /// Brain documents that go into the index. `force_include` also admits a
 /// hidden directory and a path that `.gitignore` covers.
@@ -248,6 +255,93 @@ pub fn index_present(root: &Path) -> bool {
     index_db_path(root).is_file()
 }
 
+fn resolve_sync_program(root: &Path, path: Option<&OsStr>) -> Option<PathBuf> {
+    let canonical_root = root.canonicalize().ok()?;
+    let executable = |path: &Path| {
+        if !path.is_absolute() || !path.is_file() {
+            return None;
+        }
+        let parent = path.parent()?.canonicalize().ok()?;
+        let canonical = path.canonicalize().ok()?;
+        // A project file can supply an entry. Run an external binary only.
+        (!parent.starts_with(&canonical_root) && !canonical.starts_with(&canonical_root))
+            .then_some(canonical)
+    };
+    let configured = fs::read_to_string(root.join(".mcp.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|config| {
+            let entry = &config["mcpServers"][SERVER_KEY];
+            if !is_owned_entry(entry) {
+                return None;
+            }
+            let scope = Path::new(entry["args"][2].as_str()?);
+            if scope != root
+                && !(cfg!(windows)
+                    && scope.to_string_lossy().eq_ignore_ascii_case(&root.to_string_lossy()))
+            {
+                return None;
+            }
+            let command = Path::new(entry["command"].as_str()?);
+            if !command.file_name()?.to_str()?.eq_ignore_ascii_case(TOKENSAVE_EXECUTABLE) {
+                return None;
+            }
+            #[cfg(windows)]
+            if !matches!(
+                command.components().next(),
+                Some(std::path::Component::Prefix(prefix))
+                    if matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))
+            ) {
+                return None;
+            }
+            executable(command)
+        });
+    configured.or_else(|| {
+        std::env::split_paths(path?).find_map(|dir| executable(&dir.join(TOKENSAVE_EXECUTABLE)))
+    })
+}
+
+pub(crate) fn sync_for_snapshot(root: &Path, path: Option<&OsStr>) -> Result<(), String> {
+    let program = resolve_sync_program(root, path)
+        .ok_or_else(|| "The sidecar could not find tokensave.".to_string())?;
+    run_snapshot_sync(root, Command::new(program), SNAPSHOT_SYNC_TIMEOUT)
+}
+
+pub(crate) fn run_snapshot_sync(
+    root: &Path,
+    mut command: Command,
+    timeout: Duration,
+) -> Result<(), String> {
+    command
+        .arg("sync")
+        .current_dir(root)
+        .env(UPDATE_CHECK_ENV, "off")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("The sidecar could not start tokensave sync. {error}"))?;
+    let started = Instant::now();
+    let reason = loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => return Err(format!("tokensave sync failed ({status}).")),
+            Ok(None) if started.elapsed() >= timeout => break "tokensave sync timed out.".into(),
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(error) => break format!("The sidecar could not wait for tokensave sync. {error}"),
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    Err(reason)
+}
+
 /// Read the facts about the index. This function never fails: a missing or
 /// bad file gives empty facts.
 pub fn read_index_facts(root: &Path) -> IndexFacts {
@@ -297,31 +391,76 @@ pub fn read_index_facts(root: &Path) -> IndexFacts {
 /// The last change in the working tree: the newest of the HEAD commit and
 /// the changed files. The index and the runtime files of the app do not count.
 pub fn tree_modified(root: &Path) -> Option<String> {
+    tree_modified_for(root, |path| {
+        !path.starts_with(".tokensave/") && !path.starts_with(".lmbrain-lite/runtime/")
+    })
+    .map(|time| time.to_rfc3339())
+}
+
+pub(crate) fn tree_modified_for(
+    root: &Path,
+    include: impl Fn(&str) -> bool,
+) -> Option<chrono::DateTime<chrono::Local>> {
     use crate::codebase::git;
-    let mut newest: Option<chrono::DateTime<chrono::FixedOffset>> = git::commit_date(root, "HEAD")
-        .and_then(|date| chrono::DateTime::parse_from_rfc3339(&date).ok());
-    for path in git::changed_files(root).unwrap_or_default() {
-        if path.starts_with(".tokensave/") || path.starts_with(".lmbrain-lite/runtime/") {
-            continue;
-        }
-        let Some(changed) = std::fs::metadata(root.join(path.trim_matches('"')))
-            .ok()
-            .and_then(|meta| meta.modified().ok())
-        else {
-            continue;
-        };
-        let changed = chrono::DateTime::<chrono::Local>::from(changed).fixed_offset();
-        // `Option::is_none_or` needs Rust 1.82; the MSRV is lower.
-        if newest.map_or(true, |current| changed > current) {
-            newest = Some(changed);
-        }
-    }
-    newest.map(|time| time.with_timezone(&chrono::Local).to_rfc3339())
+    let commit = git::commit_date(root, "HEAD")
+        .and_then(|date| chrono::DateTime::parse_from_rfc3339(&date).ok())
+        .map(|time| time.with_timezone(&chrono::Local));
+    git::changed_files(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| include(path))
+        .filter_map(|path| file_modified(&root.join(path)))
+        .chain(commit)
+        .max()
+}
+
+pub(crate) fn file_modified(path: &Path) -> Option<chrono::DateTime<chrono::Local>> {
+    fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()
+        .map(chrono::DateTime::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sync_uses_the_owned_binary_before_the_path() {
+        let workspace = tempfile::tempdir().unwrap();
+        let configured_dir = tempfile::tempdir().unwrap();
+        let path_dir = tempfile::tempdir().unwrap();
+        let root = workspace.path();
+        let configured = configured_dir.path().join(TOKENSAVE_EXECUTABLE);
+        let on_path = path_dir.path().join(TOKENSAVE_EXECUTABLE);
+        let local = root.join(TOKENSAVE_EXECUTABLE);
+        for file in [&configured, &on_path, &local] {
+            fs::write(file, "").unwrap();
+        }
+        let path = std::env::join_paths([root, path_dir.path()]).unwrap();
+        let read = || resolve_sync_program(root, Some(&path));
+        let set_entry = |entry| {
+            let config = json!({"mcpServers": {"tokensave": entry}});
+            fs::write(root.join(".mcp.json"), config.to_string()).unwrap();
+        };
+
+        set_entry(server_definition(&configured.to_string_lossy(), root));
+        assert_eq!(read(), Some(configured.canonicalize().unwrap()));
+
+        set_entry(json!({ "command": configured, "args": ["serve"] }));
+        assert_eq!(read(), Some(on_path.canonicalize().unwrap()));
+
+        set_entry(server_definition(&local.to_string_lossy(), root));
+        assert_eq!(read(), Some(on_path.canonicalize().unwrap()));
+        assert_eq!(resolve_sync_program(root, Some(root.as_os_str())), None);
+
+        set_entry(server_definition(
+            &configured.to_string_lossy(),
+            path_dir.path(),
+        ));
+        assert_eq!(read(), Some(on_path.canonicalize().unwrap()));
+    }
 
     fn definition() -> Value {
         server_definition("C:/bin/tokensave.exe", Path::new("E:/work/project"))
