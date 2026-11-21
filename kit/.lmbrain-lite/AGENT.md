@@ -56,6 +56,8 @@ The sidecar computes a snapshot of the code: the lines, the tests, the areas, th
 
 Commit the files of `codebase/` together with the milestone. If the result of `lite_milestone_status` has `code_snapshot_warning`, correct the cause and call `lite_code_snapshot` with the milestone.
 
+The sidecar runs `tokensave sync` before it makes a milestone snapshot. If the result has `quality_stale`, call `lite_code_snapshot` with the milestone again after the commit.
+
 ## Delegation
 
 You can give the simpler tasks of a milestone to a sub-agent of your own host. Use the sub-agent mechanism of the host. The app does not start sub-agents.
