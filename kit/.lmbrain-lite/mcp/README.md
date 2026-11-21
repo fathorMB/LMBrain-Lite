@@ -94,12 +94,14 @@ The tools write in `.lmbrain-lite/codebase/`:
 
 `lite_milestone_status` makes the snapshot of a milestone when it sets the milestone to `done`. Its result then has `code_snapshot`. If the snapshot fails, the milestone stays `done` and the result has `code_snapshot_warning`.
 
+The sidecar runs `tokensave sync` before it makes a milestone snapshot. If the sync fails, the sidecar still makes the snapshot. If the result has `quality_stale`, call `lite_code_snapshot` with the milestone again after the commit.
+
 A snapshot counts the files that git tracks and the new files that git does not ignore. It has these parts:
 
 - **Lines.** The code, comment and blank lines for each language, from the `tokei` counter. Each file has one category: `prod`, `test`, `spike`, `tooling` or `docs`. The inline test modules of a Rust file count as test code.
 - **Tests.** The number of test cases, from patterns for Rust, TypeScript and JavaScript, Python, C#, Go and Java.
 - **Git.** The commits for each file, the first and the last commit, and the file pairs that change in the same commits.
-- **Quality.** The complexity of the functions, the health, the dead code and the references between areas. The sidecar reads them from the tokensave index and does not change the index. Without an index, the snapshot has no quality section and `quality_missing` gives the reason.
+- **Quality.** The complexity of the functions, the health, the dead code and the references between areas. The sidecar reads them from the tokensave index. Without an index, the snapshot has no quality section and `quality_missing` gives the reason. The fields `db_modified` and `tree_modified` give the available times. The field `quality_stale` gives the reason why the quality data can be old.
 - **Dependencies.** The direct, development and total dependencies for each ecosystem, from `Cargo.toml`, `package.json`, `pyproject.toml`, `requirements*.txt`, `*.csproj`, `Directory.Packages.props`, `go.mod` and their lock files.
 - **Milestones** and **custom metrics**.
 

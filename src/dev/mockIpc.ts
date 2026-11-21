@@ -247,7 +247,13 @@ export function installMockIpc() {
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
       case "get_code_history": return codeHistoryFixture();
-      case "get_code_snapshot": return codeSnapshotFixture(typeof a.milestone === "string" ? a.milestone : null);
+      case "get_code_snapshot": {
+        const snapshot = codeSnapshotFixture(typeof a.milestone === "string" ? a.milestone : null);
+        if (snapshot?.quality && new URLSearchParams(window.location.search).get("codeAnalysis") === "stale") {
+          return { ...snapshot, quality_stale: "The tokensave index is older than the working tree." };
+        }
+        return snapshot;
+      }
       case "get_code_note": return codeNoteFixture(typeof a.milestone === "string" ? a.milestone : null);
       case "open_workspace_file": return null;
       case "open_memory_evidence": return null;

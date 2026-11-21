@@ -281,6 +281,16 @@ pub struct CodeSnapshot {
     pub unmapped_count: u32,
     /// Why the snapshot has no quality section.
     pub quality_missing: Option<String>,
+    // The reason why the quality data can be old.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quality_stale: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub db_modified: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tree_modified: Option<String>,
     pub totals: CodeTotals,
     pub languages: Vec<CodeLanguageRow>,
     pub areas: Vec<CodeAreaRow>,
@@ -318,6 +328,9 @@ pub struct CodeSnapshotOutcome {
     /// The first files with no area.
     pub unmapped: Vec<String>,
     pub quality_missing: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quality_stale: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -770,6 +783,15 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
     };
     let mut counted = count_tree(&paths, &read, &classifier);
     let (areas, unmapped_count) = area_rows(config, &counted.files);
+    let tree_modified = if repository {
+        crate::code_index::tree_modified_for(root, |path| countable(path, &classifier).is_some())
+    } else {
+        counted
+            .files
+            .iter()
+            .filter_map(|file| crate::code_index::file_modified(&root.join(&file.path)))
+            .max()
+    };
 
     // ── Git ──
     let mut git_section = None;
@@ -812,7 +834,14 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
         .enumerate()
         .map(|(index, id)| (id.as_str(), index))
         .collect();
-    let (quality, quality_missing) = if crate::code_index::index_present(root) {
+    let branch = repository.then(|| git::current_branch(root)).flatten();
+    let database = quality::database_path(root, branch.as_deref());
+    let db_modified = quality::database_modified(&database);
+    let quality_stale = db_modified
+        .zip(tree_modified)
+        .filter(|(index, tree)| index < tree)
+        .map(|_| "The tokensave index is older than the working tree.".into());
+    let (quality, quality_missing) = if database.is_file() {
         let files: HashMap<String, quality::QualityFile> = counted
             .files
             .iter()
@@ -829,12 +858,7 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
                 )
             })
             .collect();
-        let branch = if repository {
-            git::current_branch(root)
-        } else {
-            None
-        };
-        match quality::analyze(root, branch.as_deref(), &files, &matrix_areas) {
+        match quality::analyze_database(root, &database, &files, &matrix_areas) {
             Ok(analysis) => {
                 for file in &mut counted.files {
                     if let Some(entry) = analysis.files.get(&file.path) {
@@ -869,6 +893,9 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
         areas_hash: config.hash(),
         unmapped_count,
         quality_missing,
+        quality_stale,
+        db_modified: db_modified.map(|time| time.to_rfc3339()),
+        tree_modified: tree_modified.map(|time| time.to_rfc3339()),
         totals: counted.totals,
         languages: counted.languages,
         areas,
@@ -917,6 +944,17 @@ pub fn code_snapshot(
     milestone: Option<&str>,
     by: &str,
 ) -> Result<CodeSnapshotOutcome, LiteError> {
+    code_snapshot_with_sync(root, milestone, by, |root| {
+        crate::code_index::sync_for_snapshot(root, std::env::var_os("PATH").as_deref())
+    })
+}
+
+fn code_snapshot_with_sync(
+    root: &Path,
+    milestone: Option<&str>,
+    by: &str,
+    sync: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<CodeSnapshotOutcome, LiteError> {
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
     let root = guard.root();
@@ -931,8 +969,16 @@ pub fn code_snapshot(
         }
     }
     let config = load_areas(root).map_err(invalid)?;
+    let sync_warning = milestone.and_then(|_| sync(root).err());
     let mut snapshot = compute_snapshot(root, &config)?;
     snapshot.milestone = milestone.map(str::to_string);
+    if let Some(mut warning) = sync_warning {
+        if let Some(stale) = &snapshot.quality_stale {
+            warning.push(' ');
+            warning.push_str(stale);
+        }
+        snapshot.quality_stale = Some(warning);
+    }
 
     let _lock = WorkspaceLock::acquire(root)?;
     let mut paths = Vec::new();
@@ -969,6 +1015,7 @@ pub fn code_snapshot(
             .map(|file| file.path.clone())
             .collect(),
         quality_missing: snapshot.quality_missing,
+        quality_stale: snapshot.quality_stale,
     })
 }
 

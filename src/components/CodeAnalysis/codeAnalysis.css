@@ -21,6 +21,17 @@
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
 }
+.lt-ca-quality-stale {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--warn);
+  background: var(--glass);
+  color: var(--text);
+  font-size: 12px;
+}
+.lt-ca-quality-stale strong {
+  color: var(--warn);
+}
 .lt-ca-metrics {
   display: flex;
   flex-wrap: wrap;

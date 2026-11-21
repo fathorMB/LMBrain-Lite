@@ -1,7 +1,4 @@
-//! The quality section of a snapshot. It is read from the tokensave index
-//! (`.tokensave/`), which is a SQLite database. The index is only read. When
-//! the index is absent or cannot be read, the snapshot has no quality
-//! section.
+//! Read the quality section of a snapshot from the tokensave index.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -46,7 +43,7 @@ pub struct Analysis {
 
 /// The database of the index: the one of `branch`, or the one of the default
 /// branch, or `tokensave.db`.
-fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
+pub(super) fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
     let fallback = index_db_path(root);
     let Ok(text) = std::fs::read_to_string(root.join(BRANCH_META_PATH)) else {
         return fallback;
@@ -70,6 +67,18 @@ fn database_path(root: &Path, branch: Option<&str>) -> PathBuf {
                 .and_then(file_of)
         })
         .unwrap_or(fallback)
+}
+
+pub(super) fn database_modified(db: &Path) -> Option<chrono::DateTime<chrono::Local>> {
+    let modified = crate::code_index::file_modified(db)?;
+    let mut wal = db.as_os_str().to_os_string();
+    wal.push("-wal");
+    let wal = std::fs::metadata(wal)
+        .ok()
+        .filter(|meta| meta.len() > 0)
+        .and_then(|meta| meta.modified().ok())
+        .map(chrono::DateTime::from);
+    Some(wal.map_or(modified, |wal| modified.max(wal)))
 }
 
 pub(crate) fn open(path: &Path) -> Result<Connection, String> {
@@ -498,7 +507,16 @@ pub fn analyze(
     files: &HashMap<String, QualityFile<'_>>,
     areas: &[String],
 ) -> Result<Analysis, String> {
-    let connection = open(&database_path(root, branch))?;
+    analyze_database(root, &database_path(root, branch), files, areas)
+}
+
+pub(super) fn analyze_database(
+    root: &Path,
+    database: &Path,
+    files: &HashMap<String, QualityFile<'_>>,
+    areas: &[String],
+) -> Result<Analysis, String> {
+    let connection = open(database)?;
     let production = |path: &str, start_line: u32| {
         files
             .get(path)
@@ -797,21 +815,36 @@ mod tests {
 
     fn index(root: &Path) -> Connection {
         std::fs::create_dir_all(root.join(".tokensave")).unwrap();
-        let connection = Connection::open(root.join(".tokensave/tokensave.db")).unwrap();
-        connection
-            .execute_batch(
-                "CREATE TABLE nodes (id TEXT PRIMARY KEY, kind TEXT, name TEXT, file_path TEXT, \
-                 start_line INTEGER, end_line INTEGER, visibility TEXT, branches INTEGER, loops INTEGER, \
-                 max_nesting INTEGER, parent_id TEXT, cognitive_complexity INTEGER, \
-                 distinct_operators INTEGER, distinct_operands INTEGER, total_operators INTEGER, \
-                 total_operands INTEGER, signature TEXT);
-                 CREATE TABLE edges (id INTEGER PRIMARY KEY, source TEXT, target TEXT, kind TEXT);
-                 CREATE TABLE files (path TEXT PRIMARY KEY);
-                 CREATE TABLE ambiguous_calls (from_node_id TEXT, reference_name TEXT, \
-                 file_path TEXT, line INTEGER, candidate_node_ids TEXT);",
-            )
+        super::super::tests::index_fixture(&index_db_path(root))
+    }
+
+    #[test]
+    fn the_index_time_includes_a_nonempty_wal() {
+        use std::fs::{File, FileTimes};
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        let older = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let newer = older + Duration::from_secs(60);
+        File::create(&db)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(older))
             .unwrap();
-        connection
+        let wal = db.with_file_name("index.db-wal");
+        File::create(&wal)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(newer))
+            .unwrap();
+        assert_eq!(database_modified(&db), Some(older.into()));
+        std::fs::write(&wal, "WAL data").unwrap();
+        File::options()
+            .write(true)
+            .open(&wal)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(newer))
+            .unwrap();
+        assert_eq!(database_modified(&db), Some(newer.into()));
     }
 
     #[allow(clippy::too_many_arguments)]

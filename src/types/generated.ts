@@ -229,7 +229,7 @@ areas_hash: string, unmapped_count: number,
 /**
  * Why the snapshot has no quality section.
  */
-quality_missing: string | null, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
+quality_missing: string | null, quality_stale?: string, db_modified?: string, tree_modified?: string, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
 
 export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
 
@@ -241,7 +241,7 @@ paths: Array<string>, milestone: string | null, commit: string | null, totals: C
 /**
  * The first files with no area.
  */
-unmapped: Array<string>, quality_missing: string | null, };
+unmapped: Array<string>, quality_missing: string | null, quality_stale?: string, };
 
 export type CodeHistorySkip = { milestone: string, reason: string, };
 

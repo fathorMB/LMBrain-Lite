@@ -66,6 +66,30 @@ describe("Code analysis page", () => {
     expect(screen.getByText("The index uses name matches. Check the functions with the compiler before you plan work.")).toBeVisible();
   });
 
+  it("shows the stale reason for the snapshot that supplies the quality figures", async () => {
+    const reason = "The tokensave index is older than the working tree.";
+    mocked.getCodeSnapshot.mockImplementation(async (milestone) => {
+      const snapshot = codeSnapshotFixture(milestone ?? null);
+      return snapshot?.quality ? { ...snapshot, quality_stale: reason } : snapshot;
+    });
+    const { slider } = await renderPage();
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(screen.getByText("The quality data can be old.")).toBeVisible();
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("shows the sync failure when the snapshot has no quality data", async () => {
+    const reason = "The sidecar could not find tokensave.";
+    mocked.getCodeHistory.mockResolvedValue([]);
+    mocked.getCodeSnapshot.mockResolvedValue({
+      ...codeSnapshotFixture(null)!,
+      quality: null,
+      quality_stale: reason,
+    });
+    await renderPage();
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
   it("shows the error when the snapshots cannot be read", async () => {
     mocked.getCodeHistory.mockRejectedValue(new Error("no access"));
     renderWithWorkspace(<CodeAnalysisView />);

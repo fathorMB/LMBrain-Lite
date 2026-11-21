@@ -192,6 +192,7 @@ function Explorer({ points }: { points: CodePoint[] }) {
   const before = previous?.snapshot.totals;
   const since = previous ? `since ${previous.label}` : undefined;
   const quality = detail?.quality ?? null;
+  const qualityStale = quality ? detail?.quality_stale : point.snapshot.quality_stale;
   const detailLabel = detail?.milestone ?? "now";
   const languages = [...new Set(point.snapshot.files.map((file) => file.language))].slice(0, 8);
   const zoomArea = zoom ? areas.find((area) => area.id === zoom) : undefined;
@@ -228,6 +229,11 @@ function Explorer({ points }: { points: CodePoint[] }) {
           <KpiTile label="Median maintainability" value={quality.median_maintainability} format={(value) => value.toFixed(0)} now={detailLabel} color="var(--warn)" hint="0 = poor · 100 = good" />
         )}
       </div>
+      {qualityStale && (
+        <p className="lt-ca-quality-stale" role="status">
+          <strong>The quality data can be old.</strong> {qualityStale}
+        </p>
+      )}
       {point.snapshot.metrics.length > 0 && (
         <div className="lt-ca-metrics" aria-label="Project metrics">
           {point.snapshot.metrics.map((metric) => (
