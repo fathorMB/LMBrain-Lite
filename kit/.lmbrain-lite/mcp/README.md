@@ -103,6 +103,8 @@ A snapshot counts the files that git tracks and the new files that git does not 
 - **Dependencies.** The direct, development and total dependencies for each ecosystem, from `Cargo.toml`, `package.json`, `pyproject.toml`, `requirements*.txt`, `*.csproj`, `Directory.Packages.props`, `go.mod` and their lock files.
 - **Milestones** and **custom metrics**.
 
+Check possible dead functions with the compiler before you plan work. Acyclicity and dead code use name matches from the tokensave index. The index can report false cycles and dead functions.
+
 The keys of `areas.json`:
 
 | Key | Function |

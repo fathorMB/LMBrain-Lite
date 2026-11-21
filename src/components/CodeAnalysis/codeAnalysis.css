@@ -148,6 +148,19 @@ button.lt-ca-crumb:not(:disabled):hover {
 .lt-ca-legend {
   min-height: 22px;
 }
+.lt-ca-quality-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-ca-quality-note p {
+  margin: 0;
+}
+.lt-ca-quality-note p + p {
+  margin-top: 4px;
+}
+.lt-ca-quality-note strong {
+  color: var(--text);
+}
 .lt-ca-ramp {
   display: flex;
   align-items: center;

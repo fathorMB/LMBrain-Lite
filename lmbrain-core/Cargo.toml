@@ -19,6 +19,7 @@ fs2.workspace = true
 tokei.workspace = true
 rusqlite.workspace = true
 ts-rs.workspace = true
+syn = { version = "2", features = ["full", "visit"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
