@@ -8,6 +8,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `WRITING.md`: the **Checks** section names the tool that corrects each text after `writing_warnings`. Do not edit the files in `.lmbrain-lite/` to correct the text (#53).
 - `mcp/README.md`: the **The code analysis** section explains the limits of acyclicity and the dead code report (#54).
 - `AGENT.md` and `mcp/README.md` explain the index sync before a milestone snapshot. They tell the lead what to do when the result has `quality_stale` (#55).
+- The kit shows how to drop or reopen a task with `lite_task_set`. The milestone template and task format include the marker `[-]` (#56).
 
 ## 1.0.0 — 2026-11-09
 

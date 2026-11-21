@@ -227,7 +227,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_update",
         category: "Lite",
-        description: "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, blocked reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
+        description: "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, task reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id"],
@@ -435,22 +435,22 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_task_set",
         category: "Lite",
-        description: "Set a task to `open`, `done`, or `blocked` (blocked needs a reason). Writes the milestone file and one log line together.",
+        description: "Set a task to `open`, `done`, `blocked`, or `dropped`. Give a reason for a blocked or dropped task. Use `open` to reopen a dropped task.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","task_id","state"],
             "properties":{
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "task_id":{"type":"string","description":"T-NN"},
-                "state":{"enum":["open","done","blocked"]},
-                "reason":{"type":"string","description":"Required when state is blocked; optional otherwise."},
+                "state":{"enum":["open","done","blocked","dropped"]},
+                "reason":{"type":"string","description":"Give a reason for a blocked or dropped task."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
             let state = TaskState::parse(req_str(args, "state")?)
-                .ok_or("state must be open, done, or blocked")?;
+                .ok_or("state must be open, done, blocked, or dropped")?;
             task_set(
                 root,
                 req_str(args, "milestone_id")?,
@@ -1065,6 +1065,36 @@ mod tests {
 
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
         assert_eq!(log.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_task_tool_drops_and_reopens_a_task() {
+        let dir = workspace();
+        let root = dir.path();
+        call_tool(root, "lite_milestone_create", json!({
+            "title":"Update the adapter", "outcome":"Use the new adapter", "tasks":["Keep the old adapter"]
+        })).unwrap();
+        let set = |state: &str, reason: Option<&str>| {
+            let mut args = json!({"milestone_id":"M-01","task_id":"T-01","state":state});
+            if let Some(reason) = reason {
+                args["reason"] = json!(reason);
+            }
+            call_tool(root, "lite_task_set", args)
+        };
+        assert!(set("dropped", None)
+            .unwrap_err()
+            .contains("a dropped task needs a reason"));
+        let dropped = payload(&set("dropped", Some("The new adapter is ready.")).unwrap());
+        assert_eq!(dropped["state"], "dropped");
+        assert_eq!(dropped["reason"], "The new adapter is ready.");
+        let digest = payload(&call_tool(root, "lite_digest", json!({})).unwrap());
+        assert_eq!(digest["total_tasks"], 0);
+        assert_eq!(digest["dropped_tasks"][0]["task_id"], "T-01");
+        assert_eq!(digest["dropped_tasks"][0]["state"], "dropped");
+        let reopened = payload(&set("open", None).unwrap());
+        assert_eq!(reopened["id"], "T-01");
+        assert_eq!(reopened["state"], "open");
+        assert!(reopened["reason"].is_null());
     }
 
     #[test]

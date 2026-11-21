@@ -310,6 +310,22 @@
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
+.lt-pulse-dropped-tasks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-pulse-dropped-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.lt-pulse-dropped-tasks button {
+  color: inherit;
+}
 .lt-pulse-side {
   display: flex;
   flex-direction: column;

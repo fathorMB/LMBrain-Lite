@@ -60,7 +60,7 @@ export type MemoryDigest = { total: number, active: number, recent: Array<Projec
 
 export type MemoryRememberInput = { repository_path: string, memory_id: string | null, relationship: MemoryRelationship | null, summary: string | null, relevance: string | null, observation: string, evidence: Array<MemoryEvidence>, tags: Array<string>, context: string | null, trigger: MemoryTrigger, by: string, };
 
-export type TaskState = "open" | "done" | "blocked";
+export type TaskState = "open" | "done" | "blocked" | "dropped";
 
 export type Task = { id: string, title: string, state: TaskState, reason: string | null, 
 /**
@@ -106,7 +106,7 @@ writing_rules: string,
 /**
  * When to record kit feedback (#45).
  */
-kit_feedback_rule: string, };
+kit_feedback_rule: string, dropped_tasks?: Array<TaskRef>, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 

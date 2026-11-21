@@ -257,7 +257,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_milestone_update",
     "category": "Lite",
-    "description": "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, blocked reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
+    "description": "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, task reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -431,7 +431,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_task_set",
     "category": "Lite",
-    "description": "Set a task to `open`, `done`, or `blocked` (blocked needs a reason). Writes the milestone file and one log line together.",
+    "description": "Set a task to `open`, `done`, `blocked`, or `dropped`. Give a reason for a blocked or dropped task. Use `open` to reopen a dropped task.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -441,7 +441,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "state",
-        "kind": "open | done | blocked",
+        "kind": "open | done | blocked | dropped",
         "required": true,
         "description": null
       },
@@ -461,7 +461,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "name": "reason",
         "kind": "string",
         "required": false,
-        "description": "Required when state is blocked; optional otherwise."
+        "description": "Give a reason for a blocked or dropped task."
       }
     ],
     "writes": true

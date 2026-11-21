@@ -197,15 +197,15 @@
     "1.0.1": {
       ".gitattributes": "8eb448960de56663c2951e0a4a5de25605060611cd7efd63eb13b50879f31ebb",
       ".gitignore": "5111666cff752488daacdbf3328c6127bee46865bb87bfbb03b1f18c42fc3dae",
-      "AGENT.md": "2f294ccd9b9b540a002bdd6ad36612b1b619da050026273a5d4c5ba9e442ea9e",
-      "CHANGELOG.md": "3d08565f54b4955fb8ac46970c5a1294b11503340bde215aff7067ada79bb63f",
+      "AGENT.md": "2dc54a3a9335e5b84f32e82596217872d7be3fff7edcf39812d070c0f74cdc13",
+      "CHANGELOG.md": "e35b04bb7251010d972ae87b346eeb188f570286db93263f0673820346049e97",
       "codebase/areas.json": "b71b964f93cc8bcd0694b467559abf18cda2bc12d786d84a31666a250a25c4f9",
       "design/README.md": "6c708d3bd102a7150d7223f7554db92920cb2c056a4626729e84c40bcfb79c3d",
       "HARNESSES.json": "dc10db5472f7852d60fef780bf2366bd63a21c7ec52aa6673dffe06ac03332ec",
       "knowledge/README.md": "4c558542e17d242fdcbc680025a51a4aa2b1da9a6c7d5cfe8258ad0b87cac08f",
-      "mcp/README.md": "da3fcfc7bdaf167e00328f374594380f18a18f966a3bd22cdc8f1bdd2176aa18",
+      "mcp/README.md": "8e6bc1d894cad7f74ca4bc29a142476b0d1b54bba462270f889c0981124b18df",
       "memory/README.md": "a3933089530ef808bdc6f49a71d332fdc9f2dd8026e36a3509c8a8d3bbff2473",
-      "milestones/README.md": "3b516c7fedc0bc5710558a9114d33f0d49caf4f1358e34a78a373732d3d6db23",
+      "milestones/README.md": "76a766846ad9b790f91a9e40ec950653903d17cd605a73eef619b08eacf3d9b3",
       "OPERATOR.md": "d6a5cc87f59e0ae723baeba25ca62f41074b058e98afa564baeb595687b1e257",
       "PROJECT.md": "39407e79433a869268b0d5e2b36c51e9b181d55d69938422ff040d1d3ceafb11",
       "README.md": "19320cf8cb07ae4981895bbd329cfe52f51137e11bf41c7db137f4adb3d3b47a",
@@ -215,13 +215,13 @@
       "skills/README.md": "bce64a237eaaeaa4eab5d674730807c2eb7dbefd2a83707918f23ba1a082d4ae",
       "templates/dreaming-session-prompt.md": "1dc1e59facebb511cb6073b7c39af93952bdc7910842e701b1feff2ae11c9d49",
       "templates/lead-bootstrap-prompt.md": "280bfbaf58864e05118e4b7eeef2f9de017da2394f1fbffda98aaf77d9e862ae",
-      "templates/milestone.md": "f70ae48534090511ada647998b84ef56b8fd8afeee95eee2e0e14c1d70bd493d",
+      "templates/milestone.md": "9f29acdce47d69dff5f08cbf233a79fba7237c4306f188cd52116137e7003b19",
       "templates/resume-milestone-prompt.md": "d9bef720cf81f5be605fdd6d479770eedbd208bfb7bd516d8c49a8d0f420a6e5",
       "templates/skill.md": "74b675146624a47e50226348bc14184f19bc344f865b3740affd63db8544ba51",
       "templates/takeover-prompt.md": "40dd65d97cff16b8466c99b19f9382bc23b4acd0b73e7a3bbc4f07dacd88cf50",
       "UPGRADING.md": "aca09e2d56bf58162774e8988883bfd253a89a1b0ba3413adf9a2dfd1e0b1fcd",
       "VERSION": "44e161e4495cac2cf7858043e9e6418e9579f0ddcfae826f9a372622968ce066",
-      "WRITING.md": "b1703655b019e20ebf4d3d50bd7b92a889be73a9ab8c30ab333a6dafe5ae0690"
+      "WRITING.md": "05d99f7bab701e2e51eebce850c65c19dd5ec7781044688fadbb077ba5f97036"
     }
   }
 }

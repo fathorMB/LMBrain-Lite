@@ -72,7 +72,7 @@ The `lite_*` tools check the mechanical rules: sentence length, paragraph length
 | --- | --- |
 | The title, the outcome or a task title of a milestone | `lite_milestone_update`. The title can change only while the milestone is `proposed`. |
 | A log line, also the reason of `lite_milestone_status` or `lite_task_set` | `lite_log` with `corrects`: the `seq` of the line. The log stays append-only. |
-| The reason of a blocked task in the milestone file | `lite_task_set` again, with the same state and the new reason. |
+| The reason of a blocked or dropped task in the milestone file | `lite_task_set` again, with the same state and the new reason. |
 | The note, the code notes, a metric label | The same tool again. The new text replaces the old text. |
 | A memory record | `lite_memory_remember` with the `memory_id` of the record. |
 | A dream, a kit feedback note, the reason of a memory archive | No tool changes them. Obey the rules in the next text that you write. |
