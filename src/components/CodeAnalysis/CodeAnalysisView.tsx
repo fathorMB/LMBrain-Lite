@@ -306,6 +306,15 @@ function Explorer({ points }: { points: CodePoint[] }) {
               {chapter === "coupling" && <CouplingGraph width={width} height={height} snapshot={detail} areas={areas} selected={selected} focusPair={focus.pair} onSelect={select} />}
             </div>
           </div>
+          {chapter === "structure" && quality && (
+            <div className="lt-ca-quality-note">
+              <p>Acyclicity uses name matches from the index. Some matches can be incorrect.</p>
+              <p>
+                <strong>{formatInteger(quality.dead_functions)} possible dead functions.</strong>{" "}
+                The index uses name matches. Check the functions with the compiler before you plan work.
+              </p>
+            </div>
+          )}
           <div className="lt-ca-legend">
             {chapter === "map" && lens === "language" ? (
               <Legend items={languages.map((language) => ({ label: language, color: languageColor(language) }))} />

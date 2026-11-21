@@ -822,6 +822,7 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
                     file.path.clone(),
                     quality::QualityFile {
                         prod: file.category == Category::Prod.as_str(),
+                        language: file.language.as_str(),
                         test_lines: counted.test_lines.remove(&file.path),
                         area: area_index.get(area).copied(),
                     },

@@ -6,6 +6,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 
 - `mcp/README.md`: the new tool `lite_milestone_update` changes the title, the outcome and the task titles of a milestone. `lite_log` takes `corrects` to correct the text of an earlier log line, and each log line has its number `seq`. A new **Corrections of the log** section (#53).
 - `WRITING.md`: the **Checks** section names the tool that corrects each text after `writing_warnings`. Do not edit the files in `.lmbrain-lite/` to correct the text (#53).
+- `mcp/README.md`: the **The code analysis** section explains the limits of acyclicity and the dead code report (#54).
 
 ## 1.0.0 — 2026-11-09
 

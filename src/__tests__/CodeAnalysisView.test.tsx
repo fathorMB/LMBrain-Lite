@@ -57,6 +57,15 @@ describe("Code analysis page", () => {
     expect(screen.queryByRole("slider")).toBeNull();
   });
 
+  it("shows the index limits next to the structure figures", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: /Structure/ }));
+    expect(screen.getByRole("img", { name: /health dimensions: acyclicity/ })).toBeInTheDocument();
+    expect(screen.getByText("Acyclicity uses name matches from the index. Some matches can be incorrect.")).toBeVisible();
+    expect(screen.getByText("0 possible dead functions.")).toBeVisible();
+    expect(screen.getByText("The index uses name matches. Check the functions with the compiler before you plan work.")).toBeVisible();
+  });
+
   it("shows the error when the snapshots cannot be read", async () => {
     mocked.getCodeHistory.mockRejectedValue(new Error("no access"));
     renderWithWorkspace(<CodeAnalysisView />);
