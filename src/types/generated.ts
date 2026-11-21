@@ -82,7 +82,17 @@ export type Roadmap = { title: string,
  */
 milestones: Array<Milestone>, diagnostics: Array<Diagnostic>, };
 
-export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string, };
+export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string, 
+/**
+ * The number of the line in LOG.md, from 1. `lite_log` takes it in
+ * `corrects`. The numbers do not change, because the log is append-only.
+ */
+seq?: number, 
+/**
+ * The first text of a corrected line. `message` is then the text of the
+ * newest correction.
+ */
+original?: string, };
 
 export type Note = { text: string, by: string | null, updated: string | null, };
 

@@ -173,7 +173,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_log_read",
     "category": "Lite",
-    "description": "Read the newest log lines (default 20). Read-only.",
+    "description": "Read the newest log lines (default 20). Each line has its number `seq`: give it to `lite_log` in `corrects` to correct the text of the line. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
     "parameters": [
       {
         "name": "limit",
@@ -250,6 +250,44 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": null
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_milestone_update",
+    "category": "Lite",
+    "description": "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, blocked reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "outcome",
+        "kind": "string",
+        "required": false,
+        "description": "The new outcome. It replaces the full text of the Outcome section."
+      },
+      {
+        "name": "tasks",
+        "kind": "object[]",
+        "required": false,
+        "description": "New titles for existing tasks."
+      },
+      {
+        "name": "title",
+        "kind": "string",
+        "required": false,
+        "description": "The new title. Only while the milestone is proposed."
       }
     ],
     "writes": true
@@ -431,13 +469,13 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_log",
     "category": "Lite",
-    "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence.",
+    "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the number `seq` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
     "parameters": [
       {
         "name": "message",
         "kind": "string",
         "required": true,
-        "description": null
+        "description": "The text of the line. With `corrects`, the full new text of the corrected line."
       },
       {
         "name": "by",
@@ -446,16 +484,22 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
       },
       {
+        "name": "corrects",
+        "kind": "integer ≥ 1",
+        "required": false,
+        "description": "The `seq` of the line to correct. Get it from the result of `lite_log` or from `lite_log_read`."
+      },
+      {
         "name": "kind",
         "kind": "string",
         "required": false,
-        "description": "note (default), decision, finding, commit, test, ..."
+        "description": "note (default), decision, finding, commit, test, ... Do not use it with `corrects`."
       },
       {
         "name": "target",
         "kind": "string",
         "required": false,
-        "description": "Optional M-NN or M-NN/T-NN the line is about."
+        "description": "Optional M-NN or M-NN/T-NN the line is about. Do not use it with `corrects`."
       }
     ],
     "writes": true

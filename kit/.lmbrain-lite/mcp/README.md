@@ -43,16 +43,17 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 | --- | --- |
 | `lite_digest` | Read this first. The summary of the project: milestones, the active milestone, open and blocked tasks, the last log lines, the note, the diagnostics and the writing rules. |
 | `lite_roadmap` | All milestones with all their tasks. |
-| `lite_log_read` | The newest log lines. |
+| `lite_log_read` | The newest log lines, each with its number `seq`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
 | `lite_memory_remember` | Make or update a record, with evidence, about an examined external Git repository. Only for the lead. |
 | `lite_memory_archive` | Archive a record and keep its history. Only for the lead. |
 | `lite_milestone_create` | Make a new `proposed` milestone with tasks. |
+| `lite_milestone_update` | Change the title, the outcome or the task titles of a milestone. The title changes only in `proposed`. The outcome and the task titles change in `proposed`, `approved` and `active`. |
 | `lite_milestone_status` | Change the status of a milestone. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
 | `lite_task_add` | Add a task to a milestone. |
 | `lite_task_set` | Set a task to open, done, or blocked (with a reason). |
-| `lite_log` | Add one log line. |
+| `lite_log` | Add one log line. With `corrects`, correct the text of an earlier line. |
 | `lite_note_set` | Replace the note on Pulse. |
 | `lite_code_snapshot` | Compute the code analysis snapshot. With `milestone`, keep it as the record of that milestone. With `rebuild_history`, recreate the history from the log. |
 | `lite_code_metric_set` | Set or remove a custom metric of the code analysis. |
@@ -67,7 +68,17 @@ The server gives instructions to the host when it starts. Claude Code and Codex 
 
 The error of a tool ends with a reminder. If the call was correct, the error is a problem of LMBrain Lite, and the agent records it. The feedback tools do not add the reminder.
 
-Each tool that writes text also checks the writing rules of `WRITING.md`. If the text does not obey a rule, the tool does the write and returns `writing_warnings`. Correct the text with a second write.
+Each tool that writes text also checks the writing rules of `WRITING.md`. If the text does not obey a rule, the tool does the write and returns `writing_warnings`. Correct the text with the tool that `WRITING.md` names for that text, in the **Checks** section.
+
+### Corrections of the log
+
+`LOG.md` is append-only. Each line has a number, `seq`, from 1. `lite_log` returns it, and `lite_log_read` and the digest show it.
+
+To correct the text of a line, call `lite_log` with `corrects: <seq>` and the full new text in `message`. The tool appends a `correction` line, `#<seq> <new text>`, with the target of the corrected line. The readers show the new text in place of the old one, and keep the first text in `original`. The correction line does not show as an entry.
+
+- A correction keeps the kind and the target of the line. Do not set `kind` or `target` with `corrects`.
+- The correction of a `commit` line must keep its commit hash.
+- To correct a line again, give the `seq` of the first line, not of the correction.
 
 ### The code analysis
 

@@ -678,6 +678,8 @@ mod tests {
             target: target.map(str::to_string),
             kind: kind.into(),
             message: message.into(),
+            seq: 0,
+            original: None,
         }
     }
 
