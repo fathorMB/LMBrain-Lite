@@ -66,6 +66,17 @@ ASD-STE100 is a controlled form of English for technical text. It has writing ru
 
 ## Checks
 
-The `lite_*` tools check the mechanical rules: sentence length, paragraph length, the passive voice, and text that is not in English. When a tool returns `writing_warnings`, the write is done. Correct the text with a second write. A `not-english` warning is a violation of this contract: always correct it.
+The `lite_*` tools check the mechanical rules: sentence length, paragraph length, the passive voice, and text that is not in English. When a tool returns `writing_warnings`, the write is done. Correct the text with the tool for that text:
+
+| Text | Correct it with |
+| --- | --- |
+| The title, the outcome or a task title of a milestone | `lite_milestone_update`. The title can change only while the milestone is `proposed`. |
+| A log line, also the reason of `lite_milestone_status` or `lite_task_set` | `lite_log` with `corrects`: the `seq` of the line. The log stays append-only. |
+| The reason of a blocked task in the milestone file | `lite_task_set` again, with the same state and the new reason. |
+| The note, the code notes, a metric label | The same tool again. The new text replaces the old text. |
+| A memory record | `lite_memory_remember` with the `memory_id` of the record. |
+| A dream, a kit feedback note, the reason of a memory archive | No tool changes them. Obey the rules in the next text that you write. |
+
+Do not edit the files in `.lmbrain-lite/` to correct the text. A `not-english` warning is a violation of this contract: always correct it.
 
 The tools cannot check code, comments, or documentation in the repository. You must obey the rules there too.

@@ -2,6 +2,11 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.0.1 — 2026-11-21
+
+- `mcp/README.md`: the new tool `lite_milestone_update` changes the title, the outcome and the task titles of a milestone. `lite_log` takes `corrects` to correct the text of an earlier log line, and each log line has its number `seq`. A new **Corrections of the log** section (#53).
+- `WRITING.md`: the **Checks** section names the tool that corrects each text after `writing_warnings`. Do not edit the files in `.lmbrain-lite/` to correct the text (#53).
+
 ## 1.0.0 — 2026-11-09
 
 - `AGENT.md`: the **Sub-agents** section is replaced by a short **Delegation** section. The lead gives the simpler tasks of an approved milestone to a less powerful model of its own host, with the sub-agent mechanism of the host: Sonnet when the lead uses Opus on Claude Code, Terra when the lead uses Sol on Codex. The lead examines the result before it sets the task. The lead does not request sub-agents through the operator (#29).
