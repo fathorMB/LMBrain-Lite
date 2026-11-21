@@ -1,6 +1,8 @@
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::code_index::{index_db_path, run_snapshot_sync, sync_for_snapshot};
 use crate::lite::{
     log_append, milestone_create, MilestoneCreate, KIT_DIR, MILESTONES_DIR, PROJECT_PATH,
 };
@@ -83,6 +85,74 @@ fn git(root: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+pub(super) fn index_fixture(path: &Path) -> rusqlite::Connection {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE nodes (id TEXT PRIMARY KEY, kind TEXT, name TEXT, file_path TEXT, \
+             start_line INTEGER, end_line INTEGER, visibility TEXT, branches INTEGER, loops INTEGER, \
+             max_nesting INTEGER, parent_id TEXT, cognitive_complexity INTEGER, \
+             distinct_operators INTEGER, distinct_operands INTEGER, total_operators INTEGER, \
+             total_operands INTEGER, signature TEXT);
+             CREATE TABLE edges (id INTEGER PRIMARY KEY, source TEXT, target TEXT, kind TEXT);
+             CREATE TABLE files (path TEXT PRIMARY KEY);
+             CREATE TABLE ambiguous_calls (from_node_id TEXT, reference_name TEXT, \
+             file_path TEXT, line INTEGER, candidate_node_ids TEXT);",
+        )
+        .unwrap();
+    connection
+}
+
+fn index_with_function(path: &Path, name: &str) {
+    let connection = index_fixture(path);
+    connection
+        .execute("INSERT INTO files VALUES ('engine/src/a.rs')", [])
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO nodes (id, name, kind, file_path, start_line, end_line, visibility) \
+         VALUES (?1, ?1, 'function', 'engine/src/a.rs', 1, 3, 'public')",
+            [name],
+        )
+        .unwrap();
+}
+
+fn set_modified(path: &Path, time: SystemTime) {
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(time))
+        .unwrap();
+}
+
+fn fake_sync(root: &Path, result: i32) -> Command {
+    let path = if cfg!(windows) {
+        let copy = if result == 0 {
+            r"copy /Y .tokensave\ready.db .tokensave\tokensave.db >nul"
+        } else {
+            ""
+        };
+        put(root, ".tokensave/fake-sync.cmd", &format!("@echo off\r\nif not \"%1\"==\"sync\" exit /b 10\r\nif not \"%TOKENSAVE_UPDATE_CHECK%\"==\"off\" exit /b 11\r\n{copy}\r\nexit /b {result}\r\n"));
+        root.join(".tokensave/fake-sync.cmd")
+    } else {
+        let copy = if result == 0 {
+            "cp .tokensave/ready.db .tokensave/tokensave.db || exit 12"
+        } else {
+            ""
+        };
+        put(root, ".tokensave/fake-sync", &format!("#!/bin/sh\n[ \"$1\" = sync ] || exit 10\n[ \"$TOKENSAVE_UPDATE_CHECK\" = off ] || exit 11\n{copy}\nexit {result}\n"));
+        root.join(".tokensave/fake-sync")
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    Command::new(path)
 }
 
 #[test]
@@ -188,6 +258,114 @@ fn a_milestone_snapshot_is_also_the_current_one() {
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].totals, kept.totals);
     assert_eq!(history[0].areas_hash, kept.areas_hash);
+}
+
+#[test]
+fn a_milestone_syncs_before_the_snapshot_reads_the_index() {
+    let dir = workspace();
+    let root = dir.path();
+    let id = milestone(root, "First");
+    index_with_function(&index_db_path(root), "before_sync");
+    index_with_function(&root.join(".tokensave/ready.db"), "after_sync");
+
+    let outcome = code_snapshot_with_sync(root, Some(&id), "lead", |root| {
+        run_snapshot_sync(root, fake_sync(root, 0), Duration::from_secs(5))
+    })
+    .unwrap();
+    let snapshot = read_code_snapshot(root, Some(&id)).unwrap().unwrap();
+    assert_eq!(outcome.quality_stale, None);
+    assert_eq!(
+        snapshot.quality.unwrap().top_functions[0].name,
+        "after_sync"
+    );
+}
+
+#[test]
+fn a_milestone_keeps_its_snapshot_when_tokensave_is_missing_or_fails() {
+    let dir = workspace();
+    let root = dir.path();
+    let id = milestone(root, "First");
+    let outcome = code_snapshot_with_sync(root, Some(&id), "lead", |root| {
+        sync_for_snapshot(root, None)
+    })
+    .unwrap();
+    assert_eq!(
+        outcome.quality_stale.as_deref(),
+        Some("The sidecar could not find tokensave.")
+    );
+    let snapshot = read_code_snapshot(root, Some(&id)).unwrap().unwrap();
+    assert!(snapshot.quality_missing.is_some());
+    assert_eq!(snapshot.quality_stale, outcome.quality_stale);
+
+    index_with_function(&index_db_path(root), "available");
+    set_modified(
+        &index_db_path(root),
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
+    );
+    let outcome = code_snapshot_with_sync(root, Some(&id), "lead", |root| {
+        run_snapshot_sync(root, fake_sync(root, 7), Duration::from_secs(5))
+    })
+    .unwrap();
+    let snapshot = read_code_snapshot(root, Some(&id)).unwrap().unwrap();
+    let reason = outcome.quality_stale.as_deref().unwrap();
+    assert!(reason.contains("tokensave sync failed"), "{reason}");
+    assert!(
+        reason.contains("The tokensave index is older than the working tree."),
+        "{reason}"
+    );
+    assert_eq!(snapshot.quality_stale, outcome.quality_stale);
+    assert_eq!(snapshot.quality.unwrap().top_functions[0].name, "available");
+}
+
+#[test]
+fn the_snapshot_compares_the_branch_database_time_with_the_tree_time() {
+    let dir = workspace();
+    let root = dir.path();
+    git(root, &["init", "-b", "feature"]);
+    git(root, &["add", "engine"]);
+    git(root, &["commit", "-m", "Add a function"]);
+    let branch_db = root.join(".tokensave/feature.db");
+    put(
+        root,
+        ".tokensave/branch-meta.json",
+        r#"{"branches":{"feature":{"db_file":"feature.db"}}}"#,
+    );
+    index_with_function(&branch_db, "branch");
+    index_with_function(&index_db_path(root), "default");
+    put(root, "engine/src/a.rs", "pub fn changed() {}");
+
+    let db_time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let tree_time = SystemTime::now() + Duration::from_secs(60);
+    let fresh_time = tree_time + Duration::from_secs(60);
+    set_modified(&branch_db, db_time);
+    set_modified(&index_db_path(root), fresh_time);
+    set_modified(&root.join("engine/src/a.rs"), tree_time);
+
+    let read = || {
+        code_snapshot_with_sync(root, None, "lead", |_| {
+            panic!("A current snapshot must not sync")
+        })
+        .unwrap();
+        read_code_snapshot(root, None).unwrap().unwrap()
+    };
+    let snapshot = read();
+    assert_eq!(snapshot.quality.unwrap().top_functions[0].name, "branch");
+    assert_eq!(
+        snapshot.db_modified,
+        Some(chrono::DateTime::<Local>::from(db_time).to_rfc3339())
+    );
+    assert_eq!(
+        snapshot.tree_modified,
+        crate::code_index::file_modified(&root.join("engine/src/a.rs"))
+            .map(|time| time.to_rfc3339())
+    );
+    assert_eq!(
+        snapshot.quality_stale.as_deref(),
+        Some("The tokensave index is older than the working tree.")
+    );
+
+    set_modified(&branch_db, fresh_time);
+    assert!(read().quality_stale.is_none());
 }
 
 #[test]

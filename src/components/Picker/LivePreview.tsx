@@ -11,7 +11,7 @@ export interface LivePreviewProps {
   onOpen: () => void;
 }
 
-const TASK_MARK = { done: "✓", open: "○", blocked: "!" } as const;
+const TASK_MARK = { done: "✓", open: "○", blocked: "!", dropped: "–" } as const;
 
 /**
  * The right pane of the launch screen for the selected card: the active
@@ -78,7 +78,7 @@ export function LivePreview({ summary, card, loading, onOpen }: LivePreviewProps
                           {TASK_MARK[task.state]}
                         </span>
                         <span className="lt-mono lt-dim">{task.id}</span>
-                        <span className="lt-live-task-title">{task.title}</span>
+                        <span className="lt-live-task-title">{task.state === "dropped" ? <del>{task.title}</del> : task.title}</span>
                       </li>
                     ))}
                     {milestone.tasks.length > 6 && <li className="lt-dim lt-live-more">+{milestone.tasks.length - 6} more</li>}

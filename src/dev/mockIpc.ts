@@ -46,25 +46,27 @@ import type {
   CodeIndexState,
   CodeIndexStatus,
   Roadmap,
+  TaskState,
   WorkspaceInfo,
   WorkspaceSnapshot,
   WorkspaceSummary,
   WikiTree,
 } from "../types";
 
-const milestone = (id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<[string, string, "open" | "done" | "blocked", string?]>): Milestone => {
+const milestone = (id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<[string, string, TaskState, string?]>): Milestone => {
   const t = tasks.map(([tid, tt, state, reason], line) => ({ id: tid, title: tt, state, reason: reason ?? null, line }));
   const done = t.filter((x) => x.state === "done").length;
   const blocked = t.filter((x) => x.state === "blocked").length;
+  const total = t.filter((x) => x.state !== "dropped").length;
   return {
     id, title, status, priority, outcome, tasks: t, path: `.lmbrain-lite/milestones/${id}.md`, created: "2026-09-01", updated: "2026-09-04",
-    total: t.length, done, blocked, progress: t.length ? done / t.length : 0, malformed: false,
+    total, done, blocked, progress: total ? done / total : 0, malformed: false,
   };
 };
 
 const milestones: Milestone[] = [
   milestone("M-01", "Project skeleton", "done", 1, "Fastify service boots, CI runs tests, Postgres migrations in place.", [["T-01", "Fastify app + health route", "done"], ["T-02", "Postgres + Kysely setup", "done"], ["T-03", "CI workflow with tests", "done"], ["T-04", "Migration runner", "done"]]),
-  milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY"], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"]]),
+  milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY"], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"], ["T-09", "Support legacy login links", "dropped", "The old links are out of use."]]),
   milestone("M-03", "Admin dashboard", "approved", 3, "Operators see users, sessions, and can revoke access.", [["T-01", "Admin role + policy", "open"], ["T-02", "Users list + search", "open"], ["T-03", "Session revoke action", "open"], ["T-04", "Audit log view", "open"]]),
   milestone("M-06", "SSO with SAML", "dropped", 6, "Enterprise sign-in through SAML.", [["T-01", "SAML metadata endpoint", "open"], ["T-02", "Assertion parser", "open"]]),
   milestone("M-05", "Audit trail", "approved", 5, "Every admin action is recorded and can be searched.", [["T-01", "Audit event table", "open"], ["T-02", "Write events from the admin API", "open"]]),
@@ -87,6 +89,7 @@ const emptyPulse = () => {
 
 const log = ([
   [12, "lead", "M-02/T-06", "task", "blocked: needs ATLAS_STAGING_KEY — Deploy to staging"],
+  [12, "lead", "M-02/T-09", "task", "dropped: The old links are out of use. — Support legacy login links"],
   [13, "lead", null, "note", "set: Deploy to staging needs the ATLAS_STAGING_KEY secret"],
   [20, "lead", "M-02", "commit", "a41c9e2 feat(auth): refresh token rotation"],
   [20, "lead", "M-02", "test", "refresh endpoint + tests, 6 passing"],
@@ -98,6 +101,7 @@ const log = ([
   [DAY + 200, "lead", "M-02/T-04", "task", "done — Session table + repo"],
   [2 * DAY + 90, "lead", "M-02/T-03", "task", "done — Access token issue"],
   [3 * DAY + 30, "lead", "M-01", "release", "v0.1.0 tagged"],
+  [3 * DAY + 59, "lead", "M-02/T-09", "task", "added 'Support legacy login links'"],
   [3 * DAY + 60, "lead", "M-02/T-08", "task", "added 'Rate limit login attempts'"],
   [3 * DAY + 61, "lead", "M-02/T-07", "task", "added 'Logout everywhere'"],
   [4 * DAY, "operator", "M-02", "status", "approved -> active"],
@@ -126,14 +130,17 @@ function digest(): ProjectDigest {
   const total = counted.reduce((a, m) => a + m.total, 0);
   const done = counted.reduce((a, m) => a + m.done, 0);
   const summary = (m: Milestone) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress });
+  const taskRefs = (m: Milestone, state: TaskState) => m.tasks.filter((t) => t.state === state)
+    .map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason }));
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
     milestones: milestones.map(summary),
     active_milestone: active,
     next_milestone: next ? summary(next) : null,
-    open_tasks: active ? active.tasks.filter((t) => t.state === "open").map((t) => ({ milestone_id: active.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason })) : [],
-    blocked_tasks: counted.flatMap((m) => m.tasks.filter((t) => t.state === "blocked").map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason }))),
+    open_tasks: active ? taskRefs(active, "open") : [],
+    blocked_tasks: counted.flatMap((m) => taskRefs(m, "blocked")),
+    dropped_tasks: milestones.flatMap((m) => taskRefs(m, "dropped")),
     recent_log: log,
     note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: ago(13) },
     memory: { total: 0, active: 0, recent: [] },
@@ -247,7 +254,13 @@ export function installMockIpc() {
       case "start_watcher": case "stop_watcher": return null;
       case "watcher_status": return true;
       case "get_code_history": return codeHistoryFixture();
-      case "get_code_snapshot": return codeSnapshotFixture(typeof a.milestone === "string" ? a.milestone : null);
+      case "get_code_snapshot": {
+        const snapshot = codeSnapshotFixture(typeof a.milestone === "string" ? a.milestone : null);
+        if (snapshot?.quality && new URLSearchParams(window.location.search).get("codeAnalysis") === "stale") {
+          return { ...snapshot, quality_stale: "The tokensave index is older than the working tree." };
+        }
+        return snapshot;
+      }
       case "get_code_note": return codeNoteFixture(typeof a.milestone === "string" ? a.milestone : null);
       case "open_workspace_file": return null;
       case "open_memory_evidence": return null;

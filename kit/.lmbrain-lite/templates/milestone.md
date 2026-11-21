@@ -17,6 +17,8 @@ What the user or the project gets when this milestone is done. One or two senten
 - [ ] T-01 First task
 - [ ] T-02 Second task
 
+Use `lite_task_set` to drop a task. A dropped task has the format `- [-] T-03 Dropped task — reason`.
+
 ## Notes
 
 Free space for decisions, links, and evidence about this milestone.

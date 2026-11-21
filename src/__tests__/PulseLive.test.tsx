@@ -95,6 +95,26 @@ describe("Pulse (#39)", () => {
     expect(takeRoadmapTarget()).toEqual({ milestone: "M-02", task: "T-03" });
   });
 
+  it("shows a dropped task outside the progress ring and opens it on the Roadmap", async () => {
+    const { context } = renderPulse(digest({
+      active_milestone: {
+        ...ACTIVE,
+        tasks: [
+          ...ACTIVE.tasks,
+          { id: "T-04", title: "Old adapter", state: "dropped", reason: "The new adapter replaces it.", line: 3 },
+        ],
+      },
+    }));
+    const ring = screen.getByRole("group", { name: "Tasks of M-02: 1 done, 1 open, 1 blocked" });
+    expect(within(ring).getAllByRole("button")).toHaveLength(3);
+    expect(within(ring).queryByRole("button", { name: /T-04/ })).toBeNull();
+    const dropped = screen.getByRole("list", { name: "Dropped tasks" });
+    expect(within(dropped).getByText("The new adapter replaces it.")).toBeVisible();
+    fireEvent.click(within(dropped).getByRole("button", { name: "T-04 Old adapter, dropped. Open it on the Roadmap" }));
+    await waitFor(() => expect(context.navigateTo).toHaveBeenCalledWith("roadmap"));
+    expect(takeRoadmapTarget()).toEqual({ milestone: "M-02", task: "T-04" });
+  });
+
   it("shows the outcome and when the milestone started and last changed", () => {
     renderPulse();
     expect(screen.getByText("Users can sign in.")).toBeDefined();

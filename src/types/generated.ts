@@ -60,7 +60,7 @@ export type MemoryDigest = { total: number, active: number, recent: Array<Projec
 
 export type MemoryRememberInput = { repository_path: string, memory_id: string | null, relationship: MemoryRelationship | null, summary: string | null, relevance: string | null, observation: string, evidence: Array<MemoryEvidence>, tags: Array<string>, context: string | null, trigger: MemoryTrigger, by: string, };
 
-export type TaskState = "open" | "done" | "blocked";
+export type TaskState = "open" | "done" | "blocked" | "dropped";
 
 export type Task = { id: string, title: string, state: TaskState, reason: string | null, 
 /**
@@ -82,7 +82,17 @@ export type Roadmap = { title: string,
  */
 milestones: Array<Milestone>, diagnostics: Array<Diagnostic>, };
 
-export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string, };
+export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string, 
+/**
+ * The number of the line in LOG.md, from 1. `lite_log` takes it in
+ * `corrects`. The numbers do not change, because the log is append-only.
+ */
+seq?: number, 
+/**
+ * The first text of a corrected line. `message` is then the text of the
+ * newest correction.
+ */
+original?: string, };
 
 export type Note = { text: string, by: string | null, updated: string | null, };
 
@@ -96,7 +106,7 @@ writing_rules: string,
 /**
  * When to record kit feedback (#45).
  */
-kit_feedback_rule: string, };
+kit_feedback_rule: string, dropped_tasks?: Array<TaskRef>, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
@@ -219,7 +229,7 @@ areas_hash: string, unmapped_count: number,
 /**
  * Why the snapshot has no quality section.
  */
-quality_missing: string | null, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
+quality_missing: string | null, quality_stale?: string, db_modified?: string, tree_modified?: string, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
 
 export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
 
@@ -231,7 +241,7 @@ paths: Array<string>, milestone: string | null, commit: string | null, totals: C
 /**
  * The first files with no area.
  */
-unmapped: Array<string>, quality_missing: string | null, };
+unmapped: Array<string>, quality_missing: string | null, quality_stale?: string, };
 
 export type CodeHistorySkip = { milestone: string, reason: string, };
 

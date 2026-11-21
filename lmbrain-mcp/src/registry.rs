@@ -17,12 +17,13 @@ use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
     code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_read, milestone_create, milestone_set_status, milestones_reorder, note_set,
-    parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_set,
-    CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
-    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
-    MemoryTrigger, MilestoneCreate, TaskState, MILESTONE_STATUSES,
+    log_append, log_correct, log_read, milestone_create, milestone_set_status, milestone_update,
+    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
+    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
+    set_harness_manifest, task_add, task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError,
+    KitFeedbackInput, KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship,
+    MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState,
+    MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -143,7 +144,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_log_read",
         category: "Lite",
-        description: "Read the newest log lines (default 20). Read-only.",
+        description: "Read the newest log lines (default 20). Each line has its number `seq`: give it to `lite_log` in `corrects` to correct the text of the line. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
         schema_fn: || json!({
             "type":"object",
             "properties":{"limit":{"type":"integer","minimum":1,"maximum":500,"default":20}},
@@ -221,6 +222,59 @@ pub static TOOLS: &[ToolSpec] = &[
                 }
             }
             Ok(text(result))
+        },
+    },
+    ToolSpec {
+        name: "lite_milestone_update",
+        category: "Lite",
+        description: "Change the text of a milestone: the title, the outcome, or the titles of existing tasks. Use it to correct the text after `writing_warnings`. Ids, task states, task reasons and the priority do not change. The title can change only while the milestone is `proposed`. The outcome and the task titles can change while it is `proposed`, `approved` or `active`; the log line records the change, so the operator sees it. A `done` or `dropped` milestone keeps its text. To add a task, use `lite_task_add`.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "title":{"type":"string","description":"The new title. Only while the milestone is proposed."},
+                "outcome":{"type":"string","description":"The new outcome. It replaces the full text of the Outcome section."},
+                "tasks":{
+                    "type":"array",
+                    "description":"New titles for existing tasks.",
+                    "items":{
+                        "type":"object",
+                        "required":["task_id","title"],
+                        "properties":{
+                            "task_id":{"type":"string","description":"T-NN"},
+                            "title":{"type":"string","description":"The new task title."}
+                        },
+                        "additionalProperties":false
+                    }
+                },
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let tasks: Vec<TaskRetitle> = match args.get("tasks") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(value) => serde_json::from_value(value.clone())
+                    .map_err(|error| format!("tasks are not valid: {error}"))?,
+            };
+            let text_arg = |key: &str| -> Result<Option<String>, String> {
+                match args.get(key) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(value)) => Ok(Some(value.clone())),
+                    Some(_) => Err(format!("{key} must be a string")),
+                }
+            };
+            let input = MilestoneUpdate {
+                id: req_str(args, "milestone_id")?.to_string(),
+                title: text_arg("title")?,
+                outcome: text_arg("outcome")?,
+                tasks,
+                by: by(args).to_string(),
+            };
+            milestone_update(root, input)
+                .map(|milestone| text(json!(milestone)))
+                .map_err(|error| error.to_string())
         },
     },
     ToolSpec {
@@ -381,22 +435,22 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_task_set",
         category: "Lite",
-        description: "Set a task to `open`, `done`, or `blocked` (blocked needs a reason). Writes the milestone file and one log line together.",
+        description: "Set a task to `open`, `done`, `blocked`, or `dropped`. Give a reason for a blocked or dropped task. Use `open` to reopen a dropped task.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","task_id","state"],
             "properties":{
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "task_id":{"type":"string","description":"T-NN"},
-                "state":{"enum":["open","done","blocked"]},
-                "reason":{"type":"string","description":"Required when state is blocked; optional otherwise."},
+                "state":{"enum":["open","done","blocked","dropped"]},
+                "reason":{"type":"string","description":"Give a reason for a blocked or dropped task."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
             let state = TaskState::parse(req_str(args, "state")?)
-                .ok_or("state must be open, done, or blocked")?;
+                .ok_or("state must be open, done, blocked, or dropped")?;
             task_set(
                 root,
                 req_str(args, "milestone_id")?,
@@ -413,19 +467,32 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_log",
         category: "Lite",
-        description: "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence.",
+        description: "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the number `seq` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
         schema_fn: || json!({
             "type":"object",
             "required":["message"],
             "properties":{
-                "message":{"type":"string"},
-                "target":{"type":"string","description":"Optional M-NN or M-NN/T-NN the line is about."},
-                "kind":{"type":"string","description":"note (default), decision, finding, commit, test, ...","default":"note"},
+                "message":{"type":"string","description":"The text of the line. With `corrects`, the full new text of the corrected line."},
+                "target":{"type":"string","description":"Optional M-NN or M-NN/T-NN the line is about. Do not use it with `corrects`."},
+                "kind":{"type":"string","description":"note (default), decision, finding, commit, test, ... Do not use it with `corrects`.","default":"note"},
+                "corrects":{"type":"integer","minimum":1,"description":"The `seq` of the line to correct. Get it from the result of `lite_log` or from `lite_log_read`."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
+            if let Some(corrects) = args.get("corrects").filter(|value| !value.is_null()) {
+                let seq = corrects
+                    .as_u64()
+                    .filter(|seq| (1..=u64::from(u32::MAX)).contains(seq))
+                    .ok_or("corrects must be a line number from 1")?;
+                if opt_str(args, "kind").is_some() || opt_str(args, "target").is_some() {
+                    return Err("a correction keeps the kind and the target of the line; do not set kind or target with corrects".into());
+                }
+                return log_correct(root, by(args), seq as u32, req_str(args, "message")?)
+                    .map(|entry| text(json!(entry)))
+                    .map_err(|error| error.to_string());
+            }
             log_append(
                 root,
                 by(args),
@@ -699,6 +766,14 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
     (
         "lite_milestone_status",
         &[("reason", TextKind::Descriptive)],
+    ),
+    (
+        "lite_milestone_update",
+        &[
+            ("title", TextKind::Procedural),
+            ("outcome", TextKind::Descriptive),
+            ("tasks[].title", TextKind::Procedural),
+        ],
     ),
     ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
     (
@@ -993,6 +1068,36 @@ mod tests {
     }
 
     #[test]
+    fn the_task_tool_drops_and_reopens_a_task() {
+        let dir = workspace();
+        let root = dir.path();
+        call_tool(root, "lite_milestone_create", json!({
+            "title":"Update the adapter", "outcome":"Use the new adapter", "tasks":["Keep the old adapter"]
+        })).unwrap();
+        let set = |state: &str, reason: Option<&str>| {
+            let mut args = json!({"milestone_id":"M-01","task_id":"T-01","state":state});
+            if let Some(reason) = reason {
+                args["reason"] = json!(reason);
+            }
+            call_tool(root, "lite_task_set", args)
+        };
+        assert!(set("dropped", None)
+            .unwrap_err()
+            .contains("a dropped task needs a reason"));
+        let dropped = payload(&set("dropped", Some("The new adapter is ready.")).unwrap());
+        assert_eq!(dropped["state"], "dropped");
+        assert_eq!(dropped["reason"], "The new adapter is ready.");
+        let digest = payload(&call_tool(root, "lite_digest", json!({})).unwrap());
+        assert_eq!(digest["total_tasks"], 0);
+        assert_eq!(digest["dropped_tasks"][0]["task_id"], "T-01");
+        assert_eq!(digest["dropped_tasks"][0]["state"], "dropped");
+        let reopened = payload(&set("open", None).unwrap());
+        assert_eq!(reopened["id"], "T-01");
+        assert_eq!(reopened["state"], "open");
+        assert!(reopened["reason"].is_null());
+    }
+
+    #[test]
     fn a_done_milestone_gets_its_code_snapshot() {
         let dir = workspace();
         std::fs::create_dir_all(dir.path().join("src")).unwrap();
@@ -1266,6 +1371,82 @@ mod tests {
 
         let feedback = call_tool(dir.path(), "lmbrain_feedback_record", json!({})).unwrap_err();
         assert!(!feedback.contains("lmbrain_feedback_record"), "{feedback}");
+    }
+
+    #[test]
+    fn milestone_update_corrects_the_text_and_warns_again() {
+        let dir = workspace();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users can log in","tasks":["Form","API"]}),
+        )
+        .unwrap();
+        let result = call_tool(
+            dir.path(),
+            "lite_milestone_update",
+            json!({
+                "milestone_id":"M-01",
+                "outcome":"Users log in with a password.",
+                "tasks":[{"task_id":"T-02","title":"Aggiungere il controllo della lingua per il sidecar"}]
+            }),
+        )
+        .unwrap();
+        let milestone = payload(&result);
+        assert_eq!(milestone["outcome"], "Users log in with a password.");
+        assert_eq!(milestone["tasks"][0]["title"], "Form");
+        assert_eq!(milestone["tasks"][1]["id"], "T-02");
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().expect("warnings")).unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["field"], "tasks[0].title");
+
+        for args in [
+            json!({"milestone_id":"M-01"}),
+            json!({"milestone_id":"M-01","title":7}),
+            json!({"milestone_id":"M-01","tasks":[{"task_id":"T-01"}]}),
+            json!({"title":"No id"}),
+        ] {
+            assert!(call_tool(dir.path(), "lite_milestone_update", args).is_err());
+        }
+    }
+
+    #[test]
+    fn lite_log_corrects_a_line() {
+        let dir = workspace();
+        let first = payload(
+            &call_tool(
+                dir.path(),
+                "lite_log",
+                json!({"message":"A decision with a long sentence","kind":"decision","target":"M-01"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(first["seq"], 1);
+        let corrected = payload(
+            &call_tool(
+                dir.path(),
+                "lite_log",
+                json!({"message":"A short decision.","corrects":1}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(corrected["seq"], 1);
+        assert_eq!(corrected["kind"], "decision");
+        assert_eq!(corrected["message"], "A short decision.");
+        assert_eq!(corrected["original"], "A decision with a long sentence");
+        let log = payload(&call_tool(dir.path(), "lite_log_read", json!({})).unwrap());
+        assert_eq!(log.as_array().unwrap().len(), 1);
+        assert_eq!(log[0]["message"], "A short decision.");
+
+        for args in [
+            json!({"message":"Text.","corrects":0}),
+            json!({"message":"Text.","corrects":"1"}),
+            json!({"message":"Text.","corrects":1,"kind":"note"}),
+            json!({"message":"Text.","corrects":1,"target":"M-02"}),
+            json!({"message":"Text.","corrects":5}),
+        ] {
+            assert!(call_tool(dir.path(), "lite_log", args).is_err());
+        }
     }
 
     #[test]

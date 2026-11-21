@@ -146,6 +146,7 @@ mod tests {
             "lite_roadmap",
             "lite_milestone_create",
             "lite_milestone_status",
+            "lite_milestone_update",
             "lite_milestones_reorder",
             "lite_task_add",
             "lite_task_set",

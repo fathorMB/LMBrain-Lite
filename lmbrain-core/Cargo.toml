@@ -1,6 +1,6 @@
 [package]
 name = "lmbrain-core"
-version = "1.0.0"
+version = "1.0.1"
 edition.workspace = true
 rust-version.workspace = true
 
@@ -19,6 +19,7 @@ fs2.workspace = true
 tokei.workspace = true
 rusqlite.workspace = true
 ts-rs.workspace = true
+syn = { version = "2", features = ["full", "visit"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

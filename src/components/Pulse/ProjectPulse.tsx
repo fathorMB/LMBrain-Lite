@@ -16,7 +16,8 @@ import "./pulse.css";
 export function ProjectPulse() {
   const { state, approveMilestone, navigateTo } = useWorkspace();
   const pulse = state.pulseData;
-  const revision = pulse ? `${pulse.recent_log[0] ? entryKey(pulse.recent_log[0]) : ""}|${pulse.done_tasks}|${pulse.total_tasks}` : "";
+  // All the recent lines, not only the newest: a correction can change the text of an older line.
+  const revision = pulse ? `${pulse.recent_log.map(entryKey).join("\n")}|${pulse.done_tasks}|${pulse.total_tasks}` : "";
   const activity = usePulseActivity(revision);
   const { status: mcpStatus, now: mcpNow } = useMcpStatus();
 
