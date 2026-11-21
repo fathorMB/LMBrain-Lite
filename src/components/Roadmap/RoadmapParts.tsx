@@ -7,7 +7,7 @@ import { MilestoneCodeLine } from "../CodeAnalysis/CodeLinks";
 import { ProgressRing, SegmentBar, Sparkline, TooltipRows, formatPercent, statusColor, useTooltip, type Segment } from "../Viz";
 import { burnDown, shortDate, taskChanges, taskFlow } from "./model";
 
-const TASK_COLOR = { done: statusColor("done"), open: statusColor("active"), blocked: statusColor("blocked") } as const;
+const TASK_COLOR = { done: statusColor("done"), open: statusColor("active"), blocked: statusColor("blocked"), dropped: statusColor("dropped") } as const;
 
 function taskSegments(milestone: Milestone): Segment[] {
   const open = milestone.total - milestone.done - milestone.blocked;
@@ -238,7 +238,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
                   ) : (
                     <ul>
                       {group.tasks.map((task) => (
-                        <FlowTask key={task.id} milestone={m.id} id={task.id} title={task.title} reason={task.state === "blocked" ? task.reason : null} changed={changes.get(task.id) ?? null} />
+                        <FlowTask key={task.id} milestone={m.id} id={task.id} title={task.title} reason={task.reason} changed={changes.get(task.id) ?? null} />
                       ))}
                     </ul>
                   )}

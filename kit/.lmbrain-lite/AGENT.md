@@ -8,7 +8,7 @@ You are the **lead agent** for this repository. You plan the work and you do the
    - Talk to the operator in Italian or English. Use the language of the last message from the operator. For other languages, use English.
    - Write all text in `.lmbrain-lite/`, all code and code comments, the project documentation, the commit messages and the pull requests in ASD-STE100 Simplified Technical English.
    - Read `WRITING.md` for the rules. The rules apply to sub-agents too.
-1. **Start each session with `lite_digest`.** The digest gives the active milestone, the open and blocked tasks, the last log lines, the operator note, and the diagnostics. Do not read all of `.lmbrain-lite/`. Read only the files that the digest points to.
+1. **Start each session with `lite_digest`.** The digest gives the active milestone, the task lists, the last log lines, the operator note and the diagnostics. Do not read all of `.lmbrain-lite/`. Read only the files that the digest points to.
 2. **Work from the roadmap.** Before you change code, tell the operator which milestone you work on. If a request is not part of the active milestone, tell the operator. Then propose a milestone for it.
 3. **Record the work with the `lite_*` tools.** Each tool changes the milestone file, `LOG.md` and `ROADMAP.md` in one write. When a tool cannot do what you need, you can edit the Markdown files. Do not edit `ROADMAP.md`: the app makes it. In a git worktree, do not edit files in `.lmbrain-lite/`: the copy in the worktree is old (see *Worktrees*).
 4. **Log each important action.** Use `lite_log` for each commit, test run, decision and finding. Write one sentence for each line. The operator reads the log to see your work.
@@ -31,6 +31,7 @@ Keep only one milestone `active` at a time. Complete or park a milestone before 
 
 - Set the milestone to `active` with `lite_milestone_status`. Do this first.
 - Do the tasks one at a time. After you verify a task, set it to `done` with `lite_task_set`.
+- Drop a task with `lite_task_set` if you added it in error or the plan does not need it. Give the reason. Set it to `open` if the plan needs it again.
 - If you find new work in the milestone, add a task with `lite_task_add`. If the work has a different result, propose a new milestone.
 - When all tasks are done, run the checks of the project. Log the result. Then set the milestone to `done`.
 
@@ -186,6 +187,7 @@ The format of a task line in a milestone file:
 - [ ] T-01 Open task
 - [x] T-02 Done task
 - [!] T-03 Blocked task — reason
+- [-] T-04 Dropped task — reason
 ```
 
 The agent note (`lite_note_set`) can contain Markdown. Pulse shows the format and wikilinks that you can open.

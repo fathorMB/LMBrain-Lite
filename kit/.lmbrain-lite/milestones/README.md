@@ -25,6 +25,9 @@ Below the `## Tasks` heading, write one line for each task:
 - [ ] T-01 Open task
 - [x] T-02 Done task
 - [!] T-03 Blocked task — the reason
+- [-] T-04 Dropped task — the reason
 ```
 
-The app shows the progress as `done / total`. A blocked task counts as open. The Pulse page shows it with a highlight.
+The app shows the progress as `done / total`. A blocked task counts in the total. The Pulse page shows it with a highlight.
+
+A dropped task keeps its ID. The progress and the task total omit dropped tasks. Use `lite_task_set` with `open` to reopen a dropped task.

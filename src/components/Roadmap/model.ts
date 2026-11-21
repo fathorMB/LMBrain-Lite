@@ -32,6 +32,7 @@ export function taskEventState(message: string): TaskState | "added" | null {
   if (text.startsWith("added")) return "added";
   if (text.startsWith("done")) return "done";
   if (text.startsWith("blocked")) return "blocked";
+  if (text.startsWith("dropped")) return "dropped";
   if (text.startsWith("open")) return "open";
   return null;
 }
@@ -54,8 +55,8 @@ export interface BurnPoint {
 
 /**
  * The tasks still to do over time, replayed from the log: the creation line
- * gives the first tasks, `added` adds one, `done` removes one, and `open`
- * after `done` adds it back. The last point is the current state, so a log
+ * gives the first tasks. `added` adds one. `done` and `dropped` remove it.
+ * `open` and `blocked` add it back. The last point is the current state, so a log
  * with gaps still ends on the true value. `log` is newest first.
  */
 export function burnDown(milestone: Milestone, log: LogEntry[]): BurnPoint[] {
@@ -64,8 +65,8 @@ export function burnDown(milestone: Milestone, log: LogEntry[]): BurnPoint[] {
   const events = taskEvents(milestone, log);
   const added = events.filter((entry) => taskEventState(entry.message) === "added").length;
   const created = /with (\d+) tasks?/.exec(creation?.message ?? "");
-  let known = created ? Number(created[1]) : Math.max(milestone.total - added, 0);
-  const done = new Set<string>();
+  let known = created ? Number(created[1]) : Math.max(milestone.tasks.length - added, 0);
+  const closed = new Set<string>();
   const start = creation?.timestamp || milestone.created || events[0]?.timestamp;
   const points: BurnPoint[] = start ? [{ at: start, open: known }] : [];
 
@@ -73,10 +74,10 @@ export function burnDown(milestone: Milestone, log: LogEntry[]): BurnPoint[] {
     const task = entry.target!.slice(milestone.id.length + 1);
     const state = taskEventState(entry.message);
     if (state === "added") known += 1;
-    else if (state === "done") done.add(task);
-    else if (state === "open" || state === "blocked") done.delete(task);
+    else if (state === "done" || state === "dropped") closed.add(task);
+    else if (state === "open" || state === "blocked") closed.delete(task);
     else continue;
-    points.push({ at: entry.timestamp, open: Math.max(known - done.size, 0) });
+    points.push({ at: entry.timestamp, open: Math.max(known - closed.size, 0) });
   }
 
   const current = milestone.total - milestone.done;
@@ -85,9 +86,11 @@ export function burnDown(milestone: Milestone, log: LogEntry[]): BurnPoint[] {
   return points;
 }
 
-/** The tasks grouped for the task flow: blocked first, then open, then done. */
+/** Group tasks by state. Show the dropped group when it has tasks. */
 export function taskFlow(tasks: Task[]): Array<{ state: TaskState; tasks: Task[] }> {
-  return (["blocked", "open", "done"] as TaskState[]).map((state) => ({ state, tasks: tasks.filter((task) => task.state === state) }));
+  const states: TaskState[] = ["blocked", "open", "done", "dropped"];
+  return states.map((state) => ({ state, tasks: tasks.filter((task) => task.state === state) }))
+    .filter((group) => group.state !== "dropped" || group.tasks.length > 0);
 }
 
 /** `ids` with the milestone `id` moved to `index`. */

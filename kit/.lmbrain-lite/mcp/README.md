@@ -41,7 +41,7 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 
 | Tool | Function |
 | --- | --- |
-| `lite_digest` | Read this first. The summary of the project: milestones, the active milestone, open and blocked tasks, the last log lines, the note, the diagnostics and the writing rules. |
+| `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. |
 | `lite_roadmap` | All milestones with all their tasks. |
 | `lite_log_read` | The newest log lines, each with its number `seq`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
@@ -52,7 +52,7 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 | `lite_milestone_status` | Change the status of a milestone. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
 | `lite_task_add` | Add a task to a milestone. |
-| `lite_task_set` | Set a task to open, done, or blocked (with a reason). |
+| `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. |
 | `lite_log` | Add one log line. With `corrects`, correct the text of an earlier line. |
 | `lite_note_set` | Replace the note on Pulse. |
 | `lite_code_snapshot` | Compute the code analysis snapshot. With `milestone`, keep it as the record of that milestone. With `rebuild_history`, recreate the history from the log. |
@@ -69,6 +69,10 @@ The server gives instructions to the host when it starts. Claude Code and Codex 
 The error of a tool ends with a reminder. If the call was correct, the error is a problem of LMBrain Lite, and the agent records it. The feedback tools do not add the reminder.
 
 Each tool that writes text also checks the writing rules of `WRITING.md`. If the text does not obey a rule, the tool does the write and returns `writing_warnings`. Correct the text with the tool that `WRITING.md` names for that text, in the **Checks** section.
+
+### Dropped tasks
+
+Set a task to `dropped` if the plan does not need it. Give the reason in `reason`. The task keeps its line and ID. It stays out of the task totals and the open task list. The digest lists it in `dropped_tasks`. Set it to `open` to reopen it.
 
 ### Corrections of the log
 
