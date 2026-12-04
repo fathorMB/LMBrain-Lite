@@ -688,6 +688,7 @@ mod tests {
             id: id.into(),
             title: format!("Milestone {id}"),
             status: status.into(),
+            waiting_reason: None,
             priority: 1,
             outcome: String::new(),
             tasks: Vec::new(),

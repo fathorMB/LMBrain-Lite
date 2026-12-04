@@ -72,7 +72,7 @@ export type Milestone = { id: string, title: string, status: string, priority: n
 /**
  * `done / total`, or `0.0` when there are no tasks.
  */
-progress: number, malformed: boolean, };
+progress: number, malformed: boolean, waiting_reason?: string, };
 
 export type MilestoneSummary = { id: string, title: string, status: string, priority: number, total: number, done: number, blocked: number, progress: number, };
 

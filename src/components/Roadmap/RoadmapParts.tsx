@@ -157,6 +157,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
           <span className="lt-mscard-title">{m.title}</span>
         </button>
         <Pill kind={m.status}>{m.status}</Pill>
+        {m.status === "waiting" && m.waiting_reason && <span className="lt-flow-reason">{m.waiting_reason}</span>}
         {m.malformed && <Pill kind="crit">malformed</Pill>}
 
         <div className="lt-mscard-progress">

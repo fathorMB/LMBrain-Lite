@@ -25,7 +25,7 @@ When the operator asks for a new thing:
 3. Tell the operator the milestone ID. Ask the operator to approve it in the app.
 4. Do not start before the status is `approved`.
 
-Keep only one milestone `active` at a time. Complete or park a milestone before you start a different one.
+Keep only one milestone `active` at a time. Complete it or park it with `lite_milestone_status`, status `waiting`, and a reason before you start another. The lead can resume it with status `active` after completing or parking the other active milestone. Parking keeps the tasks and progress. Only the operator can set `approved`.
 
 ## Working
 

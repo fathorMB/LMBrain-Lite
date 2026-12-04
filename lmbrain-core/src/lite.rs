@@ -32,13 +32,18 @@ pub const NOTE_PATH: &str = ".lmbrain-lite/NOTE.md";
 pub const PROJECT_PATH: &str = ".lmbrain-lite/PROJECT.md";
 
 /// `proposed -> approved` is the only operator-owned transition.
-pub const MILESTONE_STATUSES: &[&str] = &["proposed", "approved", "active", "done", "dropped"];
+pub const MILESTONE_STATUSES: &[&str] = &[
+    "proposed", "approved", "active", "waiting", "done", "dropped",
+];
 const ALLOWED_TRANSITIONS: &[(&str, &str)] = &[
     ("proposed", "approved"),
     ("proposed", "dropped"),
     ("approved", "active"),
     ("approved", "proposed"),
     ("approved", "dropped"),
+    ("active", "waiting"),
+    ("waiting", "active"),
+    ("waiting", "dropped"),
     ("active", "done"),
     ("active", "approved"),
     ("active", "dropped"),
@@ -131,6 +136,9 @@ pub struct Milestone {
     /// `done / total`, or `0.0` when there are no tasks.
     pub progress: f64,
     pub malformed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -429,6 +437,7 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
             id: stem_id.clone(),
             title: stem_id.clone(),
             status: "proposed".into(),
+            waiting_reason: None,
             priority: u32::MAX,
             outcome: String::new(),
             tasks: Vec::new(),
@@ -541,6 +550,13 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
     Milestone {
         id,
         title,
+        waiting_reason: if status == "waiting" {
+            document
+                .value("waiting_reason")
+                .filter(|r| !r.trim().is_empty())
+        } else {
+            None
+        },
         status,
         priority,
         outcome,
@@ -1182,11 +1198,34 @@ pub fn milestone_set_status(
             "only the operator can set a milestone to '{status}' (by='{by}')"
         )));
     }
+    let reason = reason.map(single_line).filter(|r| !r.is_empty());
+    if status == "waiting" && reason.is_none() {
+        return Err(LiteError::Invalid(
+            "a waiting milestone needs a reason".into(),
+        ));
+    }
+    if status == "active" {
+        if let Some(other) = read_roadmap(root)
+            .milestones
+            .iter()
+            .find(|m| m.status == "active" && m.id != id)
+        {
+            return Err(LiteError::Invalid(format!(
+                "milestone {} is already active; park or complete it first",
+                other.id
+            )));
+        }
+    }
     let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
+    if status == "waiting" {
+        document.set("waiting_reason", reason.as_deref().unwrap());
+    } else if current == "waiting" {
+        document.set("waiting_reason", "");
+    }
     document.set("status", &status);
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
-    let message = match reason.map(str::trim).filter(|r| !r.is_empty()) {
+    let message = match reason.as_deref() {
         Some(reason) => format!("{current} -> {status}: {reason}"),
         None => format!("{current} -> {status}"),
     };
@@ -1625,6 +1664,9 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
                 },
                 m.id
             ));
+            if let Some(reason) = &m.waiting_reason {
+                out.push_str(&format!("- **Waiting**: {}\n", single_line(reason)));
+            }
             if !m.outcome.is_empty() {
                 out.push_str(&format!("- `outcome`: {}\n", single_line(&m.outcome)));
             }
@@ -1862,6 +1904,56 @@ mod tests {
         assert_eq!(log.len(), 2);
         assert_eq!(log[0].target.as_deref(), Some("M-02"));
         assert_eq!(log[0].by, "lead");
+    }
+
+    #[test]
+    fn parking_preserves_work_and_requires_one_active_milestone() {
+        let dir = workspace();
+        let root = dir.path();
+        create(&dir, "First", &["One", "Two"]);
+        create(&dir, "Second", &["Other"]);
+        milestone_set_status(root, "M-01", "approved", "operator", None).unwrap();
+        milestone_set_status(root, "M-02", "approved", "operator", None).unwrap();
+        milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
+        task_set(root, "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
+        assert!(milestone_set_status(root, "M-02", "active", "lead", None).is_err());
+        assert!(milestone_set_status(root, "M-01", "waiting", "lead", Some(" ")).is_err());
+        let parked = milestone_set_status(
+            root,
+            "M-01",
+            "waiting",
+            "lead",
+            Some("Market opens tomorrow"),
+        )
+        .unwrap();
+        assert_eq!(
+            parked.waiting_reason.as_deref(),
+            Some("Market opens tomorrow")
+        );
+        assert_eq!(
+            (
+                parked.tasks[0].id.as_str(),
+                parked.tasks[0].state,
+                parked.done
+            ),
+            ("T-01", TaskState::Done, 1)
+        );
+        assert!(fs::read_to_string(root.join(ROADMAP_PATH))
+            .unwrap()
+            .contains("Market opens tomorrow"));
+        milestone_set_status(root, "M-02", "active", "lead", None).unwrap();
+        assert!(milestone_set_status(root, "M-01", "active", "lead", None).is_err());
+        milestone_set_status(root, "M-02", "waiting", "lead", Some("Other wait")).unwrap();
+        let resumed = milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
+        assert_eq!(resumed.waiting_reason, None);
+        assert_eq!(resumed.tasks, parked.tasks);
+        let log = log_read(root, None);
+        assert!(log.iter().any(|entry| entry
+            .message
+            .contains("active -> waiting: Market opens tomorrow")));
+        assert!(log
+            .iter()
+            .any(|entry| entry.message.contains("waiting -> active")));
     }
 
     #[test]
