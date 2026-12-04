@@ -110,7 +110,7 @@ kit_feedback_rule: string, dropped_tasks?: Array<TaskRef>, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
-export type CodeCategoryPatterns = { spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
+export type CodeCategoryPatterns = { prod?: Array<string>, spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
 
 export type CodeTestCounter = { glob: string, pattern: string, };
 

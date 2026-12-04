@@ -124,13 +124,25 @@ The keys of `areas.json`:
 | Key | Function |
 | --- | --- |
 | `areas` | The product areas. Each area has `id`, `name`, `description` and `patterns`. The first area with a pattern that matches gets the file. |
-| `categories` | The patterns for `spike`, `tooling` and `docs`. They are added to the general rules. |
+| `categories` | Patterns for `prod`, `spike`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
 | `test_patterns` | More patterns for test files. |
 | `test_counters` | More test counters. Each counter has a `glob` and a regular expression `pattern` for one line. |
 | `exclude` | The files that the snapshot does not count. |
 | `coupling_max_commit_files` | A commit with more files than this number is not used for the file pairs. The default is 30. |
 
 In a pattern, `**` matches any number of directories and `*` matches a part of one name.
+
+Exclusions are applied before categorization. For included files, the first matching category wins in this order: explicit `prod`, explicit `spike`, `docs` (patterns, document languages or document directories), `tooling` (patterns, automation languages or directories such as `scripts` and `tools`), test patterns or test paths, then `prod` by default. Area patterns are independent of category; the first matching area wins. For example, this map counts game scripts as production while retaining the default tooling classification for a separate `scripts/` directory:
+
+```json
+{
+  "areas": [{"id": "game", "name": "Game", "patterns": ["game/**"]}],
+  "categories": {"prod": ["game/scripts/**"]},
+  "exclude": ["game/scripts/generated/**"]
+}
+```
+
+Production files contribute to production totals, source files, area and language counts, and production quality metrics when index data is available. Rust inline tests remain test lines. Existing maps without `categories.prod` retain their category behavior.
 
 `rebuild_history` reads the `commit` lines of the log. Each line gives a milestone and a commit hash. The tool counts the tree of each commit again: the lines, the tests and the areas. It does not read the subjects of the commits. A snapshot of the past has no quality section, because the index shows only the current tree.
 
