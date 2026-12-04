@@ -165,6 +165,49 @@ fn the_bundled_kit_has_the_empty_area_map() {
 }
 
 #[test]
+fn production_override_counts_game_scripts_and_respects_exclusions() {
+    let dir = workspace();
+    let root = dir.path();
+    put(
+        root,
+        "game/scripts/player.gd",
+        "extends Node\nvar health = 100\n",
+    );
+    put(root, "game/scripts/generated/ignored.gd", "extends Node\n");
+    put(
+        root,
+        AREAS_PATH,
+        r#"{
+      "areas": [{"id":"game","name":"Game","patterns":["game/**"]}],
+      "categories": {"prod":["game/scripts/**"], "tooling":["game/**"]},
+      "exclude":["game/scripts/generated/**"]
+    }"#,
+    );
+
+    code_snapshot(root, None, "lead").unwrap();
+    let snapshot = read_code_snapshot(root, None).unwrap().unwrap();
+    let game = snapshot
+        .areas
+        .iter()
+        .find(|area| area.id == "game")
+        .unwrap();
+    assert_eq!((game.files, game.code), (1, 2));
+    assert!(snapshot
+        .files
+        .iter()
+        .any(|file| file.path == "game/scripts/player.gd" && file.category == "prod"));
+    assert!(!snapshot
+        .files
+        .iter()
+        .any(|file| file.path.contains("generated/ignored")));
+    assert_eq!(snapshot.totals.tooling_code, 1);
+    assert!(snapshot
+        .languages
+        .iter()
+        .any(|row| row.category == "tooling" && row.files == 1 && row.code == 1));
+}
+
+#[test]
 fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
     let dir = workspace();
     let root = dir.path();

@@ -10,7 +10,7 @@
 //   node scripts/kit-history.mjs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -56,15 +56,18 @@ function working() {
 }
 
 const tags = git(["tag", "--list", "v*"]).toString("utf8").split("\n").filter(Boolean);
-const versions = {};
+const [current, files] = working();
+const compareVersions = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+// Keep older kit digests when the build that shipped them has no local tag.
+const recorded = existsSync(OUTPUT) ? JSON.parse(readFileSync(OUTPUT, "utf8")).versions : {};
+const versions = Object.fromEntries(Object.entries(recorded).filter(([version]) => compareVersions(version, current) < 0));
 for (const tag of tags) {
   const [version, files] = tagged(tag);
   versions[version] = files;
 }
 // The kit of the working tree wins over a tag with the same version.
-const [current, files] = working();
 versions[current] = files;
 
-const ordered = Object.fromEntries(Object.entries(versions).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })));
+const ordered = Object.fromEntries(Object.entries(versions).sort(([a], [b]) => compareVersions(a, b)));
 writeFileSync(OUTPUT, `${JSON.stringify({ generated_by: "scripts/kit-history.mjs", versions: ordered }, null, 2)}\n`);
 console.log(`Wrote ${relative(root, OUTPUT)}: ${Object.keys(ordered).join(", ")}`);

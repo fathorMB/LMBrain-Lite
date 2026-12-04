@@ -539,3 +539,9 @@
     height: 30px;
   }
 }
+
+.lt-mcp-manual-code {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}

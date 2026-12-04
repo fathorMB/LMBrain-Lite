@@ -34,10 +34,13 @@ pub struct CodeAreaDef {
     pub patterns: Vec<String>,
 }
 
-/// The glob patterns that put a file in a category that is not `prod` or
-/// `test`.
+/// Glob patterns for explicit category rules. Production overrides are
+/// evaluated before the other categories.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct CodeCategoryPatterns {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub prod: Option<Vec<String>>,
     #[serde(default)]
     pub spike: Vec<String>,
     #[serde(default)]
@@ -231,6 +234,7 @@ const DOC_LANGUAGES: &[&str] = &[
 /// The compiled configuration.
 pub struct Classifier {
     areas: Vec<(String, Vec<Regex>)>,
+    prod: Vec<Regex>,
     spike: Vec<Regex>,
     tooling: Vec<Regex>,
     docs: Vec<Regex>,
@@ -262,6 +266,7 @@ impl Classifier {
         }
         Ok(Self {
             areas,
+            prod: globs(config.categories.prod.as_deref().unwrap_or_default())?,
             spike: globs(&config.categories.spike)?,
             tooling: globs(&config.categories.tooling)?,
             docs: globs(&config.categories.docs)?,
@@ -277,6 +282,9 @@ impl Classifier {
 
     /// The category of a file. `language` is the tokei name of its language.
     pub fn category(&self, path: &str, language: &str) -> Category {
+        if any(&self.prod, path) {
+            return Category::Prod;
+        }
         if any(&self.spike, path) {
             return Category::Spike;
         }
@@ -539,6 +547,37 @@ mod tests {
         // A folder named `docs` makes a file a document, but a file named
         // `docs.rs` is code.
         assert_eq!(classifier.category("src/docs.rs", "Rust"), Category::Prod);
+    }
+
+    #[test]
+    fn production_overrides_all_category_rules() {
+        let configured = classifier(
+            r#"{
+            "categories":{"prod":["game/**"],"spike":["game/**"],
+                          "docs":["game/**"],"tooling":["game/**"]},
+            "test_patterns":["game/**"], "exclude":["game/scripts/generated/**"]
+        }"#,
+        );
+        for (path, language) in [
+            ("game/scripts/player.gd", "GDScript"),
+            ("game/docs/readme.md", "Markdown"),
+            ("game/tests/build.sh", "Shell"),
+        ] {
+            assert_eq!(
+                configured.category(path, language),
+                Category::Prod,
+                "{path}"
+            );
+        }
+        assert!(configured.is_excluded("game/scripts/generated/code.gd"));
+        assert_eq!(
+            configured.category("scripts/build.sh", "Shell"),
+            Category::Tooling
+        );
+        assert_eq!(
+            classifier(r#"{}"#).category("game/scripts/player.gd", "GDScript"),
+            Category::Tooling
+        );
     }
 
     #[test]

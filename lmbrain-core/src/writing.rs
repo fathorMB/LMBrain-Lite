@@ -212,12 +212,17 @@ fn strip_non_prose(text: &str) -> String {
             .split_whitespace()
             .map(|token| {
                 let core = token.trim_matches(|c: char| !c.is_alphanumeric());
+                let version_core = core.strip_prefix('v').unwrap_or(core);
+                let version = version_core.contains('.')
+                    && version_core
+                        .split('.')
+                        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
                 let technical = token.contains("://")
                     || token.contains('/')
                     || token.contains('\\')
                     || token.contains("::")
                     || token.contains('_')
-                    || (core.contains('.') && !core.ends_with('.'));
+                    || (core.contains('.') && !core.ends_with('.') && !version);
                 if technical {
                     let trailing: String = token
                         .chars()
@@ -330,7 +335,7 @@ fn is_passive(sentence: &str) -> bool {
         .iter()
         .map(|word| word.to_lowercase())
         .collect();
-    words.windows(2).any(|pair| {
+    words.windows(2).enumerate().any(|(index, pair)| {
         let auxiliary = matches!(
             pair[0].as_str(),
             "is" | "are" | "was" | "were" | "be" | "been" | "being"
@@ -339,7 +344,13 @@ fn is_passive(sentence: &str) -> bool {
             && pair[1].len() > 3
             && !NOT_PARTICIPLES.contains(&pair[1].as_str()))
             || IRREGULAR_PARTICIPLES.contains(&pair[1].as_str());
-        auxiliary && participle
+        // A bare "is done" describes a completed state. Keep the hint when
+        // more words describe the action, such as "is done by the app".
+        let completion = pair[1] == "done"
+            && words
+                .get(index + 2)
+                .map_or(true, |next| matches!(next.as_str(), "and" | "or" | "but"));
+        auxiliary && participle && !completion
     })
 }
 
@@ -430,6 +441,30 @@ mod tests {
     }
 
     #[test]
+    fn done_status_is_not_passive_but_actions_still_are() {
+        for text in [
+            "M-01 is done.",
+            "All ten tasks are done.",
+            "Two tasks are done and the next task is open.",
+        ] {
+            assert!(
+                !rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
+        for text in [
+            "The work is done by the app.",
+            "The work is done every day.",
+            "M-01 is done and the file was written by the app.",
+        ] {
+            assert!(
+                rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn code_spans_and_paths_are_not_words() {
         let text = "Read `lmbrain_core::code_index::apply_mcp_entry` and `.lmbrain-lite/knowledge/architecture/overview.md` then src/commands/mcp_registration.rs first.";
         assert!(words_of(&strip_non_prose(text)) < 8);
@@ -437,6 +472,35 @@ mod tests {
         let fenced =
             "Run this:\n```\nquesto è codice che non conta per il controllo della lingua\n```";
         assert!(rules(fenced, TextKind::Procedural).is_empty());
+    }
+
+    #[test]
+    fn versions_remain_in_excerpts_and_do_not_split_sentences() {
+        let text = "Version 0.5 was tested with 0.2.0 and v1.1.0.";
+        let warnings = check_text("text", text, TextKind::Descriptive);
+        assert_eq!(
+            warnings
+                .iter()
+                .find(|w| w.rule == WritingRule::PassiveVoice)
+                .unwrap()
+                .excerpt,
+            text
+        );
+        let long = "Version 0.2.0 has one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty words.";
+        let warnings = check_text("text", long, TextKind::Procedural);
+        assert!(warnings
+            .iter()
+            .find(|w| w.rule == WritingRule::LongSentence)
+            .unwrap()
+            .excerpt
+            .contains("0.2.0"));
+        let prose = strip_non_prose("One 0.5. Two 0.2.0. Three. Four. Five. Six.");
+        assert_eq!(sentences(&prose).len(), 6);
+        assert!(!rules(&prose, TextKind::Descriptive).contains(&WritingRule::LongParagraph));
+        assert_eq!(
+            strip_non_prose("Read src/file.rs and https://example.com/a. Next."),
+            "Read PATH and PATH. Next.\n"
+        );
     }
 
     #[test]

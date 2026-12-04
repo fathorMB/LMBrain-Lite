@@ -295,6 +295,7 @@ export function installMockIpc() {
       case "get_git_version": return new URLSearchParams(window.location.search).get("git") === "missing" ? null : "2.47.1.windows.1";
       case "get_harness_drift": return harnessDriftFixture();
       case "mcp_tool_catalog": return mcpCatalogFixture();
+      case "mcp_manual_setup": return '[mcp_servers.lmbrain-lite]\ncommand = "lmbrain-lite-mcp"\nargs = ["--root", "C:/Git/atlas-api"]\n';
       case "mcp_other_servers": return mcpServersFixture();
       case "mcp_status": return mcpStatusFixture();
       case "get_design_mockups": {

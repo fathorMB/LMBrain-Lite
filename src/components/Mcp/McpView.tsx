@@ -2,7 +2,7 @@ import "./McpView.css";
 import { useEffect, useState } from "react";
 import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { getHarnessApprovalStatus, getHarnessDrift, getMcpOtherServers, getMcpToolCatalog, planHarnessConfiguration } from "../../lib/commands";
+import { getHarnessApprovalStatus, getHarnessDrift, getMcpOtherServers, getMcpManualSetup, getMcpToolCatalog, planHarnessConfiguration } from "../../lib/commands";
 import type { HarnessApprovalStatus, HarnessConfigurationPlan, HarnessDriftEntry, McpServerEntry, McpToolEntry } from "../../types";
 import { Icon } from "../Shared/Icon";
 import { CHIP_ALL, ChipFilter, EmptyState, KpiTile, Skeleton } from "../Viz";
@@ -17,13 +17,17 @@ interface Harness {
 
 /** MCP (#47): a live map of the hosts and the sidecar, the tool catalog, the other servers and the harness manifest. */
 export function McpView() {
-  const { navigateTo } = useWorkspace();
+  const { navigateTo, state } = useWorkspace();
+  const workspacePath = state.currentWorkspace?.path;
   const { status, now } = useMcpStatus();
   const [harness, setHarness] = useState<Harness>({ plan: null, approval: null, drift: [] });
   // The tools come from the registry of the sidecar (#34): the same names
   // and the same text that the agent sees in `tools/list`.
   const [tools, setTools] = useState<McpToolEntry[] | null>(null);
   const [servers, setServers] = useState<McpServerEntry[] | null>(null);
+  const [manualResult, setManualResult] = useState<{ path: string | undefined; text: string } | null>(null);
+  const manual = manualResult && manualResult.path === workspacePath ? manualResult.text : null;
+  const [copyState, setCopyState] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(CHIP_ALL);
   const [selected, setSelected] = useState<string | null>(null);
@@ -49,6 +53,7 @@ export function McpView() {
   // again, thus the list is read again with each new MCP status.
   useEffect(() => {
     let cancelled = false;
+    getMcpManualSetup().then((text) => { if (!cancelled) setManualResult({ path: workspacePath, text }); }).catch(() => { if (!cancelled) setManualResult(null); });
     getMcpOtherServers()
       .then((list) => {
         if (!cancelled) setServers(list ?? []);
@@ -59,7 +64,17 @@ export function McpView() {
     return () => {
       cancelled = true;
     };
-  }, [status]);
+  }, [status, workspacePath]);
+
+  const copyManual = async () => {
+    if (!manual) return;
+    try {
+      await navigator.clipboard.writeText(manual);
+      setCopyState("Copied");
+    } catch {
+      setCopyState("Copy failed");
+    }
+  };
 
   const hosts = [hostView("claude-code", status, harness.plan), hostView("codex", status, harness.plan)] as [ReturnType<typeof hostView>, ReturnType<typeof hostView>];
   const calls = lastCalls(status);
@@ -88,6 +103,11 @@ export function McpView() {
           <KpiTile label="Drifted files" value={harness.drift.length} color={harness.drift.length > 0 ? "var(--warn)" : "var(--good)"} hint="against the approved manifest" />
         </div>
 
+        <section className="lt-mcp-section" aria-labelledby="lt-mcp-manual">
+          <header className="lt-mcp-section-head"><h2 id="lt-mcp-manual">Manual setup</h2></header>
+          <p>Copy these TOML tables into a compatible host configuration, then restart the host. For a user-level file, update the paths when switching workspaces.</p>
+          {manual ? <><pre className="lt-mcp-manual-code">{manual}</pre><button type="button" className="lt-btn" onClick={() => void copyManual()}>Copy TOML</button><span role="status">{copyState}</span></> : <p>Manual setup is not available yet.</p>}
+        </section>
         <section className="lt-mcp-section" aria-labelledby="lt-mcp-tools">
           <header className="lt-mcp-section-head">
             <h2 id="lt-mcp-tools">Tools the agent sees</h2>
