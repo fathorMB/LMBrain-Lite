@@ -31,3 +31,5 @@ Below the `## Tasks` heading, write one line for each task:
 The app shows the progress as `done / total`. A blocked task counts in the total. The Pulse page shows it with a highlight.
 
 A dropped task keeps its ID. The progress and the task total omit dropped tasks. Use `lite_task_set` with `open` to reopen a dropped task.
+
+Use `lite_task_move` to transfer an open or blocked task between distinct milestones in `proposed`, `approved`, `active`, or `waiting` status. Done and dropped milestones cannot participate. The source task is dropped with a link to the new task; blocked state and reason follow it. Repeat the same request to recover an interrupted move without adding another task.

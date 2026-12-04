@@ -60,6 +60,7 @@ A user-level configuration retains the copied workspace paths. When switching wo
 | `lite_milestone_status` | Change the status of a milestone. Park `active` work with `waiting` and a reason; resume with `active` when no other milestone is active. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
 | `lite_task_add` | Add a task to a milestone. |
+| `lite_task_move` | Move unfinished work between milestones, keeping a link and blocked reason. |
 | `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. |
 | `lite_log` | Add one log line. With `corrects`, correct the text of an earlier line. |
 | `lite_note_set` | Replace the note on Pulse. |

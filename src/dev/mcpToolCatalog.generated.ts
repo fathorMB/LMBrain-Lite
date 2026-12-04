@@ -467,6 +467,38 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "writes": true
   },
   {
+    "name": "lite_task_move",
+    "category": "Lite",
+    "description": "Move an open or blocked task between proposed, approved, active or waiting milestones. Retry the same request safely.",
+    "parameters": [
+      {
+        "name": "destination_milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "source_milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "task_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
     "name": "lite_log",
     "category": "Lite",
     "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the number `seq` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
