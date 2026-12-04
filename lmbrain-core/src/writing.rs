@@ -212,12 +212,17 @@ fn strip_non_prose(text: &str) -> String {
             .split_whitespace()
             .map(|token| {
                 let core = token.trim_matches(|c: char| !c.is_alphanumeric());
+                let version_core = core.strip_prefix('v').unwrap_or(core);
+                let version = version_core.contains('.')
+                    && version_core
+                        .split('.')
+                        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
                 let technical = token.contains("://")
                     || token.contains('/')
                     || token.contains('\\')
                     || token.contains("::")
                     || token.contains('_')
-                    || (core.contains('.') && !core.ends_with('.'));
+                    || (core.contains('.') && !core.ends_with('.') && !version);
                 if technical {
                     let trailing: String = token
                         .chars()
@@ -467,6 +472,35 @@ mod tests {
         let fenced =
             "Run this:\n```\nquesto è codice che non conta per il controllo della lingua\n```";
         assert!(rules(fenced, TextKind::Procedural).is_empty());
+    }
+
+    #[test]
+    fn versions_remain_in_excerpts_and_do_not_split_sentences() {
+        let text = "Version 0.5 was tested with 0.2.0 and v1.1.0.";
+        let warnings = check_text("text", text, TextKind::Descriptive);
+        assert_eq!(
+            warnings
+                .iter()
+                .find(|w| w.rule == WritingRule::PassiveVoice)
+                .unwrap()
+                .excerpt,
+            text
+        );
+        let long = "Version 0.2.0 has one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty words.";
+        let warnings = check_text("text", long, TextKind::Procedural);
+        assert!(warnings
+            .iter()
+            .find(|w| w.rule == WritingRule::LongSentence)
+            .unwrap()
+            .excerpt
+            .contains("0.2.0"));
+        let prose = strip_non_prose("One 0.5. Two 0.2.0. Three. Four. Five. Six.");
+        assert_eq!(sentences(&prose).len(), 6);
+        assert!(!rules(&prose, TextKind::Descriptive).contains(&WritingRule::LongParagraph));
+        assert_eq!(
+            strip_non_prose("Read src/file.rs and https://example.com/a. Next."),
+            "Read PATH and PATH. Next.\n"
+        );
     }
 
     #[test]
