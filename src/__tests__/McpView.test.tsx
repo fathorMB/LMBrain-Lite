@@ -12,6 +12,7 @@ const commands = vi.hoisted(() => ({
   getMcpStatus: vi.fn(),
   getMcpToolCatalog: vi.fn(),
   getMcpOtherServers: vi.fn(),
+  getMcpManualSetup: vi.fn(),
 }));
 
 const navigateTo = vi.fn();
@@ -87,6 +88,16 @@ describe("MCP (#47)", () => {
     commands.getMcpStatus.mockResolvedValue(status());
     commands.getMcpToolCatalog.mockResolvedValue(TOOLS);
     commands.getMcpOtherServers.mockResolvedValue(SERVERS);
+    commands.getMcpManualSetup.mockResolvedValue('[mcp_servers.lmbrain-lite]\ncommand = "example"\n');
+  });
+
+  it("copies the manual setup tables", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<McpView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy TOML" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[mcp_servers.lmbrain-lite]\ncommand = "example"\n'));
+    expect(await screen.findByText("Copied")).toBeDefined();
   });
 
   it("draws one node for each host, linked to the sidecar, with a summary for assistive technology", async () => {

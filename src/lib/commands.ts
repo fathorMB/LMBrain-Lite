@@ -398,3 +398,8 @@ export async function previewKitMigration(): Promise<KitMigrationPreview> {
 export async function migrateKit(expectedDigest: string, confirmed: boolean): Promise<KitMigrationResult> {
   return invoke("migrate_kit", { expectedDigest, confirmed });
 }
+
+/** Workspace definitions for hosts configured manually. */
+export async function getMcpManualSetup(): Promise<string> {
+  return invoke("mcp_manual_setup");
+}

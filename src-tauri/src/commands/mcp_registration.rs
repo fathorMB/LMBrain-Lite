@@ -28,6 +28,40 @@ pub fn build_mcp_config(
     .map_err(AppError::Serialization)
 }
 
+/// Build only the definitions managed for this workspace, for manual host setup.
+pub fn manual_mcp_toml(
+    root: &Path,
+    command: &str,
+    tokensave: Option<&Value>,
+) -> Result<String, AppError> {
+    use toml_edit::{value, Array, DocumentMut};
+    let mut doc = lmbrain_core::harness_environment::build_codex_project_config(
+        None,
+        command,
+        &root.to_string_lossy(),
+    )
+    .map_err(AppError::Serialization)?
+    .parse::<DocumentMut>()
+    .map_err(|error| AppError::Serialization(error.to_string()))?;
+    if let Some(entry) = tokensave.filter(|entry| lmbrain_core::code_index::is_owned_entry(entry)) {
+        let mut args = Array::new();
+        for arg in entry["args"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            args.push(arg);
+        }
+        doc["mcp_servers"]["tokensave"]["command"] =
+            value(entry["command"].as_str().unwrap_or_default());
+        doc["mcp_servers"]["tokensave"]["args"] = value(args);
+        doc["mcp_servers"]["tokensave"]["env"][lmbrain_core::code_index::UPDATE_CHECK_ENV] =
+            value("off");
+    }
+    Ok(doc.to_string())
+}
+
 /// Write/refresh `.mcp.json` at the workspace root. Idempotent: it rewrites only
 /// when the resulting content differs from what is already on disk.
 pub fn register_mcp_server(root: &Path, command: &str) -> Result<PathBuf, AppError> {
@@ -191,6 +225,34 @@ mod tests {
         register_mcp_server_in, resolve_mcp_command_for_root_from, resolve_mcp_command_from,
     };
     use serde_json::Value;
+
+    #[test]
+    fn manual_toml_round_trips_windows_paths_and_only_managed_entries() {
+        let root = std::path::Path::new(r"C:\Work Space\project");
+        let entry =
+            lmbrain_core::code_index::server_definition(r"C:\Program Files\tokensave.exe", root);
+        let text =
+            super::manual_mcp_toml(root, r"C:\Program Files\lite.exe", Some(&entry)).unwrap();
+        let doc = text.parse::<toml_edit::DocumentMut>().unwrap();
+        assert_eq!(
+            doc["mcp_servers"]["lmbrain-lite"]["args"][1].as_str(),
+            Some(root.to_str().unwrap())
+        );
+        assert_eq!(
+            doc["mcp_servers"]["tokensave"]["args"][2].as_str(),
+            Some(root.to_str().unwrap())
+        );
+        assert_eq!(
+            doc["mcp_servers"]["tokensave"]["env"]["TOKENSAVE_UPDATE_CHECK"].as_str(),
+            Some("off")
+        );
+        assert_eq!(doc["mcp_servers"].as_table_like().unwrap().len(), 2);
+        let without = super::manual_mcp_toml(root, "lite", None)
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        assert!(without["mcp_servers"].get("tokensave").is_none());
+    }
 
     #[test]
     fn creates_config_when_absent() {

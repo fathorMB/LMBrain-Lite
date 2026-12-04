@@ -37,6 +37,14 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 - The app writes and removes only an entry with this exact form. It does not change a `tokensave` entry that a different tool or the operator wrote.
 - When the operator turns the Code Index off, the app removes its entry.
 
+## Manual setup for other hosts
+
+On the app's **MCP** page, copy the TOML under **Manual setup**. In a host that accepts `mcp_servers` tables, merge those tables into the host's configuration: replace existing tables with the same names rather than defining them twice, and keep unrelated settings. The snippet includes tokensave when the Code Index is enabled and its binary is available. Save the file and restart the host, then check its tool list for `lite_digest` and, when included, tokensave tools. Call `lite_digest` to confirm the intended workspace.
+
+A Windows Kimi Work desktop report found that placing these tables in its user-level runtime configuration and restarting the client restored the tools. This desktop procedure has not yet been verified on a current installation; the configuration location and supported format may vary. The [Kimi Code CLI](https://moonshotai.github.io/kimi-code/en/configuration/config-files) has a separate JSON setup.
+
+A user-level configuration retains the copied workspace paths. When switching workspaces, open the new workspace in LMBrain Lite, copy its tables again, replace the previous entries, and restart the host. Check the tools and workspace again.
+
 ## Tools of the `lmbrain-lite` server
 
 | Tool | Function |
