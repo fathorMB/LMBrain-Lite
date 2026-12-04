@@ -323,7 +323,8 @@ pub fn health_score(dimensions: [f64; 5]) -> f64 {
     dimensions.iter().product::<f64>().powf(1.0 / 5.0)
 }
 
-const DEAD_CODE_SQL: &str = "SELECT id, name, file_path, start_line FROM nodes \
+const DEAD_CODE_SQL: &str =
+    "SELECT id, name, file_path, start_line, parent_id, signature FROM nodes \
     WHERE kind != 'route' AND name != 'main' AND name != '_bind_methods' \
     AND name NOT LIKE 'test%' AND NOT (name = 'init' AND file_path LIKE '%.go') \
     AND visibility != 'public' AND kind IN ('function','method','singleton_method') \
@@ -338,12 +339,18 @@ const DEAD_CODE_SQL: &str = "SELECT id, name, file_path, start_line FROM nodes \
             name = 'test' OR name LIKE '%::test' \
             OR name = 'wasm_bindgen_test' OR name LIKE '%::wasm_bindgen_test' \
             OR name IN ('tauri::command','wasm_bindgen','wasm_bindgen::wasm_bindgen', \
-                        'no_mangle','export_name'))))";
+                        'no_mangle','export_name') \
+            OR (nodes.file_path LIKE '%.cs' AND name IN ( \
+                'RuntimeInitializeOnLoadMethod','RuntimeInitializeOnLoadMethodAttribute', \
+                'InitializeOnLoadMethod','InitializeOnLoadMethodAttribute', \
+                'MenuItem','MenuItemAttribute')))))";
 
 struct DeadRow {
     name: String,
     file: String,
     start_line: u32,
+    parent_id: Option<String>,
+    signature: Option<String>,
 }
 
 fn sql<T>(result: rusqlite::Result<T>) -> Result<T, String> {
@@ -363,6 +370,8 @@ fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
                 name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 file: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
                 start_line: count(row.get(3)?),
+                parent_id: row.get(4)?,
+                signature: row.get(5)?,
             },
         ))
     }))?;
@@ -388,6 +397,112 @@ fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
     }
     dead.retain(|(id, _)| !reachable.contains(id));
     Ok(dead.into_iter().map(|(_, row)| row).collect())
+}
+
+// Unity dispatches these messages without a source-level call. Restrict the
+// filter to indexed classes that directly declare a Unity base: matching a
+// method name alone would hide ordinary C# methods.
+const UNITY_MESSAGES: &[&str] = &[
+    "Awake",
+    "Start",
+    "Reset",
+    "OnEnable",
+    "OnDisable",
+    "OnDestroy",
+    "OnValidate",
+    "Update",
+    "LateUpdate",
+    "FixedUpdate",
+    "OnGUI",
+    "OnDrawGizmos",
+    "OnDrawGizmosSelected",
+    "OnApplicationFocus",
+    "OnApplicationPause",
+    "OnApplicationQuit",
+    "OnAudioFilterRead",
+    "OnAnimatorIK",
+    "OnAnimatorMove",
+    "OnBecameVisible",
+    "OnBecameInvisible",
+    "OnCollisionEnter",
+    "OnCollisionExit",
+    "OnCollisionStay",
+    "OnCollisionEnter2D",
+    "OnCollisionExit2D",
+    "OnCollisionStay2D",
+    "OnTriggerEnter",
+    "OnTriggerExit",
+    "OnTriggerStay",
+    "OnTriggerEnter2D",
+    "OnTriggerExit2D",
+    "OnTriggerStay2D",
+    "OnControllerColliderHit",
+    "OnJointBreak",
+    "OnJointBreak2D",
+    "OnParticleCollision",
+    "OnParticleSystemStopped",
+    "OnParticleTrigger",
+    "OnParticleUpdateJobScheduled",
+    "OnMouseDown",
+    "OnMouseDrag",
+    "OnMouseEnter",
+    "OnMouseExit",
+    "OnMouseOver",
+    "OnMouseUp",
+    "OnMouseUpAsButton",
+    "OnPreCull",
+    "OnPreRender",
+    "OnPostRender",
+    "OnRenderObject",
+    "OnWillRenderObject",
+    "OnRenderImage",
+    "OnTransformChildrenChanged",
+    "OnTransformParentChanged",
+    "OnRectTransformDimensionsChange",
+    "OnCanvasGroupChanged",
+];
+
+fn exclude_unity_messages(connection: &Connection, dead: &mut Vec<DeadRow>) -> Result<(), String> {
+    let mut statement = sql(connection.prepare(
+        "SELECT id, signature FROM nodes WHERE kind = 'class' AND file_path LIKE '%.cs'",
+    ))?;
+    let rows = sql(statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    }))?;
+    let mut classes = HashSet::new();
+    for row in rows {
+        let (id, signature) = sql(row)?;
+        let Some(signature) = signature else { continue };
+        let Some((_, bases)) = signature.split_once(':') else {
+            continue;
+        };
+        if bases.split(',').any(|base| {
+            matches!(
+                base.split_whitespace().next(),
+                Some(
+                    "MonoBehaviour"
+                        | "UnityEngine.MonoBehaviour"
+                        | "ScriptableObject"
+                        | "UnityEngine.ScriptableObject"
+                )
+            )
+        }) {
+            classes.insert(id);
+        }
+    }
+    dead.retain(|row| {
+        !(row
+            .parent_id
+            .as_ref()
+            .is_some_and(|id| classes.contains(id))
+            && UNITY_MESSAGES.contains(&row.name.as_str())
+            // Unity messages are instance methods. Do not hide a static method
+            // just because it has the same name.
+            && !row.signature.as_deref().is_some_and(|signature| {
+                signature.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word == "static")
+            }))
+    });
+    Ok(())
 }
 
 const SERDE_FUNCTION_KEYS: &[&str] = &[
@@ -601,6 +716,7 @@ pub(super) fn analyze_database(
         .filter(|row| production(&row.file, row.start_line))
         .collect();
     exclude_serde_functions(root, files, &mut candidates);
+    exclude_unity_messages(&connection, &mut candidates)?;
     let redundancy = if total_functions > 0 {
         1.0 - candidates.len() as f64 / f64::from(total_functions)
     } else {
@@ -985,6 +1101,76 @@ mod tests {
             assert_eq!(quality.dead_functions, 1, "{annotation}");
             assert_eq!(quality.dead[0].name, "unused", "{annotation}");
         }
+    }
+
+    #[test]
+    fn unity_messages_and_attributed_entry_points_are_not_dead() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let path = "Fixture.cs";
+        let files = HashMap::from([(path.into(), quality_file(true, "C#"))]);
+        for (id, signature) in [
+            ("component", "public class Component : MonoBehaviour"),
+            ("ordinary", "class Ordinary"),
+        ] {
+            connection.execute(
+                "INSERT INTO nodes (id, kind, name, file_path, signature) VALUES (?1, 'class', ?1, ?2, ?3)",
+                [id, path, signature],
+            ).unwrap();
+        }
+        for (id, name, parent, line) in [
+            ("awake", "Awake", "component", 4),
+            ("validate", "OnValidate", "component", 5),
+            ("audio", "OnAudioFilterRead", "component", 6),
+            ("init", "Initialize", "component", 7),
+            ("menu", "Menu", "component", 8),
+            ("unused", "Unused", "component", 9),
+            ("ordinary_awake", "Awake", "ordinary", 10),
+            ("static_awake", "Awake", "component", 11),
+        ] {
+            function(&connection, id, path, line, line, "private", 0, 0);
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = 'method', name = ?1, parent_id = ?2 WHERE id = ?3",
+                    [name, parent, id],
+                )
+                .unwrap();
+        }
+        connection
+            .execute(
+                "UPDATE nodes SET signature = 'static void Awake()' WHERE id = 'static_awake'",
+                [],
+            )
+            .unwrap();
+        for (name, target) in [
+            ("RuntimeInitializeOnLoadMethod", "init"),
+            ("MenuItem", "menu"),
+        ] {
+            connection.execute("INSERT INTO nodes (id, kind, name, file_path) VALUES (?1, 'annotation_usage', ?1, ?2)", [name, path]).unwrap();
+            edge(&connection, "annotates", name, target);
+        }
+        let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+        assert_eq!(quality.dead_functions, 3);
+        assert_eq!(
+            quality
+                .dead
+                .iter()
+                .map(|row| row.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Unused", "Awake", "Awake"]
+        );
+    }
+
+    #[test]
+    #[ignore = "Requires LMBRAIN_UNITY_FIXTURE_INDEX pointing to a tokensave-indexed fixture"]
+    fn unity_real_index_when_available() {
+        let root = std::env::var_os("LMBRAIN_UNITY_FIXTURE_INDEX")
+            .expect("set LMBRAIN_UNITY_FIXTURE_INDEX to the indexed fixture directory");
+        let root = PathBuf::from(root);
+        let files = HashMap::from([("Fixture.cs".into(), quality_file(true, "C#"))]);
+        let quality = analyze(&root, None, &files, &[]).unwrap().quality;
+        let names: Vec<_> = quality.dead.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, vec!["Callback", "Setup", "Unused", "Awake"]);
     }
 
     #[test]
