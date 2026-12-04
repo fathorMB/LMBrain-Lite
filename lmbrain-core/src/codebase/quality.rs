@@ -1174,6 +1174,25 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires LMBRAIN_RUST_DEAD_FIXTURE_INDEX pointing to a tokensave-indexed fixture"]
+    fn rust_dead_real_index_when_available() {
+        let root = PathBuf::from(
+            std::env::var_os("LMBRAIN_RUST_DEAD_FIXTURE_INDEX")
+                .expect("set LMBRAIN_RUST_DEAD_FIXTURE_INDEX to the indexed fixture directory"),
+        );
+        let files = ["src/main.rs", "src/consumer.rs", "src/pressure.rs"]
+            .into_iter()
+            .map(|path| (path.into(), quality_file(true, "Rust")))
+            .collect();
+        let quality = analyze(&root, None, &files, &[]).unwrap().quality;
+        let names: Vec<_> = quality.dead.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["qualified_target", "imported_target", "unused_target"]
+        );
+    }
+
+    #[test]
     fn serde_references_keep_functions_in_use_in_the_same_package() {
         let dir = tempfile::tempdir().unwrap();
         let connection = index(dir.path());
