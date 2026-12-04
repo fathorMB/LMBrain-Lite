@@ -1332,6 +1332,31 @@ mod tests {
     }
 
     #[test]
+    fn version_warnings_keep_the_saved_text() {
+        let dir = workspace();
+        let message = "Version 0.5 was tested by the app.";
+        let result = call_tool(dir.path(), "lite_log", json!({"message": message})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["excerpt"], message);
+        let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
+        assert_eq!(log[0]["message"], message);
+
+        let note = "Version 0.2.0 has one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour twentyfive words.";
+        let result = call_tool(dir.path(), "lite_note_set", json!({"text": note})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert!(warnings["writing_warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["rule"] == "long-sentence"
+                && w["excerpt"].as_str().unwrap().contains("0.2.0")));
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert_eq!(digest["note"]["text"], note);
+    }
+
+    #[test]
     fn list_items_are_checked_with_their_index() {
         let warnings = writing_warnings(
             "lite_milestone_create",
