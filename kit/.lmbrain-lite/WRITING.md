@@ -77,6 +77,6 @@ The `lite_*` tools check the mechanical rules: sentence length, paragraph length
 | A memory record | `lite_memory_remember` with the `memory_id` of the record. |
 | A milestone Notes entry, a dream, a kit feedback note, the reason of a memory archive | No tool changes them. Obey the rules in the next text that you write. |
 
-Do not edit the files in `.lmbrain-lite/` to correct the text. A `not-english` warning is a violation of this contract: correct it when a correction tool exists, and obey the rules in the next text for append-only entries.
+Do not edit the files in `.lmbrain-lite/` to correct the text. A `not-english` warning is a violation of this contract. Correct the text when a correction tool exists. For append-only entries, obey the rules in the next text that you write.
 
 The tools cannot check code, comments, or documentation in the repository. You must obey the rules there too.

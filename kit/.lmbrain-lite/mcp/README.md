@@ -39,7 +39,9 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 
 ## Manual setup for other hosts
 
-On the app's **MCP** page, copy the TOML under **Manual setup**. In a host that accepts `mcp_servers` tables, merge those tables into the host's configuration: replace existing tables with the same names rather than defining them twice, and keep unrelated settings. The snippet includes tokensave when the Code Index is enabled and its binary is available. Save the file and restart the host, then check its tool list for `lite_digest` and, when included, tokensave tools. Call `lite_digest` to confirm the intended workspace.
+On the app's **MCP** page, copy the TOML under **Manual setup**. If the host accepts `mcp_servers` tables, merge them into the host configuration. Replace existing tables with the same names. Keep unrelated settings. The snippet includes tokensave when the Code Index is enabled and its binary is available.
+
+Save the file and restart the host. Check the tool list for `lite_digest` and for tokensave tools when the snippet includes them. Call `lite_digest` to confirm the intended workspace.
 
 A Windows Kimi Work desktop report found that placing these tables in its user-level runtime configuration and restarting the client restored the tools. This desktop procedure has not yet been verified on a current installation; the configuration location and supported format may vary. The [Kimi Code CLI](https://moonshotai.github.io/kimi-code/en/configuration/config-files) has a separate JSON setup.
 
@@ -134,7 +136,16 @@ The keys of `areas.json`:
 
 In a pattern, `**` matches any number of directories and `*` matches a part of one name.
 
-Exclusions are applied before categorization. For included files, the first matching category wins in this order: explicit `prod`, explicit `spike`, `docs` (patterns, document languages or document directories), `tooling` (patterns, automation languages or directories such as `scripts` and `tools`), test patterns or test paths, then `prod` by default. Area patterns are independent of category; the first matching area wins. For example, this map counts game scripts as production while retaining the default tooling classification for a separate `scripts/` directory:
+The snapshot applies exclusions before it assigns a category. The first matching rule gives the category, in this order:
+
+1. An explicit `prod` pattern.
+2. An explicit `spike` pattern.
+3. A `docs` pattern, document language or document directory.
+4. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
+5. A test pattern or test path.
+6. `prod` by default.
+
+The first matching area pattern gives the area, independently of the category. This map counts game scripts as production. The separate `scripts/` directory keeps its default tooling classification.
 
 ```json
 {
