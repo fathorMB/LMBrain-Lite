@@ -37,6 +37,16 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 - The app writes and removes only an entry with this exact form. It does not change a `tokensave` entry that a different tool or the operator wrote.
 - When the operator turns the Code Index off, the app removes its entry.
 
+## Manual setup for other hosts
+
+On the app's **MCP** page, copy the TOML under **Manual setup**. If the host accepts `mcp_servers` tables, merge them into the host configuration. Replace existing tables with the same names. Keep unrelated settings. The snippet includes tokensave when the Code Index is enabled and its binary is available.
+
+Save the file and restart the host. Check the tool list for `lite_digest` and for tokensave tools when the snippet includes them. Call `lite_digest` to confirm the intended workspace.
+
+A Windows Kimi Work desktop report found that placing these tables in its user-level runtime configuration and restarting the client restored the tools. This desktop procedure has not yet been verified on a current installation; the configuration location and supported format may vary. The [Kimi Code CLI](https://moonshotai.github.io/kimi-code/en/configuration/config-files) has a separate JSON setup.
+
+A user-level configuration retains the copied workspace paths. When switching workspaces, open the new workspace in LMBrain Lite, copy its tables again, replace the previous entries, and restart the host. Check the tools and workspace again.
+
 ## Tools of the `lmbrain-lite` server
 
 | Tool | Function |
@@ -49,9 +59,11 @@ When the Code Index is ready, the app adds a `tokensave` entry to `.mcp.json`:
 | `lite_memory_archive` | Archive a record and keep its history. Only for the lead. |
 | `lite_milestone_create` | Make a new `proposed` milestone with tasks. |
 | `lite_milestone_update` | Change the title, the outcome or the task titles of a milestone. The title changes only in `proposed`. The outcome and the task titles change in `proposed`, `approved` and `active`. |
-| `lite_milestone_status` | Change the status of a milestone. Only the operator can set `approved`. |
+| `lite_milestone_note_append` | Append a note to a milestone in `proposed`, `approved` or `active`. Creates the Notes section if needed and records the change in the log. |
+| `lite_milestone_status` | Change the status of a milestone. Park `active` work with `waiting` and a reason; resume with `active` when no other milestone is active. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
 | `lite_task_add` | Add a task to a milestone. |
+| `lite_task_move` | Move unfinished work between milestones, keeping a link and blocked reason. |
 | `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. |
 | `lite_log` | Add one log line. With `corrects`, correct the text of an earlier line. |
 | `lite_note_set` | Replace the note on Pulse. |
@@ -116,13 +128,34 @@ The keys of `areas.json`:
 | Key | Function |
 | --- | --- |
 | `areas` | The product areas. Each area has `id`, `name`, `description` and `patterns`. The first area with a pattern that matches gets the file. |
-| `categories` | The patterns for `spike`, `tooling` and `docs`. They are added to the general rules. |
+| `categories` | Patterns for `prod`, `spike`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
 | `test_patterns` | More patterns for test files. |
 | `test_counters` | More test counters. Each counter has a `glob` and a regular expression `pattern` for one line. |
 | `exclude` | The files that the snapshot does not count. |
 | `coupling_max_commit_files` | A commit with more files than this number is not used for the file pairs. The default is 30. |
 
 In a pattern, `**` matches any number of directories and `*` matches a part of one name.
+
+The snapshot applies exclusions before it assigns a category. The first matching rule gives the category, in this order:
+
+1. An explicit `prod` pattern.
+2. An explicit `spike` pattern.
+3. A `docs` pattern, document language or document directory.
+4. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
+5. A test pattern or test path.
+6. `prod` by default.
+
+The first matching area pattern gives the area, independently of the category. This map counts game scripts as production. The separate `scripts/` directory keeps its default tooling classification.
+
+```json
+{
+  "areas": [{"id": "game", "name": "Game", "patterns": ["game/**"]}],
+  "categories": {"prod": ["game/scripts/**"]},
+  "exclude": ["game/scripts/generated/**"]
+}
+```
+
+Production files contribute to production totals, source files, area and language counts, and production quality metrics when index data is available. Rust inline tests remain test lines. Existing maps without `categories.prod` retain their category behavior.
 
 `rebuild_history` reads the `commit` lines of the log. Each line gives a milestone and a commit hash. The tool counts the tree of each commit again: the lines, the tests and the areas. It does not read the subjects of the commits. A snapshot of the past has no quality section, because the index shows only the current tree.
 

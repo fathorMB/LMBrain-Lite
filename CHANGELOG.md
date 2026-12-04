@@ -2,6 +2,14 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.1.0 — 2026-12-04
+
+- **MCP setup for other hosts.** Copy the current workspace's TOML from the MCP page. The kit guide explains manual setup and how to switch workspaces (#58).
+- **Code analysis.** Use `categories.prod` to count game scripts as production. The dead-code list excludes the Unity entry points covered by the new checks (#59, #65).
+- **Milestones.** Park work with a waiting reason and resume it later. Move unfinished tasks between milestones and append milestone notes through MCP (#60, #61, #62).
+- **Writing checks.** Completion statements such as `M-01 is done` no longer raise a passive-voice warning. Warning excerpts keep version numbers (#63, #64).
+- **Known limitation.** The tokensave index can miss references to delegate targets and misresolve Rust calls to same-named methods. Code analysis can still report those functions as dead (#65, #66).
+
 ## 1.0.0 — unreleased
 
 ### Removed

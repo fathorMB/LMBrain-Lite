@@ -17,13 +17,13 @@ use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
     code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_correct, log_read, milestone_create, milestone_set_status, milestone_update,
-    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
-    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, task_add, task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError,
-    KitFeedbackInput, KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship,
-    MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState,
-    MILESTONE_STATUSES,
+    log_append, log_correct, log_read, milestone_create, milestone_note_append,
+    milestone_set_status, milestone_update, milestones_reorder, note_set, parse_harness_manifest,
+    read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
+    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_move,
+    task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
+    MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -188,7 +188,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_status",
         category: "Lite",
-        description: "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","status"],
@@ -273,6 +273,26 @@ pub static TOOLS: &[ToolSpec] = &[
                 by: by(args).to_string(),
             };
             milestone_update(root, input)
+                .map(|milestone| text(json!(milestone)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_milestone_note_append",
+        category: "Lite",
+        description: "Append Markdown to a milestone's Notes section, creating it if needed. Notes can be added while the milestone is proposed, approved or active. The change is recorded in the log.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","note"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "note":{"type":"string","description":"Markdown to append. Do not use level 1 or 2 headings, milestone task rows or unclosed code fences."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            milestone_note_append(root, req_str(args, "milestone_id")?, req_str(args, "note")?, by(args))
                 .map(|milestone| text(json!(milestone)))
                 .map_err(|error| error.to_string())
         },
@@ -462,6 +482,15 @@ pub static TOOLS: &[ToolSpec] = &[
             .map(|task| text(json!(task)))
             .map_err(|error| error.to_string())
         },
+    },
+    ToolSpec {
+        name: "lite_task_move",
+        category: "Lite",
+        description: "Move an open or blocked task between proposed, approved, active or waiting milestones. Retry the same request safely.",
+        schema_fn: || json!({"type":"object", "required":["source_milestone_id","task_id","destination_milestone_id"], "properties":{
+            "source_milestone_id":{"type":"string"}, "task_id":{"type":"string"}, "destination_milestone_id":{"type":"string"}, "by":by_property()
+        }, "additionalProperties":false}),
+        handler: |root, args| task_move(root, req_str(args, "source_milestone_id")?, req_str(args, "task_id")?, req_str(args, "destination_milestone_id")?, by(args)).map(|task| text(json!(task))).map_err(|error| error.to_string()),
     },
     // Log and note
     ToolSpec {
@@ -774,6 +803,10 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
             ("outcome", TextKind::Descriptive),
             ("tasks[].title", TextKind::Procedural),
         ],
+    ),
+    (
+        "lite_milestone_note_append",
+        &[("note", TextKind::Descriptive)],
     ),
     ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
     (
@@ -1299,6 +1332,31 @@ mod tests {
     }
 
     #[test]
+    fn version_warnings_keep_the_saved_text() {
+        let dir = workspace();
+        let message = "Version 0.5 was tested by the app.";
+        let result = call_tool(dir.path(), "lite_log", json!({"message": message})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["excerpt"], message);
+        let log = payload(&call_tool(dir.path(), "lite_log_read", json!({"limit": 1})).unwrap());
+        assert_eq!(log[0]["message"], message);
+
+        let note = "Version 0.2.0 has one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour twentyfive words.";
+        let result = call_tool(dir.path(), "lite_note_set", json!({"text": note})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert!(warnings["writing_warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["rule"] == "long-sentence"
+                && w["excerpt"].as_str().unwrap().contains("0.2.0")));
+        let digest = payload(&call_tool(dir.path(), "lite_digest", json!({})).unwrap());
+        assert_eq!(digest["note"]["text"], note);
+    }
+
+    #[test]
     fn list_items_are_checked_with_their_index() {
         let warnings = writing_warnings(
             "lite_milestone_create",
@@ -1407,6 +1465,28 @@ mod tests {
             json!({"title":"No id"}),
         ] {
             assert!(call_tool(dir.path(), "lite_milestone_update", args).is_err());
+        }
+    }
+
+    #[test]
+    fn milestone_note_tool_validates_and_returns_writing_warnings() {
+        let dir = workspace();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users log in.","tasks":["Form"]}),
+        )
+        .unwrap();
+        let result = call_tool(dir.path(), "lite_milestone_note_append", json!({"milestone_id":"M-01","note":"Aggiungere il controllo della lingua per il sidecar"})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["field"], "note");
+        for args in [
+            json!({"milestone_id":"M-01"}),
+            json!({"milestone_id":"M-01","note":" "}),
+            json!({"milestone_id":"M-01","note":5}),
+        ] {
+            assert!(call_tool(dir.path(), "lite_milestone_note_append", args).is_err());
         }
     }
 

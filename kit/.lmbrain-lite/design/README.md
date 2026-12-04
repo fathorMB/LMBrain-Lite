@@ -15,7 +15,7 @@ design/
 
 You can also put one complete `.html` file directly in this folder.
 
-Write the name of the mockup in the Notes section of a milestone. Then the agent can find it.
+Record the mockup in the milestone Notes so the agent can find it. For example, call `lite_milestone_note_append` with `{"milestone_id":"M-01","note":"Mockup: checkout-flow"}`. Notes can be added while the milestone is proposed, approved or active.
 
 ## The manifest
 

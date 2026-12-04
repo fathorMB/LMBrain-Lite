@@ -225,7 +225,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_milestone_status",
     "category": "Lite",
-    "description": "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+    "description": "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -235,7 +235,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "status",
-        "kind": "proposed | approved | active | done | dropped",
+        "kind": "proposed | approved | active | waiting | done | dropped",
         "required": true,
         "description": null
       },
@@ -288,6 +288,32 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "The new title. Only while the milestone is proposed."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_milestone_note_append",
+    "category": "Lite",
+    "description": "Append Markdown to a milestone's Notes section, creating it if needed. Notes can be added while the milestone is proposed, approved or active. The change is recorded in the log.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "note",
+        "kind": "string",
+        "required": true,
+        "description": "Markdown to append. Do not use level 1 or 2 headings, milestone task rows or unclosed code fences."
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
       }
     ],
     "writes": true
@@ -462,6 +488,38 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Give a reason for a blocked or dropped task."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_task_move",
+    "category": "Lite",
+    "description": "Move an open or blocked task between proposed, approved, active or waiting milestones. Retry the same request safely.",
+    "parameters": [
+      {
+        "name": "destination_milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "source_milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "task_id",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
       }
     ],
     "writes": true

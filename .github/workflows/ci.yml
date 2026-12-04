@@ -34,6 +34,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # tauri-build 2.6.3 expects the Cargo layout used before 1.100.
+          toolchain: 1.98.1
           components: clippy
 
       - uses: swatinem/rust-cache@v2

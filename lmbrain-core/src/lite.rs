@@ -32,13 +32,18 @@ pub const NOTE_PATH: &str = ".lmbrain-lite/NOTE.md";
 pub const PROJECT_PATH: &str = ".lmbrain-lite/PROJECT.md";
 
 /// `proposed -> approved` is the only operator-owned transition.
-pub const MILESTONE_STATUSES: &[&str] = &["proposed", "approved", "active", "done", "dropped"];
+pub const MILESTONE_STATUSES: &[&str] = &[
+    "proposed", "approved", "active", "waiting", "done", "dropped",
+];
 const ALLOWED_TRANSITIONS: &[(&str, &str)] = &[
     ("proposed", "approved"),
     ("proposed", "dropped"),
     ("approved", "active"),
     ("approved", "proposed"),
     ("approved", "dropped"),
+    ("active", "waiting"),
+    ("waiting", "active"),
+    ("waiting", "dropped"),
     ("active", "done"),
     ("active", "approved"),
     ("active", "dropped"),
@@ -131,6 +136,9 @@ pub struct Milestone {
     /// `done / total`, or `0.0` when there are no tasks.
     pub progress: f64,
     pub malformed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -429,6 +437,7 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
             id: stem_id.clone(),
             title: stem_id.clone(),
             status: "proposed".into(),
+            waiting_reason: None,
             priority: u32::MAX,
             outcome: String::new(),
             tasks: Vec::new(),
@@ -541,6 +550,13 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
     Milestone {
         id,
         title,
+        waiting_reason: if status == "waiting" {
+            document
+                .value("waiting_reason")
+                .filter(|r| !r.trim().is_empty())
+        } else {
+            None
+        },
         status,
         priority,
         outcome,
@@ -1182,11 +1198,34 @@ pub fn milestone_set_status(
             "only the operator can set a milestone to '{status}' (by='{by}')"
         )));
     }
+    let reason = reason.map(single_line).filter(|r| !r.is_empty());
+    if status == "waiting" && reason.is_none() {
+        return Err(LiteError::Invalid(
+            "a waiting milestone needs a reason".into(),
+        ));
+    }
+    if status == "active" {
+        if let Some(other) = read_roadmap(root)
+            .milestones
+            .iter()
+            .find(|m| m.status == "active" && m.id != id)
+        {
+            return Err(LiteError::Invalid(format!(
+                "milestone {} is already active; park or complete it first",
+                other.id
+            )));
+        }
+    }
     let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
+    if status == "waiting" {
+        document.set("waiting_reason", reason.as_deref().unwrap());
+    } else if current == "waiting" {
+        document.set("waiting_reason", "");
+    }
     document.set("status", &status);
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
-    let message = match reason.map(str::trim).filter(|r| !r.is_empty()) {
+    let message = match reason.as_deref() {
         Some(reason) => format!("{current} -> {status}: {reason}"),
         None => format!("{current} -> {status}"),
     };
@@ -1329,6 +1368,158 @@ pub fn task_add(
         .into_iter()
         .find(|t| t.id == task.id)
         .ok_or_else(|| LiteError::NotFound(format!("task {} after write", task.id)))
+}
+
+/// Transfer unfinished work, retaining a durable link for safe retries.
+pub fn task_move(
+    root: impl AsRef<Path>,
+    source_id: &str,
+    task_id: &str,
+    destination_id: &str,
+    by: &str,
+) -> Result<Task, LiteError> {
+    require_non_empty("by", by)?;
+    let number = parse_task_id(task_id)
+        .ok_or_else(|| LiteError::Invalid(format!("'{task_id}' is not a task id (T-NN)")))?;
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+    let (source_path, mut source) = load_milestone_document(root, source_id)?;
+    let (dest_path, mut dest) = load_milestone_document(root, destination_id)?;
+    if source_path == dest_path {
+        return Err(LiteError::Invalid(
+            "source and destination must differ".into(),
+        ));
+    }
+    for doc in [&source, &dest] {
+        let status = doc
+            .value("status")
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        if !["proposed", "approved", "active", "waiting"].contains(&status.as_str()) {
+            return Err(LiteError::Invalid(format!(
+                "cannot move tasks with milestone status {status}"
+            )));
+        }
+    }
+    let src_id = source.value("id").unwrap_or_else(|| source_id.to_string());
+    let dst_id = dest
+        .value("id")
+        .unwrap_or_else(|| destination_id.to_string());
+    let source_task = parse_tasks(&source.body)
+        .into_iter()
+        .find(|t| parse_task_id(&t.id) == Some(number))
+        .ok_or_else(|| LiteError::NotFound(format!("task {task_id} in {src_id}")))?;
+    let source_ref = format!("{src_id}/{}", source_task.id);
+    let marker = format!("<!-- moved from {source_ref} -->");
+    // A prior destination write can succeed before the source write fails. A
+    // retry must finish that transfer, rather than allocate in another milestone.
+    for path in milestone_files(root) {
+        if path != dest_path && path != source_path {
+            let content = fs::read_to_string(&path)?;
+            if content.lines().any(|line| line.trim() == marker) {
+                return Err(LiteError::Invalid(format!(
+                    "{source_ref} already moved or moving to {}; retry that destination",
+                    path.display()
+                )));
+            }
+        }
+    }
+    let dest_tasks = parse_tasks(&dest.body);
+    let dest_lines: Vec<&str> = dest.body.lines().collect();
+    let existing = dest_tasks
+        .iter()
+        .find(|t| {
+            t.line
+                .checked_sub(1)
+                .and_then(|i| dest_lines.get(i))
+                .map(|s| s.trim())
+                == Some(marker.as_str())
+        })
+        .cloned();
+    let task = if let Some(task) = existing {
+        task
+    } else {
+        if !matches!(source_task.state, TaskState::Open | TaskState::Blocked) {
+            return Err(LiteError::Invalid(
+                "only open or blocked tasks can be moved".into(),
+            ));
+        }
+        if source_task.state == TaskState::Blocked && source_task.reason.is_none() {
+            return Err(LiteError::Invalid(
+                "blocked task needs a reason before moving".into(),
+            ));
+        }
+        let next = dest_tasks
+            .iter()
+            .filter_map(|t| parse_task_id(&t.id))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let task = Task {
+            id: format_task_id(next),
+            title: source_task.title.clone(),
+            state: source_task.state,
+            reason: source_task.reason.clone(),
+            line: 0,
+        };
+        let mut lines: Vec<String> = dest.body.lines().map(str::to_string).collect();
+        let at = if let Some(last) = dest_tasks.last() {
+            last.line + 1
+        } else if let Some(h) = lines
+            .iter()
+            .position(|l| l.trim().eq_ignore_ascii_case("## Tasks"))
+        {
+            h + 1
+        } else {
+            lines.push(String::new());
+            lines.push("## Tasks".into());
+            lines.len()
+        };
+        lines.insert(at, marker);
+        lines.insert(at + 1, render_task_line(&task));
+        dest.body = lines.join("\n") + "\n";
+        dest.set("updated", &today());
+        write_milestone(root, &dest_path, &dest.render())?;
+        task
+    };
+    let dest_ref = format!("{dst_id}/{}", task.id);
+    let reason = format!("moved to {dest_ref}");
+    if source_task.state != TaskState::Dropped
+        || source_task.reason.as_deref() != Some(reason.as_str())
+    {
+        if !matches!(source_task.state, TaskState::Open | TaskState::Blocked) {
+            return Err(LiteError::Invalid(
+                "source task changed since move began".into(),
+            ));
+        }
+        let mut lines: Vec<String> = source.body.lines().map(str::to_string).collect();
+        lines[source_task.line] = render_task_line(&Task {
+            state: TaskState::Dropped,
+            reason: Some(reason),
+            ..source_task
+        });
+        source.body = lines.join("\n") + "\n";
+        source.set("updated", &today());
+        write_milestone(root, &source_path, &source.render())?;
+    }
+    let message = format!("moved {source_ref} to {dest_ref}");
+    let logged = fs::read_to_string(root.join(LOG_PATH))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(parse_log_line)
+        .any(|e| {
+            e.kind == "task"
+                && e.target.as_deref() == Some(source_ref.as_str())
+                && e.message == message
+        });
+    if !logged {
+        append_log_line(root, by, Some(&source_ref), "task", &message)?;
+    }
+    render_roadmap_index(root)?;
+    Ok(task)
 }
 
 /// Set a task state. Give a reason for a blocked or dropped task.
@@ -1554,6 +1745,104 @@ pub fn milestone_update(
     validate_milestone(root, &path)
 }
 
+/// Append Markdown to the Notes section of an editable milestone.
+pub fn milestone_note_append(
+    root: impl AsRef<Path>,
+    id: &str,
+    note: &str,
+    by: &str,
+) -> Result<Milestone, LiteError> {
+    require_non_empty("by", by)?;
+    let note = note.trim_end();
+    if note.trim().is_empty() {
+        return Err(LiteError::Invalid("note must contain text".into()));
+    }
+    let lines: Vec<&str> = note.lines().collect();
+    let mask = markdown::fence_mask(&lines);
+    let mut fence = None;
+    for line in &lines {
+        if let Some((marker, count, _)) = markdown::is_fence_line(line) {
+            match fence {
+                Some((open, size)) if marker == open && count >= size => fence = None,
+                None => fence = Some((marker, count)),
+                _ => {}
+            }
+        }
+    }
+    if fence.is_some() {
+        return Err(LiteError::Invalid("note has an unclosed code fence".into()));
+    }
+    if lines
+        .iter()
+        .enumerate()
+        .any(|(i, line)| !mask[i] && parse_task_line(line).is_some())
+    {
+        return Err(LiteError::Invalid(
+            "note cannot contain milestone task rows".into(),
+        ));
+    }
+    if lines.iter().enumerate().any(|(i, line)| {
+        let line = line.trim_start();
+        !mask[i] && (line.starts_with("# ") || line.starts_with("## "))
+    }) {
+        return Err(LiteError::Invalid(
+            "note cannot contain a top-level or second-level heading".into(),
+        ));
+    }
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+    let (path, mut document) = load_milestone_document(root, id)?;
+    let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
+    let status = document
+        .value("status")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    if !TEXT_EDIT_STATUSES.contains(&status.as_str()) {
+        return Err(LiteError::Invalid(format!(
+            "{milestone_id} is {status}; its notes cannot change"
+        )));
+    }
+    if let Some(section) = markdown::find_section(&document.body, "Notes", 2) {
+        let start = section.as_ptr() as usize - document.body.as_ptr() as usize;
+        let end = start + section.len();
+        let content = section.trim_end_matches(['\r', '\n']);
+        let separator = if content.trim().is_empty() {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        let rest = &document.body[end..];
+        let suffix = if rest.is_empty() { "\n" } else { "\n\n" };
+        document.body = format!(
+            "{}{content}{separator}{note}{suffix}{rest}",
+            &document.body[..start]
+        );
+    } else {
+        let separator = if document.body.ends_with("\n\n") {
+            ""
+        } else if document.body.ends_with('\n') {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        document.body = format!("{}{separator}## Notes\n\n{note}\n", document.body);
+    }
+    document.set("updated", &today());
+    write_milestone(root, &path, &document.render())?;
+    append_log_line(
+        root,
+        by,
+        Some(&milestone_id),
+        "edit",
+        &format!("added a note ({status})"),
+    )?;
+    render_roadmap_index(root)?;
+    validate_milestone(root, &path)
+}
+
 /// Regenerate `ROADMAP.md` from the milestone files.
 pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError> {
     let root = root.as_ref();
@@ -1625,6 +1914,9 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
                 },
                 m.id
             ));
+            if let Some(reason) = &m.waiting_reason {
+                out.push_str(&format!("- **Waiting**: {}\n", single_line(reason)));
+            }
             if !m.outcome.is_empty() {
                 out.push_str(&format!("- `outcome`: {}\n", single_line(&m.outcome)));
             }
@@ -1677,6 +1969,69 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn move_preserves_blocked_work_and_retries_after_append() {
+        let dir = workspace();
+        create(&dir, "Source", &["Build feature"]);
+        create(&dir, "Destination", &["Existing"]);
+        task_set(
+            dir.path(),
+            "M-01",
+            "T-01",
+            TaskState::Blocked,
+            Some("needs input"),
+            "lead",
+        )
+        .unwrap();
+        let first = task_move(dir.path(), "M-01", "T-01", "M-02", "lead").unwrap();
+        assert_eq!(first.id, "T-02");
+        assert_eq!(first.state, TaskState::Blocked);
+        assert_eq!(first.reason.as_deref(), Some("needs input"));
+        task_add(dir.path(), "M-02", "Another", "lead").unwrap();
+        let again = task_move(dir.path(), "M-01", "T-01", "M-02", "lead").unwrap();
+        assert_eq!(again.id, first.id);
+        let roadmap = read_roadmap(dir.path());
+        assert_eq!(roadmap.milestones[0].total, 0);
+        assert_eq!(roadmap.milestones[1].tasks.len(), 3);
+        let log = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
+        assert_eq!(log.matches("moved M-01/T-01 to M-02/T-02").count(), 1);
+        assert!(fs::read_to_string(dir.path().join(ROADMAP_PATH))
+            .unwrap()
+            .contains("M-02"));
+    }
+
+    #[test]
+    fn interrupted_move_cannot_be_retried_to_another_destination() {
+        let dir = workspace();
+        create(&dir, "Source", &["Work"]);
+        create(&dir, "First destination", &["Existing"]);
+        create(&dir, "Second destination", &["Existing"]);
+        let source = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read(&source).unwrap();
+        task_move(dir.path(), "M-01", "T-01", "M-02", "lead").unwrap();
+        // Simulate a destination write followed by a failed source write.
+        fs::write(&source, before).unwrap();
+        assert!(task_move(dir.path(), "M-01", "T-01", "M-03", "lead").is_err());
+        let recovered = task_move(dir.path(), "M-01", "T-01", "M-02", "lead").unwrap();
+        assert_eq!(recovered.id, "T-02");
+        assert_eq!(read_roadmap(dir.path()).milestones[2].tasks.len(), 1);
+    }
+
+    #[test]
+    fn move_rejects_invalid_destination_without_writes() {
+        let dir = workspace();
+        create(&dir, "Source", &["Work"]);
+        create(&dir, "Destination", &["Existing"]);
+        let source = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read(&source).unwrap();
+        let destination = dir.path().join(MILESTONES_DIR).join("M-02.md");
+        fs::write(&destination, "---\nid: wrong\nstatus: proposed\n---\n").unwrap();
+        let invalid = fs::read(&destination).unwrap();
+        assert!(task_move(dir.path(), "M-01", "T-01", "M-02", "lead").is_err());
+        assert_eq!(fs::read(source).unwrap(), before);
+        assert_eq!(fs::read(destination).unwrap(), invalid);
     }
 
     #[test]
@@ -1862,6 +2217,56 @@ mod tests {
         assert_eq!(log.len(), 2);
         assert_eq!(log[0].target.as_deref(), Some("M-02"));
         assert_eq!(log[0].by, "lead");
+    }
+
+    #[test]
+    fn parking_preserves_work_and_requires_one_active_milestone() {
+        let dir = workspace();
+        let root = dir.path();
+        create(&dir, "First", &["One", "Two"]);
+        create(&dir, "Second", &["Other"]);
+        milestone_set_status(root, "M-01", "approved", "operator", None).unwrap();
+        milestone_set_status(root, "M-02", "approved", "operator", None).unwrap();
+        milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
+        task_set(root, "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
+        assert!(milestone_set_status(root, "M-02", "active", "lead", None).is_err());
+        assert!(milestone_set_status(root, "M-01", "waiting", "lead", Some(" ")).is_err());
+        let parked = milestone_set_status(
+            root,
+            "M-01",
+            "waiting",
+            "lead",
+            Some("Market opens tomorrow"),
+        )
+        .unwrap();
+        assert_eq!(
+            parked.waiting_reason.as_deref(),
+            Some("Market opens tomorrow")
+        );
+        assert_eq!(
+            (
+                parked.tasks[0].id.as_str(),
+                parked.tasks[0].state,
+                parked.done
+            ),
+            ("T-01", TaskState::Done, 1)
+        );
+        assert!(fs::read_to_string(root.join(ROADMAP_PATH))
+            .unwrap()
+            .contains("Market opens tomorrow"));
+        milestone_set_status(root, "M-02", "active", "lead", None).unwrap();
+        assert!(milestone_set_status(root, "M-01", "active", "lead", None).is_err());
+        milestone_set_status(root, "M-02", "waiting", "lead", Some("Other wait")).unwrap();
+        let resumed = milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
+        assert_eq!(resumed.waiting_reason, None);
+        assert_eq!(resumed.tasks, parked.tasks);
+        let log = log_read(root, None);
+        assert!(log.iter().any(|entry| entry
+            .message
+            .contains("active -> waiting: Market opens tomorrow")));
+        assert!(log
+            .iter()
+            .any(|entry| entry.message.contains("waiting -> active")));
     }
 
     #[test]
@@ -2376,6 +2781,49 @@ mod tests {
         .unwrap();
         assert_eq!(milestone.outcome, "Now it has an outcome.");
         assert_eq!(milestone.total, 1);
+    }
+
+    #[test]
+    fn milestone_notes_preserve_sections_and_obey_status() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let original = "---\nid: M-01\ntitle: Work\nstatus: proposed\npriority: 1\n---\n# M-01 — Work\n\n## Outcome\n\nKeep outcome.\n\n## Notes\n\nExisting note.\n\n### Detail\n\nMore detail.\n\n## Tasks\n\n- [ ] T-01 One\n";
+        fs::write(&path, original).unwrap();
+        milestone_note_append(dir.path(), "M-01", "Mockup: first\nSecond line.", "lead").unwrap();
+        let body = fs::read_to_string(&path).unwrap();
+        assert!(body.contains("Existing note.\n\n### Detail\n\nMore detail.\n\nMockup: first\nSecond line.\n\n## Tasks"), "{body}");
+        assert!(body.contains("## Outcome\n\nKeep outcome."));
+        assert!(body.contains("- [ ] T-01 One"));
+        assert!(log_read(dir.path(), None)[0]
+            .message
+            .contains("added a note"));
+        let before = fs::read(&path).unwrap();
+        for note in [" ", "## Tasks\nchanged", "- [ ] T-99 Fake", "```\nunclosed"] {
+            assert!(milestone_note_append(dir.path(), "M-01", note, "lead").is_err());
+        }
+        assert_eq!(fs::read(&path).unwrap(), before);
+        fs::write(
+            &path,
+            original.replace("status: proposed", "status: waiting"),
+        )
+        .unwrap();
+        let before = fs::read(&path).unwrap();
+        assert!(milestone_note_append(dir.path(), "M-01", "No", "lead").is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn milestone_notes_create_missing_section() {
+        let dir = workspace();
+        create(&dir, "Work", &["One"]);
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read_to_string(&path).unwrap();
+        let without_notes = before.split("## Notes").next().unwrap();
+        fs::write(&path, without_notes).unwrap();
+        milestone_note_append(dir.path(), "M-01", "Mockup: checkout", "lead").unwrap();
+        let after = fs::read_to_string(&path).unwrap();
+        assert!(after.contains("## Notes\n\nMockup: checkout"));
+        assert!(after.contains("T-01"));
     }
 
     #[test]
