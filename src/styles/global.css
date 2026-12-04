@@ -63,6 +63,7 @@
   /* Status: state of a work item. Always with a label, never colour alone. */
   --status-done: #34d399;
   --status-active: #22d3ee;
+  --status-waiting: #fbbf24;
   --status-approved: #5b8def;
   --status-proposed: #a78bfa;
   --status-blocked: #f87171;
@@ -520,6 +521,7 @@ select.app-select {
   background: rgba(92, 107, 120, 0.12);
   border-color: rgba(92, 107, 120, 0.3);
 }
+.lt-pill--waiting,
 .lt-pill--warn {
   color: var(--warn);
   background: rgba(251, 191, 36, 0.12);

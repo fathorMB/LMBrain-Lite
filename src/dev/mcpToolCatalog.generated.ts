@@ -225,7 +225,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_milestone_status",
     "category": "Lite",
-    "description": "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+    "description": "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -235,7 +235,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "status",
-        "kind": "proposed | approved | active | done | dropped",
+        "kind": "proposed | approved | active | waiting | done | dropped",
         "required": true,
         "description": null
       },

@@ -188,7 +188,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_status",
         category: "Lite",
-        description: "Move a milestone between statuses (proposed, approved, active, done, dropped). Agents may do approved->active, active->done, and drop or reopen. Only `by: operator` may set `approved`.",
+        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","status"],

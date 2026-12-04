@@ -71,6 +71,14 @@ describe("Roadmap (#40)", () => {
     expect(screen.getByRole("article", { name: "M-01 Title M-01" }).querySelector(".lt-mscard-toggle")).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("shows and filters waiting milestones with their reason", () => {
+    const waiting = milestone("M-06", "waiting", 6, [["T-01", "open"]], { waiting_reason: "Market opens tomorrow" });
+    renderRoadmap({ ...ROADMAP, milestones: [...ROADMAP.milestones, waiting] });
+    expect(within(screen.getByRole("article", { name: "M-06 Title M-06" })).getByText("Market opens tomorrow")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^waiting 1$/i }));
+    expect(cards()).toEqual(["M-06"]);
+  });
+
   it("opens the active milestone with the task flow and the change time of each task", async () => {
     renderRoadmap();
     const card = screen.getByRole("article", { name: "M-02 Title M-02" });

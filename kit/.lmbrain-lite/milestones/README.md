@@ -9,13 +9,13 @@ Make milestones with the `lite_milestone_create` tool, or copy `../templates/mil
 ```yaml
 id: M-01
 title: Short milestone title
-status: proposed        # proposed | approved | active | done | dropped
+status: proposed        # proposed | approved | active | waiting | done | dropped
 priority: 1             # 1 = first
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ```
 
-Only the operator changes `proposed -> approved`, in the app. The agent changes `approved -> active -> done`.
+Only the operator changes `proposed -> approved`, in the app. The lead changes `approved -> active -> done`. The lead can park an active milestone with `waiting` and a reason, then resume it with `active` when no other milestone is active. The tasks and progress stay in place.
 
 ## Tasks
 
