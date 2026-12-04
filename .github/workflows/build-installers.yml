@@ -118,6 +118,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Keep the installer build on the same Tauri-compatible toolchain as CI.
+          toolchain: 1.98.1
       - uses: swatinem/rust-cache@v2
       - name: Install Linux packaging dependencies
         if: runner.os == 'Linux'
