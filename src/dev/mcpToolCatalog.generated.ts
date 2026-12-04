@@ -293,6 +293,32 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "writes": true
   },
   {
+    "name": "lite_milestone_note_append",
+    "category": "Lite",
+    "description": "Append Markdown to a milestone's Notes section, creating it if needed. Notes can be added while the milestone is proposed, approved or active. The change is recorded in the log.",
+    "parameters": [
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "note",
+        "kind": "string",
+        "required": true,
+        "description": "Markdown to append. Do not use level 1 or 2 headings, milestone task rows or unclosed code fences."
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
     "name": "lite_code_snapshot",
     "category": "Lite",
     "description": "Compute the code analysis snapshot of the workspace and keep it in .lmbrain-lite/codebase/. The snapshot has the lines by language and category, the tests, the areas of codebase/areas.json, the git churn and change coupling, the dependencies, and the quality data of the tokensave index if there is one. With `milestone`, the snapshot is also kept as the record of that milestone. A milestone that goes to `done` gets its snapshot automatically. With `rebuild_history: true`, the tool makes no new snapshot: it recreates the snapshots of the past milestones from the `commit` lines of the kit log, and gives all the snapshots the areas of the current area map.",

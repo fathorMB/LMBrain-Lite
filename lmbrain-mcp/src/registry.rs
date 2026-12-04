@@ -17,13 +17,13 @@ use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
     code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_correct, log_read, milestone_create, milestone_set_status, milestone_update,
-    milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
-    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, task_add, task_move, task_set, CodeNoteStep, DreamCreateInput,
-    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, MemoryEvidence,
-    MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate,
-    TaskRetitle, TaskState, MILESTONE_STATUSES,
+    log_append, log_correct, log_read, milestone_create, milestone_note_append,
+    milestone_set_status, milestone_update, milestones_reorder, note_set, parse_harness_manifest,
+    read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
+    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_move,
+    task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
+    MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -273,6 +273,26 @@ pub static TOOLS: &[ToolSpec] = &[
                 by: by(args).to_string(),
             };
             milestone_update(root, input)
+                .map(|milestone| text(json!(milestone)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_milestone_note_append",
+        category: "Lite",
+        description: "Append Markdown to a milestone's Notes section, creating it if needed. Notes can be added while the milestone is proposed, approved or active. The change is recorded in the log.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","note"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "note":{"type":"string","description":"Markdown to append. Do not use level 1 or 2 headings, milestone task rows or unclosed code fences."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            milestone_note_append(root, req_str(args, "milestone_id")?, req_str(args, "note")?, by(args))
                 .map(|milestone| text(json!(milestone)))
                 .map_err(|error| error.to_string())
         },
@@ -783,6 +803,10 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
             ("outcome", TextKind::Descriptive),
             ("tasks[].title", TextKind::Procedural),
         ],
+    ),
+    (
+        "lite_milestone_note_append",
+        &[("note", TextKind::Descriptive)],
     ),
     ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
     (
@@ -1416,6 +1440,28 @@ mod tests {
             json!({"title":"No id"}),
         ] {
             assert!(call_tool(dir.path(), "lite_milestone_update", args).is_err());
+        }
+    }
+
+    #[test]
+    fn milestone_note_tool_validates_and_returns_writing_warnings() {
+        let dir = workspace();
+        call_tool(
+            dir.path(),
+            "lite_milestone_create",
+            json!({"title":"Login","outcome":"Users log in.","tasks":["Form"]}),
+        )
+        .unwrap();
+        let result = call_tool(dir.path(), "lite_milestone_note_append", json!({"milestone_id":"M-01","note":"Aggiungere il controllo della lingua per il sidecar"})).unwrap();
+        let warnings: Value =
+            serde_json::from_str(result["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(warnings["writing_warnings"][0]["field"], "note");
+        for args in [
+            json!({"milestone_id":"M-01"}),
+            json!({"milestone_id":"M-01","note":" "}),
+            json!({"milestone_id":"M-01","note":5}),
+        ] {
+            assert!(call_tool(dir.path(), "lite_milestone_note_append", args).is_err());
         }
     }
 

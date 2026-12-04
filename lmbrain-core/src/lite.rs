@@ -1745,6 +1745,104 @@ pub fn milestone_update(
     validate_milestone(root, &path)
 }
 
+/// Append Markdown to the Notes section of an editable milestone.
+pub fn milestone_note_append(
+    root: impl AsRef<Path>,
+    id: &str,
+    note: &str,
+    by: &str,
+) -> Result<Milestone, LiteError> {
+    require_non_empty("by", by)?;
+    let note = note.trim_end();
+    if note.trim().is_empty() {
+        return Err(LiteError::Invalid("note must contain text".into()));
+    }
+    let lines: Vec<&str> = note.lines().collect();
+    let mask = markdown::fence_mask(&lines);
+    let mut fence = None;
+    for line in &lines {
+        if let Some((marker, count, _)) = markdown::is_fence_line(line) {
+            match fence {
+                Some((open, size)) if marker == open && count >= size => fence = None,
+                None => fence = Some((marker, count)),
+                _ => {}
+            }
+        }
+    }
+    if fence.is_some() {
+        return Err(LiteError::Invalid("note has an unclosed code fence".into()));
+    }
+    if lines
+        .iter()
+        .enumerate()
+        .any(|(i, line)| !mask[i] && parse_task_line(line).is_some())
+    {
+        return Err(LiteError::Invalid(
+            "note cannot contain milestone task rows".into(),
+        ));
+    }
+    if lines.iter().enumerate().any(|(i, line)| {
+        let line = line.trim_start();
+        !mask[i] && (line.starts_with("# ") || line.starts_with("## "))
+    }) {
+        return Err(LiteError::Invalid(
+            "note cannot contain a top-level or second-level heading".into(),
+        ));
+    }
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+    let (path, mut document) = load_milestone_document(root, id)?;
+    let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
+    let status = document
+        .value("status")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    if !TEXT_EDIT_STATUSES.contains(&status.as_str()) {
+        return Err(LiteError::Invalid(format!(
+            "{milestone_id} is {status}; its notes cannot change"
+        )));
+    }
+    if let Some(section) = markdown::find_section(&document.body, "Notes", 2) {
+        let start = section.as_ptr() as usize - document.body.as_ptr() as usize;
+        let end = start + section.len();
+        let content = section.trim_end_matches(['\r', '\n']);
+        let separator = if content.trim().is_empty() {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        let rest = &document.body[end..];
+        let suffix = if rest.is_empty() { "\n" } else { "\n\n" };
+        document.body = format!(
+            "{}{content}{separator}{note}{suffix}{rest}",
+            &document.body[..start]
+        );
+    } else {
+        let separator = if document.body.ends_with("\n\n") {
+            ""
+        } else if document.body.ends_with('\n') {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        document.body = format!("{}{separator}## Notes\n\n{note}\n", document.body);
+    }
+    document.set("updated", &today());
+    write_milestone(root, &path, &document.render())?;
+    append_log_line(
+        root,
+        by,
+        Some(&milestone_id),
+        "edit",
+        &format!("added a note ({status})"),
+    )?;
+    render_roadmap_index(root)?;
+    validate_milestone(root, &path)
+}
+
 /// Regenerate `ROADMAP.md` from the milestone files.
 pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError> {
     let root = root.as_ref();
@@ -2683,6 +2781,49 @@ mod tests {
         .unwrap();
         assert_eq!(milestone.outcome, "Now it has an outcome.");
         assert_eq!(milestone.total, 1);
+    }
+
+    #[test]
+    fn milestone_notes_preserve_sections_and_obey_status() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let original = "---\nid: M-01\ntitle: Work\nstatus: proposed\npriority: 1\n---\n# M-01 — Work\n\n## Outcome\n\nKeep outcome.\n\n## Notes\n\nExisting note.\n\n### Detail\n\nMore detail.\n\n## Tasks\n\n- [ ] T-01 One\n";
+        fs::write(&path, original).unwrap();
+        milestone_note_append(dir.path(), "M-01", "Mockup: first\nSecond line.", "lead").unwrap();
+        let body = fs::read_to_string(&path).unwrap();
+        assert!(body.contains("Existing note.\n\n### Detail\n\nMore detail.\n\nMockup: first\nSecond line.\n\n## Tasks"), "{body}");
+        assert!(body.contains("## Outcome\n\nKeep outcome."));
+        assert!(body.contains("- [ ] T-01 One"));
+        assert!(log_read(dir.path(), None)[0]
+            .message
+            .contains("added a note"));
+        let before = fs::read(&path).unwrap();
+        for note in [" ", "## Tasks\nchanged", "- [ ] T-99 Fake", "```\nunclosed"] {
+            assert!(milestone_note_append(dir.path(), "M-01", note, "lead").is_err());
+        }
+        assert_eq!(fs::read(&path).unwrap(), before);
+        fs::write(
+            &path,
+            original.replace("status: proposed", "status: waiting"),
+        )
+        .unwrap();
+        let before = fs::read(&path).unwrap();
+        assert!(milestone_note_append(dir.path(), "M-01", "No", "lead").is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn milestone_notes_create_missing_section() {
+        let dir = workspace();
+        create(&dir, "Work", &["One"]);
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let before = fs::read_to_string(&path).unwrap();
+        let without_notes = before.split("## Notes").next().unwrap();
+        fs::write(&path, without_notes).unwrap();
+        milestone_note_append(dir.path(), "M-01", "Mockup: checkout", "lead").unwrap();
+        let after = fs::read_to_string(&path).unwrap();
+        assert!(after.contains("## Notes\n\nMockup: checkout"));
+        assert!(after.contains("T-01"));
     }
 
     #[test]

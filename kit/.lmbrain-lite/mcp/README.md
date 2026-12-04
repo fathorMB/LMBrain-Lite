@@ -57,6 +57,7 @@ A user-level configuration retains the copied workspace paths. When switching wo
 | `lite_memory_archive` | Archive a record and keep its history. Only for the lead. |
 | `lite_milestone_create` | Make a new `proposed` milestone with tasks. |
 | `lite_milestone_update` | Change the title, the outcome or the task titles of a milestone. The title changes only in `proposed`. The outcome and the task titles change in `proposed`, `approved` and `active`. |
+| `lite_milestone_note_append` | Append a note to a milestone in `proposed`, `approved` or `active`. Creates the Notes section if needed and records the change in the log. |
 | `lite_milestone_status` | Change the status of a milestone. Park `active` work with `waiting` and a reason; resume with `active` when no other milestone is active. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
 | `lite_task_add` | Add a task to a milestone. |

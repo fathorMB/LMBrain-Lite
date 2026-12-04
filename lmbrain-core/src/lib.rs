@@ -74,12 +74,12 @@ pub use kit_migration::{
     KitMigrationPreview, KitMigrationResult,
 };
 pub use lite::{
-    build_digest, log_append, log_correct, log_read, milestone_create, milestone_set_status,
-    milestone_update, milestones_reorder, note_read, note_set, read_roadmap, render_roadmap_index,
-    task_add, task_move, task_set, LiteError, LogEntry, Milestone, MilestoneCreate,
-    MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest, Roadmap, Task, TaskRef,
-    TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH, MILESTONES_DIR,
-    MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
+    build_digest, log_append, log_correct, log_read, milestone_create, milestone_note_append,
+    milestone_set_status, milestone_update, milestones_reorder, note_read, note_set, read_roadmap,
+    render_roadmap_index, task_add, task_move, task_set, LiteError, LogEntry, Milestone,
+    MilestoneCreate, MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest,
+    Roadmap, Task, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
+    MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
 pub use memory::{
     archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest,
