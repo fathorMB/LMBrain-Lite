@@ -197,15 +197,15 @@
     "1.0.1": {
       ".gitattributes": "8eb448960de56663c2951e0a4a5de25605060611cd7efd63eb13b50879f31ebb",
       ".gitignore": "5111666cff752488daacdbf3328c6127bee46865bb87bfbb03b1f18c42fc3dae",
-      "AGENT.md": "2dc54a3a9335e5b84f32e82596217872d7be3fff7edcf39812d070c0f74cdc13",
+      "AGENT.md": "7bff8ebc03d718e1544466d0c75b46bdca4596a45161cc48ec51ea4d35b8e4f6",
       "CHANGELOG.md": "e35b04bb7251010d972ae87b346eeb188f570286db93263f0673820346049e97",
       "codebase/areas.json": "b71b964f93cc8bcd0694b467559abf18cda2bc12d786d84a31666a250a25c4f9",
-      "design/README.md": "6c708d3bd102a7150d7223f7554db92920cb2c056a4626729e84c40bcfb79c3d",
+      "design/README.md": "01fbb32c861deeee74c17f2cc4d4324034f6107ff2617ff46fca8ec702386b43",
       "HARNESSES.json": "dc10db5472f7852d60fef780bf2366bd63a21c7ec52aa6673dffe06ac03332ec",
       "knowledge/README.md": "4c558542e17d242fdcbc680025a51a4aa2b1da9a6c7d5cfe8258ad0b87cac08f",
-      "mcp/README.md": "8e6bc1d894cad7f74ca4bc29a142476b0d1b54bba462270f889c0981124b18df",
+      "mcp/README.md": "d06e3ad70aad123bd2969e6ff4aaaa2ab79884d4c9d155798f2cfa2e301d3600",
       "memory/README.md": "a3933089530ef808bdc6f49a71d332fdc9f2dd8026e36a3509c8a8d3bbff2473",
-      "milestones/README.md": "76a766846ad9b790f91a9e40ec950653903d17cd605a73eef619b08eacf3d9b3",
+      "milestones/README.md": "f8d75a2b47788ed7bf3f6d667c1329652f2805f257e691bc72bc312df8e40517",
       "OPERATOR.md": "d6a5cc87f59e0ae723baeba25ca62f41074b058e98afa564baeb595687b1e257",
       "PROJECT.md": "39407e79433a869268b0d5e2b36c51e9b181d55d69938422ff040d1d3ceafb11",
       "README.md": "19320cf8cb07ae4981895bbd329cfe52f51137e11bf41c7db137f4adb3d3b47a",
@@ -221,7 +221,7 @@
       "templates/takeover-prompt.md": "40dd65d97cff16b8466c99b19f9382bc23b4acd0b73e7a3bbc4f07dacd88cf50",
       "UPGRADING.md": "aca09e2d56bf58162774e8988883bfd253a89a1b0ba3413adf9a2dfd1e0b1fcd",
       "VERSION": "44e161e4495cac2cf7858043e9e6418e9579f0ddcfae826f9a372622968ce066",
-      "WRITING.md": "05d99f7bab701e2e51eebce850c65c19dd5ec7781044688fadbb077ba5f97036"
+      "WRITING.md": "2f0d5ff39f60e8f52ed0de38d60caffe0a33379c1f956dd7a8e90046c0bdefb1"
     }
   }
 }
