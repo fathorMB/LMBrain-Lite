@@ -330,7 +330,7 @@ fn is_passive(sentence: &str) -> bool {
         .iter()
         .map(|word| word.to_lowercase())
         .collect();
-    words.windows(2).any(|pair| {
+    words.windows(2).enumerate().any(|(index, pair)| {
         let auxiliary = matches!(
             pair[0].as_str(),
             "is" | "are" | "was" | "were" | "be" | "been" | "being"
@@ -339,7 +339,13 @@ fn is_passive(sentence: &str) -> bool {
             && pair[1].len() > 3
             && !NOT_PARTICIPLES.contains(&pair[1].as_str()))
             || IRREGULAR_PARTICIPLES.contains(&pair[1].as_str());
-        auxiliary && participle
+        // A bare "is done" describes a completed state. Keep the hint when
+        // more words describe the action, such as "is done by the app".
+        let completion = pair[1] == "done"
+            && words
+                .get(index + 2)
+                .map_or(true, |next| matches!(next.as_str(), "and" | "or" | "but"));
+        auxiliary && participle && !completion
     })
 }
 
@@ -427,6 +433,30 @@ mod tests {
         assert!(
             !rules("The LED is red.", TextKind::Descriptive).contains(&WritingRule::PassiveVoice)
         );
+    }
+
+    #[test]
+    fn done_status_is_not_passive_but_actions_still_are() {
+        for text in [
+            "M-01 is done.",
+            "All ten tasks are done.",
+            "Two tasks are done and the next task is open.",
+        ] {
+            assert!(
+                !rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
+        for text in [
+            "The work is done by the app.",
+            "The work is done every day.",
+            "M-01 is done and the file was written by the app.",
+        ] {
+            assert!(
+                rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
     }
 
     #[test]
