@@ -102,6 +102,15 @@ fn mcp_other_servers(
 // ─── Workspace ────────────────────────────────────────────────────
 
 #[tauri::command(async)]
+fn mcp_manual_setup(state: State<'_, AppState>) -> Result<String, String> {
+    let root = workspace_root(&state)?;
+    let command = commands::mcp_registration::resolve_mcp_command_for_root(&root);
+    let entry = commands::code_index::entry_decision(&root).flatten();
+    commands::mcp_registration::manual_mcp_toml(&root, &command, entry.as_ref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 fn open_workspace(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -969,6 +978,7 @@ pub fn run() {
             mcp_status,
             mcp_tool_catalog,
             mcp_other_servers,
+            mcp_manual_setup,
             get_pulse_data,
             get_workspace_snapshot,
             get_roadmap,
