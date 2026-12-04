@@ -147,6 +147,7 @@ mod tests {
             "lite_milestone_create",
             "lite_milestone_status",
             "lite_milestone_update",
+            "lite_milestone_note_append",
             "lite_milestones_reorder",
             "lite_task_add",
             "lite_task_set",
