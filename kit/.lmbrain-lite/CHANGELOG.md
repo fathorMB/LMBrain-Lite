@@ -2,6 +2,15 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.1.0 — 2026-12-04
+
+- The MCP guide explains how to copy workspace TOML into a compatible host and switch workspaces (#58).
+- The area map accepts `categories.prod`. Use it for production files that the default rules classify as tooling (#59).
+- Use `lite_milestone_status` to park active work in `waiting` with a reason. Resume the milestone when the wait ends (#60).
+- Use `lite_task_move` to transfer an unfinished task. The log records the source task and its destination (#61).
+- Use `lite_milestone_note_append` to add notes and mockup references (#62).
+- Writing warnings distinguish completion statements and keep version numbers in excerpts (#63, #64).
+
 ## 1.0.1 — 2026-11-21
 
 - `mcp/README.md`: the new tool `lite_milestone_update` changes the title, the outcome and the task titles of a milestone. `lite_log` takes `corrects` to correct the text of an earlier log line, and each log line has its number `seq`. A new **Corrections of the log** section (#53).
