@@ -20,10 +20,10 @@ use lmbrain_core::{
     log_append, log_correct, log_read, milestone_create, milestone_set_status, milestone_update,
     milestones_reorder, note_set, parse_harness_manifest, read_kit_feedback, read_memory,
     read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, task_add, task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError,
-    KitFeedbackInput, KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship,
-    MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState,
-    MILESTONE_STATUSES,
+    set_harness_manifest, task_add, task_move, task_set, CodeNoteStep, DreamCreateInput,
+    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, MemoryEvidence,
+    MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate,
+    TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -462,6 +462,15 @@ pub static TOOLS: &[ToolSpec] = &[
             .map(|task| text(json!(task)))
             .map_err(|error| error.to_string())
         },
+    },
+    ToolSpec {
+        name: "lite_task_move",
+        category: "Lite",
+        description: "Move an open or blocked task between proposed, approved, active or waiting milestones. Retry the same request safely.",
+        schema_fn: || json!({"type":"object", "required":["source_milestone_id","task_id","destination_milestone_id"], "properties":{
+            "source_milestone_id":{"type":"string"}, "task_id":{"type":"string"}, "destination_milestone_id":{"type":"string"}, "by":by_property()
+        }, "additionalProperties":false}),
+        handler: |root, args| task_move(root, req_str(args, "source_milestone_id")?, req_str(args, "task_id")?, req_str(args, "destination_milestone_id")?, by(args)).map(|task| text(json!(task))).map_err(|error| error.to_string()),
     },
     // Log and note
     ToolSpec {
