@@ -316,6 +316,24 @@ pub fn look_review(
     for reference in &input.references {
         validate_file(&guard, reference, "reference path")?;
     }
+    let obsolete = crate::look_board::obsolete_reference_paths(root);
+    let normalize = |path: &str| path.trim().replace('\\', "/");
+    if let Some(reference) = input
+        .references
+        .iter()
+        .map(String::as_str)
+        .chain(
+            input
+                .shots
+                .iter()
+                .filter_map(|shot| shot.reference.as_deref()),
+        )
+        .find(|path| obsolete.contains(&normalize(path)))
+    {
+        return Err(LiteError::Invalid(format!(
+            "reference {reference} is obsolete: the operator marked it as not valid on the Look board"
+        )));
+    }
     for (class, result) in &input.checklist {
         required(class, "checklist class")?;
         required(result, "checklist result")?;
@@ -380,7 +398,7 @@ pub fn look_review(
 
 pub const LOOK_APPROVED_DIR: &str = ".lmbrain-lite/look/approved";
 
-fn approved_capture_name(review_id: &str, shot_id: &str, file_name: &str) -> String {
+pub(crate) fn approved_capture_name(review_id: &str, shot_id: &str, file_name: &str) -> String {
     let safe_shot: String = shot_id
         .chars()
         .map(|character| {
@@ -691,6 +709,30 @@ mod tests {
         assert!(captures
             .iter()
             .all(|name| name.ends_with("-front-front.png")));
+    }
+
+    #[test]
+    fn review_rejects_an_obsolete_reference() {
+        let dir = workspace();
+        task_add_with_kind(
+            dir.path(),
+            "M-01",
+            "Roof detail",
+            Some(TaskKind::Look),
+            "lead",
+        )
+        .unwrap();
+        crate::look_board::look_reference_set_obsolete(
+            dir.path(),
+            "target.png",
+            true,
+            Some("The target changed."),
+            "operator",
+        )
+        .unwrap();
+        let error = look_review(dir.path(), input()).unwrap_err();
+        assert!(error.to_string().contains("obsolete"));
+        assert!(!dir.path().join(".lmbrain-lite/look/reviews").exists());
     }
 
     #[test]

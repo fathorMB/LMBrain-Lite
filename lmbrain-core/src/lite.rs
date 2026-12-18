@@ -278,6 +278,15 @@ pub struct ProjectDigest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<TaskRef>>", optional)]
     pub dropped_tasks: Vec<TaskRef>,
+    /// Gamedev: references that the operator marked obsolete on the Look
+    /// board. They are not valid targets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub obsolete_references: Vec<String>,
+    /// Gamedev: the scene that shows the state of the art, set by the lead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub state_of_the_art: Option<crate::scenes::SceneMarker>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -888,6 +897,8 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         writing_rules: crate::writing::WRITING_RULES.to_string(),
         kit_feedback_rule: crate::kit_feedback::KIT_FEEDBACK_RULE.to_string(),
         dropped_tasks,
+        obsolete_references: crate::look_board::obsolete_reference_paths(root),
+        state_of_the_art: crate::scenes::read_scene_marker(root),
     }
 }
 
