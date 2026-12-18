@@ -74,6 +74,13 @@ describe("Settings (#51)", () => {
     await waitFor(() => expect(screen.getByRole("switch", { name: "Enable ELI5 for Claude Code" })).not.toBeDisabled());
   });
 
+  it("shows the workspace profile and engine", async () => {
+    renderWithWorkspace(<SettingsView />, { state: { currentWorkspace: workspace({ profile: "gamedev", engine: "godot" }) } });
+    fireEvent.click(screen.getByRole("tab", { name: "About" }));
+    expect(await screen.findByText("gamedev")).toBeVisible();
+    expect(screen.getByText("engine godot")).toBeVisible();
+  });
+
   it("confirms a change with a check mark that goes away", async () => {
     renderWithWorkspace(<SettingsView />);
     const claude = screen.getByRole("region", { name: "Claude Code" });

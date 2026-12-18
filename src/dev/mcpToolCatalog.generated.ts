@@ -166,8 +166,21 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_roadmap",
     "category": "Lite",
-    "description": "Read every milestone with its full task list and any parse diagnostics. Read-only.",
-    "parameters": [],
+    "description": "Read milestones and parse diagnostics. Use brief: true first for a compact list. Filter by one status or a list of statuses. Without parameters, return every milestone with its full task list. Read-only.",
+    "parameters": [
+      {
+        "name": "brief",
+        "kind": "boolean",
+        "required": false,
+        "description": "Return only id, title, status, order, and open and total task counts."
+      },
+      {
+        "name": "status",
+        "kind": "one of several",
+        "required": false,
+        "description": "One milestone status or a list of statuses."
+      }
+    ],
     "writes": false
   },
   {
@@ -183,6 +196,38 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       }
     ],
     "writes": false
+  },
+  {
+    "name": "lite_profile_set",
+    "category": "Lite",
+    "description": "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+    "parameters": [
+      {
+        "name": "engine",
+        "kind": "unity | godot | custom",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "profile",
+        "kind": "gamedev",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "focus",
+        "kind": "string[]",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": true
   },
   {
     "name": "lite_milestone_create",
@@ -225,7 +270,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_milestone_status",
     "category": "Lite",
-    "description": "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
+    "description": "Move a milestone between statuses (proposed, approved, active, waiting, review, done, dropped). The lead sends completed work to review. Only the operator can accept it or return it to active with change notes. Different sessions can activate different milestones. Park work with active->waiting and a reason.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -235,7 +280,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "status",
-        "kind": "proposed | approved | active | waiting | done | dropped",
+        "kind": "proposed | approved | active | waiting | review | done | dropped",
         "required": true,
         "description": null
       },
@@ -244,6 +289,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "notes",
+        "kind": "string[]",
+        "required": false,
+        "description": "For review->active: one new task for each operator note."
       },
       {
         "name": "reason",
@@ -374,6 +425,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
       },
       {
+        "name": "milestone",
+        "kind": "string",
+        "required": false,
+        "description": "M-NN. Required when more than one milestone is active; the metric updates that active snapshot."
+      },
+      {
         "name": "unit",
         "kind": "string",
         "required": false,
@@ -429,6 +486,74 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "writes": true
   },
   {
+    "name": "lite_look_review",
+    "category": "Lite",
+    "description": "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+    "parameters": [
+      {
+        "name": "checklist",
+        "kind": "object",
+        "required": true,
+        "description": "Each class and its defects or no defect found"
+      },
+      {
+        "name": "critic_verdict",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "defects",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "motion",
+        "kind": "string",
+        "required": true,
+        "description": "Verified motion evidence, or operator must judge"
+      },
+      {
+        "name": "not_verified",
+        "kind": "string[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "references",
+        "kind": "string[]",
+        "required": true,
+        "description": "Relative paths of reference or approved pictures"
+      },
+      {
+        "name": "shots",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "task_id",
+        "kind": "string",
+        "required": true,
+        "description": "T-NN"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
     "name": "lite_task_add",
     "category": "Lite",
     "description": "Append one task to a milestone. Returns the new task with its id.",
@@ -450,6 +575,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "kind",
+        "kind": "look | feel | audio",
+        "required": false,
+        "description": "Require a recorded review before done"
       }
     ],
     "writes": true
@@ -488,6 +619,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Give a reason for a blocked or dropped task."
+      },
+      {
+        "name": "review_id",
+        "kind": "string",
+        "required": false,
+        "description": "Required to close a look, feel or audio task as the lead"
       }
     ],
     "writes": true

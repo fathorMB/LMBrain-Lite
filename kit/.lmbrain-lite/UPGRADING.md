@@ -28,6 +28,19 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.2.0
+
+Version 1.2.0 adds kit profiles. A project without `PROFILE.json` stays standard. For a project with `profile: gamedev`, the migration adds `GAMEDEV.md` and the gamedev structure from the templates in `profiles/gamedev/`.
+
+The migration adds missing project-owned templates but never replaces `knowledge/game-design.md`, `look/references/`, `look/approved/`, `budgets.json`, `assets/manifest.json` or `scenes.md`. Local captures stay in `look/captures/`, which Git ignores.
+
+A standard game project needs two steps to use the gamedev kit:
+
+1. Migrate the standard kit to 1.2.0 with the **Project kit** card on Pulse.
+2. Select **Convert to the gamedev kit** on the same card. Paste the copied prompt into the agent in your terminal.
+
+The second step appears only when the project kit is 1.2.0 and its profile is standard. The agent calls `lite_profile_set`, then converts the existing design, art, captures, scenes, performance values and game rules. It asks you to confirm the reference pictures. It gives you a report of converted and unconverted material.
+
 ## Upgrade to 1.0.0
 
 Version 1.0.0 removes the sub-agent dispatch of the app. The migration deletes these paths from the kit of the project:

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { buildMigrationPrompt } from "../lib/migrationPrompt";
+import { buildGamedevConversionPrompt, buildMigrationPrompt } from "../lib/migrationPrompt";
 import { KitMigrationCard } from "../components/Pulse/KitMigrationCard";
 import { migrateKit, previewKitMigration } from "../lib/commands";
 import type { KitMigrationPreview } from "../types";
@@ -116,6 +116,29 @@ describe("migration prompt", () => {
   });
 });
 
+describe("gamedev conversion prompt", () => {
+  it("names the conversion sources, targets and operator controls", () => {
+    const prompt = buildGamedevConversionPrompt("E:/Git/Game");
+    expect(prompt).toContain("Project path: E:/Git/Game");
+    expect(prompt).not.toContain("{{PROJECT_PATH}}");
+    for (const text of [
+      "lite_profile_set",
+      "knowledge/game-design.md",
+      "look/ART-DIRECTION.md",
+      "look/references/",
+      "look/shots.json",
+      "scenes.md",
+      "budgets.json",
+      "look/checklist.md",
+      "source of each rule",
+      "Do not create a milestone or task without a source",
+      "report of converted material",
+    ]) {
+      expect(prompt).toContain(text);
+    }
+  });
+});
+
 const workspace = vi.hoisted(() => ({
   state: {
     currentWorkspace: null as null | Record<string, unknown>,
@@ -129,7 +152,7 @@ vi.mock("../lib/commands", () => ({
   migrateKit: vi.fn(),
 }));
 
-function setWorkspace(status: string) {
+function setWorkspace(status: string, overrides: Record<string, unknown> = {}) {
   workspace.state.currentWorkspace = {
     path: "E:/project",
     name: "project",
@@ -139,6 +162,7 @@ function setWorkspace(status: string) {
     bundled_kit_path: "C:/app/kit/.lmbrain-lite",
     kit_migration_status: status,
     standard_project: null,
+    ...overrides,
   };
 }
 
@@ -147,11 +171,50 @@ describe("Pulse kit migration card", () => {
     vi.mocked(previewKitMigration).mockReset().mockResolvedValue(preview);
     vi.mocked(migrateKit).mockReset();
     workspace.showToast.mockReset();
+    localStorage.clear();
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
   it("is absent when the kit is up to date", () => {
     setWorkspace("up-to-date");
+    const { container } = render(<KitMigrationCard />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("copies the conversion prompt only for a current standard 1.2.0 kit", async () => {
+    setWorkspace("up-to-date", {
+      kit_version: "1.2.0",
+      project_kit_version: "1.2.0",
+      bundled_kit_version: "1.2.0",
+      profile: "standard",
+    });
+    const { unmount } = render(<KitMigrationCard />);
+    fireEvent.click(screen.getByRole("button", { name: /Convert to the gamedev kit/ }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
+    expect(copied).toContain("Project path: E:/project");
+    expect(copied).toContain("lite_profile_set");
+    expect(workspace.showToast).toHaveBeenCalledWith(expect.stringContaining("Conversion prompt copied"));
+    unmount();
+
+    setWorkspace("up-to-date", {
+      kit_version: "1.2.0",
+      project_kit_version: "1.2.0",
+      bundled_kit_version: "1.2.0",
+      profile: "gamedev",
+    });
+    const { container } = render(<KitMigrationCard />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("offers conversion after 1.2.0 and remembers a non-game project", () => {
+    setWorkspace("up-to-date", {
+      kit_version: "1.2.1", project_kit_version: "1.2.1", bundled_kit_version: "1.2.1", profile: "standard",
+    });
+    const { unmount } = render(<KitMigrationCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Not a game project" }));
+    expect(screen.queryByRole("button", { name: /Convert to the gamedev kit/ })).toBeNull();
+    unmount();
     const { container } = render(<KitMigrationCard />);
     expect(container).toBeEmptyDOMElement();
   });

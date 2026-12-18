@@ -1,4 +1,5 @@
 import type { KitMigrationPreview } from "../types";
+import gamedevConversionTemplate from "../../kit/.lmbrain-lite/templates/gamedev-conversion-prompt.md?raw";
 
 /**
  * The prompt the operator hands to the agent to migrate a project's kit.
@@ -45,6 +46,10 @@ function header(projectPath: string, from: string, to: string, bundledKitPath?: 
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+export function buildGamedevConversionPrompt(projectPath: string): string {
+  return gamedevConversionTemplate.replace("{{PROJECT_PATH}}", projectPath).trim();
 }
 
 export interface MigrationPromptInput {

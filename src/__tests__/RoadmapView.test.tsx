@@ -13,6 +13,8 @@ vi.mock("../lib/commands", () => ({
   getInsights: vi.fn(),
   getCodeHistory: vi.fn().mockResolvedValue([]),
   getCodeSnapshot: vi.fn().mockResolvedValue(null),
+  approveLook: vi.fn(),
+  requestMilestoneChanges: vi.fn(),
 }));
 
 const mocked = vi.mocked(commands);
@@ -60,6 +62,8 @@ describe("Roadmap (#40)", () => {
     takeRoadmapTarget();
     mocked.getProjectLog.mockResolvedValue(LOG);
     mocked.getInsights.mockResolvedValue({ lead_time: { milestones: [{ id: "M-01", title: "", created: "2026-08-20", done_at: "2026-08-24T10:00", days: 4.2, confidence: "logged" }] } } as never);
+    mocked.approveLook.mockResolvedValue({} as never);
+    mocked.requestMilestoneChanges.mockResolvedValue({} as never);
   });
 
   it("shows the journey lane in status order and scrolls to a card", () => {
@@ -69,6 +73,28 @@ describe("Roadmap (#40)", () => {
     expect(nodes.map((node) => node.getAttribute("aria-label")?.split(" ")[0])).toEqual(["M-01", "M-02", "M-04", "M-03", "M-05"]);
     fireEvent.click(nodes[0]!);
     expect(screen.getByRole("article", { name: "M-01 Title M-01" }).querySelector(".lt-mscard-toggle")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows and filters milestones that wait for operator review", () => {
+    const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+    renderRoadmap({ ...ROADMAP, milestones: [...ROADMAP.milestones, review] });
+    fireEvent.click(screen.getByRole("button", { name: /^review 1$/i }));
+    expect(cards()).toEqual(["M-06"]);
+    expect(screen.getByRole("button", { name: /M-06 Title M-06, review, 100% done/ })).toBeVisible();
+  });
+
+  it("accepts a standard review and returns it with change notes", async () => {
+    const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+    const { context } = renderRoadmap({ ...ROADMAP, milestones: [review] });
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(mocked.approveLook).toHaveBeenCalledWith("M-06"));
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    const dialog = screen.getByRole("dialog", { name: "Request changes for M-06" });
+    fireEvent.change(within(dialog).getByLabelText("Change notes"), { target: { value: "Clarify the failure state" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Request changes" }));
+    await waitFor(() => expect(mocked.requestMilestoneChanges).toHaveBeenCalledWith("M-06", ["Clarify the failure state"]));
+    expect(context.refreshWorkspaceData).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows and filters waiting milestones with their reason", () => {

@@ -49,7 +49,7 @@ export function Sidebar() {
       <Brand />
       <div className="lt-nav-label">Workspace</div>
       <nav className="lt-nav" aria-label="Workspace">
-        {NAV_ITEMS.map(renderItem)}
+        {NAV_ITEMS.filter((item) => item.key !== "visual-review" || ws?.profile === "gamedev").map(renderItem)}
       </nav>
       <nav className="lt-nav lt-nav--bottom" aria-label="Application">
         {renderItem({ key: "settings", icon: "settings", label: "Settings" })}

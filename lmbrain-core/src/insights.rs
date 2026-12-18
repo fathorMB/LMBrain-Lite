@@ -884,6 +884,7 @@ mod tests {
         idle.tasks.push(Task {
             id: "T-02".into(),
             title: "Blocked one".into(),
+            kind: None,
             state: TaskState::Blocked,
             reason: Some("waiting on key".into()),
             line: 0,

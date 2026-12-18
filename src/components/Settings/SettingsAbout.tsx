@@ -61,6 +61,11 @@ export function AboutPanel({ onUpdates }: { onUpdates: () => void }) {
           {status && <span className={`lt-set-state lt-set-state--${status.tone}`}>{status.label}</span>}
         </div>
         <div className="lt-set-version">
+          <span className="lt-set-version-label">Project profile</span>
+          <span className="lt-set-version-value">{workspace?.profile || "standard"}</span>
+          <span className="lt-dim">{workspace?.profile === "gamedev" ? `engine ${workspace.engine || "custom"}` : "general software work"}</span>
+        </div>
+        <div className="lt-set-version">
           <span className="lt-set-version-label">Bundled kit</span>
           <span className="lt-set-version-value">{workspace?.bundled_kit_version || releases?.[0]?.version || "—"}</span>
           <span className="lt-dim">in this app</span>

@@ -6,6 +6,7 @@ import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
+import { visualReviewFixture } from "./visualReviewFixture";
 import { skillsFixture, skillsLogFixture } from "./skillsFixture";
 import { harnessUpdateFixture, kitChangelogFixture, kitVersionsFixture, updateStatusFixture } from "./settingsFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
@@ -120,11 +121,12 @@ const log = ([
 function digest(): ProjectDigest {
   if (emptyPulse()) {
     return {
-      project: "Atlas API", kit_version: "0.1.0", milestones: [], active_milestone: null, next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
+      project: "Atlas API", kit_version: "0.1.0", profile: "standard", engine: "custom", focus: [], milestones: [], active_milestone: null, active_milestones: [], next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
       memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "", kit_feedback_rule: "",
     };
   }
-  const active = milestones.find((m) => m.status === "active") ?? null;
+  const activeList = milestones.filter((m) => m.status === "active");
+  const active = activeList[0] ?? null;
   const next = milestones.find((m) => m.status === "approved") ?? milestones.find((m) => m.status === "proposed") ?? null;
   const counted = milestones.filter((m) => m.status !== "dropped");
   const total = counted.reduce((a, m) => a + m.total, 0);
@@ -135,8 +137,13 @@ function digest(): ProjectDigest {
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
+    profile: new URLSearchParams(window.location.search).has("visual-review") ? "gamedev" : "standard",
+    engine: "custom",
+    focus: [],
     milestones: milestones.map(summary),
     active_milestone: active,
+    active_milestones: activeList,
+    review_milestones: milestones.filter((m) => m.status === "review"),
     next_milestone: next ? summary(next) : null,
     open_tasks: active ? taskRefs(active, "open") : [],
     blocked_tasks: counted.flatMap((m) => taskRefs(m, "blocked")),
@@ -145,7 +152,7 @@ function digest(): ProjectDigest {
     note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: ago(13) },
     memory: { total: 0, active: 0, recent: [] },
     diagnostics: [
-      { schema_version: "1", id: "DIAG-demo", code: "milestone-multiple-active", severity: "warning", artifact_id: null, path: ".lmbrain-lite/milestones", message: "Two milestones are active (demo)", next_action: "Keep one milestone active; move the other back to approved.", fixability: "governed-mutation" },
+      { schema_version: "1", id: "DIAG-demo", code: "knowledge-stale", severity: "warning", artifact_id: null, path: ".lmbrain-lite/knowledge", message: "A knowledge page is old (demo)", next_action: "Ask the lead to review it.", fixability: "manual" },
       { schema_version: "1", id: "DIAG-demo-2", code: "version-missing", severity: "error", artifact_id: null, path: ".lmbrain-lite/VERSION", message: "The kit VERSION file is missing (demo)", next_action: "Restore the kit VERSION file.", fixability: "manual" },
       { schema_version: "1", id: "DIAG-demo-3", code: "knowledge-stale", severity: "info", artifact_id: null, path: ".lmbrain-lite/knowledge", message: "Two knowledge pages are older than 30 days (demo)", next_action: "Ask the lead to review them.", fixability: "manual" },
     ],
@@ -238,6 +245,16 @@ export function installMockIpc() {
   mockWindows("main");
   // The sample mockups come from the Vite dev server, not from the preview protocol.
   window.__LMBRAIN_DESIGN_BASE__ = "/__mock-design/";
+  window.__LMBRAIN_LOOK_BASE__ = "/__mock-look/";
+  const visualQuery = new URLSearchParams(window.location.search);
+  if (visualQuery.has("visual-review")) {
+    workspace.profile = "gamedev";
+    workspace.engine = "custom";
+    if (!milestones.some((item) => item.id === "M-07")) {
+      milestones.push(milestone("M-07", "Harbor look", "review", 7, "The harbor matches the approved visual target.", [["T-01", "Capture the harbor", "done"], ["T-02", "Review the harbor look", "done"]]));
+    }
+  }
+  const visualData = visualReviewFixture(visualQuery.get("visual-review") === "empty");
   let callbackId = 0;
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -274,6 +291,29 @@ export function installMockIpc() {
       case "get_roadmap": return roadmap();
       case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture, ...skillsLogFixture];
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
+      case "get_visual_reviews": return visualData;
+      case "add_look_annotation": {
+        const review = visualData.reviews.find((item) => item.review_id === a.reviewId)!;
+        review.annotations.push({ id: `A-${String(review.annotations.length + 1).padStart(2, "0")}`, shot_id: String(a.shotId), x: Number(a.x), y: Number(a.y), note: String(a.note), created: new Date().toISOString(), task_id: null });
+        return review;
+      }
+      case "approve_look": case "request_look_changes": {
+        const m = milestones.find((item) => item.id === a.milestoneId)!;
+        m.status = cmd === "approve_look" ? "done" : "active";
+        if (cmd === "request_look_changes") {
+          visualData.reviews.forEach((review) => review.annotations.forEach((annotation) => {
+            if (review.milestone_id === m.id && annotation.task_id === null) annotation.task_id = `T-${String(m.total + 1).padStart(2, "0")}`;
+          }));
+        }
+        visualData.milestones = visualData.milestones.map((item) => item.id === m.id ? { ...item, status: m.status } : item);
+        if (cmd === "approve_look") visualData.approved[m.id] = { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" };
+        return m;
+      }
+      case "request_milestone_changes": {
+        const m = milestones.find((item) => item.id === a.milestoneId)!;
+        m.status = "active";
+        return m;
+      }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {
