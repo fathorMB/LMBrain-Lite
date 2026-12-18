@@ -52,7 +52,7 @@ A user-level configuration retains the copied workspace paths. When switching wo
 | Tool | Function |
 | --- | --- |
 | `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. |
-| `lite_roadmap` | All milestones with all their tasks. |
+| `lite_roadmap` | All milestones with all their tasks by default. Use `brief: true` for id, title, status, order, and open and total task counts without task lists. `status` accepts one status or a list. |
 | `lite_log_read` | The newest log lines, each with its number `seq`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
 | `lite_memory_remember` | Make or update a record, with evidence, about an examined external Git repository. Only for the lead. |
