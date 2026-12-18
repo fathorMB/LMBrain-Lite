@@ -83,6 +83,8 @@ Keep the plan, the difficult tasks and the review for yourself.
 
 **The review.** Examine the result before you set the task. Only you set tasks and the status of milestones. A sub-agent can log its work with `lite_log` and `by: sub:<name>`. It does not change the note or the roadmap.
 
+For a gamedev sensory task, the visual critic is an exception to the model rule. Use a sub-agent with the same model level as the lead, in a clean context. The critic records evidence but cannot close the task. See `skills/visual-review.md`.
+
 ## Worktrees
 
 The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.

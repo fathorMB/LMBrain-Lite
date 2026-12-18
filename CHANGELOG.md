@@ -5,6 +5,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ## 1.2.0 — unreleased
 
 - The app, the sidecar, and the kit use version 1.2.0.
+- **Visual review.** Tasks can have kind `look`, `feel` or `audio`. `lite_look_review` records fresh evidence, an independent critic verdict, triage and unverified items. Only the lead can close a sensory task with a valid review (#73).
 - **Kit profiles.** `PROFILE.json` selects the standard or gamedev profile and its engine. The digest exposes the selection and gamedev pointers. Migration adds the gamedev structure only to gamedev projects and preserves project-owned material (#72).
 - **Roadmap tool.** `lite_roadmap` filters by one or more statuses and has a compact `brief` form with task counts. The full form stays the default (#70).
 - **Code metrics.** A custom metric changes only a generic current snapshot or the snapshot of an active milestone. Closed milestone snapshots stay unchanged, and the next snapshot receives the metric (#71).

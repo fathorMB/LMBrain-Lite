@@ -17,13 +17,14 @@ use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
     code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_correct, log_read, milestone_create, milestone_note_append,
+    log_append, log_correct, log_read, look_review, milestone_create, milestone_note_append,
     milestone_set_status, milestone_update, milestones_reorder, note_set, parse_harness_manifest,
     read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_move,
-    task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
-    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
-    MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState, MILESTONE_STATUSES,
+    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add_with_kind,
+    task_move, task_set_with_review, CodeNoteStep, DreamCreateInput, HarnessManifestError,
+    KitFeedbackInput, KitFeedbackResolutionInput, LookReviewInput, MemoryEvidence,
+    MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate,
+    TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -476,6 +477,35 @@ pub static TOOLS: &[ToolSpec] = &[
                 .map_err(|error| error.to_string())
         },
     },
+    ToolSpec {
+        name: "lite_look_review",
+        category: "Lite",
+        description: "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","task_id","shots","references","checklist","defects","motion","not_verified","critic_verdict"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "task_id":{"type":"string","description":"T-NN"},
+                "shots":{"type":"array","minItems":1,"items":{"type":"object","required":["id","path"],"properties":{"id":{"type":"string"},"path":{"type":"string","description":"Relative path of a fresh capture"}},"additionalProperties":false}},
+                "references":{"type":"array","minItems":1,"items":{"type":"string"},"description":"Relative paths of reference or approved pictures"},
+                "checklist":{"type":"object","minProperties":1,"additionalProperties":{"type":"string"},"description":"Each class and its defects or no defect found"},
+                "defects":{"type":"array","items":{"type":"object","required":["description","triage"],"properties":{"description":{"type":"string"},"triage":{"type":"string","description":"Fix, new task, or acceptance reason"}},"additionalProperties":false}},
+                "motion":{"type":"string","description":"Verified motion evidence, or operator must judge"},
+                "not_verified":{"type":"array","items":{"type":"string"}},
+                "critic_verdict":{"type":"string"},
+                "by":by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: LookReviewInput = serde_json::from_value(args.clone())
+                .map_err(|error| format!("review input is not valid: {error}"))?;
+            look_review(root, input)
+                .map(|review| text(json!(review)))
+                .map_err(|error| error.to_string())
+        },
+    },
     // Tasks
     ToolSpec {
         name: "lite_task_add",
@@ -487,15 +517,20 @@ pub static TOOLS: &[ToolSpec] = &[
             "properties":{
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "title":{"type":"string"},
+                "kind":{"enum":["look","feel","audio"],"description":"Require a recorded review before done"},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
-            task_add(
+            let kind = opt_str(args, "kind")
+                .map(|value| TaskKind::parse(value).ok_or("kind must be look, feel or audio"))
+                .transpose()?;
+            task_add_with_kind(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "title")?,
+                kind,
                 by(args),
             )
             .map(|task| text(json!(task)))
@@ -514,6 +549,7 @@ pub static TOOLS: &[ToolSpec] = &[
                 "task_id":{"type":"string","description":"T-NN"},
                 "state":{"enum":["open","done","blocked","dropped"]},
                 "reason":{"type":"string","description":"Give a reason for a blocked or dropped task."},
+                "review_id":{"type":"string","description":"Required to close a look, feel or audio task as the lead"},
                 "by": by_property()
             },
             "additionalProperties":false
@@ -521,13 +557,14 @@ pub static TOOLS: &[ToolSpec] = &[
         handler: |root, args| {
             let state = TaskState::parse(req_str(args, "state")?)
                 .ok_or("state must be open, done, blocked, or dropped")?;
-            task_set(
+            task_set_with_review(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "task_id")?,
                 state,
                 opt_str(args, "reason"),
                 by(args),
+                opt_str(args, "review_id"),
             )
             .map(|task| text(json!(task)))
             .map_err(|error| error.to_string())

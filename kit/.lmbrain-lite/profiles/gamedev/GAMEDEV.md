@@ -19,3 +19,11 @@ Keep captures of a milestone in `look/captures/M-NN/`. Git ignores these capture
 ## Work rules
 
 Read the game design and art direction before a visual task. Use the shot list instead of choosing only convenient views. Record what you did not verify. Keep project-specific procedures in `skills/` and new visual defect classes in `look/checklist.md`.
+
+## Sensory tasks and review
+
+Give a task the kind `look`, `feel` or `audio` when its result needs sensory evidence. Write `- [ ] T-03 [look] Roof detail`, or give `kind` to `lite_task_add`. A task title in `lite_milestone_create` can start with `[look]`, `[feel]` or `[audio]`.
+
+For each sensory task, follow `skills/visual-review.md`. Capture fresh evidence after the last change. An independent critic in a clean context examines the pictures one defect class at a time. The lead triages each finding and searches all scenes for each new class. Motion that the agent cannot judge stays unverified.
+
+Call `lite_look_review` to store the complete record in `look/reviews/`. Only the lead can close a sensory task, with the returned `review_id`. Without a valid review of the same milestone and task, `lite_task_set` refuses `done` and does not change the milestone file.

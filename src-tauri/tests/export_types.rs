@@ -16,10 +16,11 @@ use lmbrain_core::{
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
-    KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
-    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
-    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap,
-    Task, TaskRef, TaskState, WorkspaceCard,
+    KitMigrationPreview, KitMigrationResult, LogEntry, LookDefect, LookReview, LookReviewInput,
+    LookShot, MemoryDigest, MemoryEncounter, MemoryEvidence, MemoryRelationship,
+    MemoryRememberInput, MemoryStatus, MemoryTrigger, Milestone, MilestoneSummary, Note,
+    ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap, Task, TaskKind, TaskRef,
+    TaskState, WorkspaceCard,
 };
 
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
@@ -85,7 +86,12 @@ fn generate_typescript() -> String {
         MemoryRememberInput::decl(),
         // Core lite project state
         TaskState::decl(),
+        TaskKind::decl(),
         Task::decl(),
+        LookShot::decl(),
+        LookDefect::decl(),
+        LookReviewInput::decl(),
+        LookReview::decl(),
         Milestone::decl(),
         MilestoneSummary::decl(),
         Roadmap::decl(),
