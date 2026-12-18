@@ -62,11 +62,33 @@ export type MemoryRememberInput = { repository_path: string, memory_id: string |
 
 export type TaskState = "open" | "done" | "blocked" | "dropped";
 
-export type Task = { id: string, title: string, state: TaskState, reason: string | null,
+export type TaskKind = "look" | "feel" | "audio";
+
+export type Task = { id: string, title: string, kind?: TaskKind, state: TaskState, reason: string | null,
 /**
  * Zero-based line index inside the milestone body.
  */
 line: number, };
+
+export type LookShot = { id: string, path: string, };
+
+export type LookDefect = { description: string,
+/**
+ * `fix`, a new task reference, or an acceptance reason.
+ */
+triage: string, };
+
+export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
+/**
+ * A result for each checklist class: defects or `no defect found`.
+ */
+checklist: { [key in string]?: string }, defects: Array<LookDefect>,
+/**
+ * `verified` or `operator must judge`, with supporting detail.
+ */
+motion: string, not_verified: Array<string>, critic_verdict: string, by: string, };
+
+export type LookReview = { review_id: string, milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>, checklist: { [key in string]?: string }, defects: Array<LookDefect>, motion: string, not_verified: Array<string>, critic_verdict: string, created: string, path: string, };
 
 export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number,
 /**

@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.2.0 — unreleased
 
 - The kit version matches LMBrain Lite 1.2.0.
+- Sensory tasks use `look`, `feel` or `audio`. `lite_look_review` stores the critic record, and only the lead can close a sensory task with its valid `review_id`. The visual-review skill defines fresh captures, independent criticism, triage, systemic fixes and motion checks (#73).
 - `PROFILE.json` selects the standard or gamedev profile. The gamedev overlay adds game design, art direction, look records, scenes, budgets and an asset manifest without replacing project-owned files (#72).
 - `lite_roadmap` accepts `status` and `brief`. Use the brief form first to keep large roadmaps small (#70).
 - `lite_code_metric_set` never changes the snapshot of a closed milestone. The next active milestone snapshot receives the metric (#71).

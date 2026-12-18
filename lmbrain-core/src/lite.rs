@@ -109,10 +109,40 @@ impl TaskState {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskKind {
+    Look,
+    Feel,
+    Audio,
+}
+
+impl TaskKind {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "look" => Some(Self::Look),
+            "feel" => Some(Self::Feel),
+            "audio" => Some(Self::Audio),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Look => "look",
+            Self::Feel => "feel",
+            Self::Audio => "audio",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct Task {
     pub id: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<TaskKind>,
     pub state: TaskState,
     pub reason: Option<String>,
     /// Zero-based line index inside the milestone body.
@@ -344,8 +374,10 @@ fn format_task_id(number: u32) -> String {
     format!("T-{number:02}")
 }
 
+type ParsedTaskLine = (TaskState, String, Option<TaskKind>, String, Option<String>);
+
 /// Read one checklist line. Blocked and dropped tasks can have a reason.
-fn parse_task_line(line: &str) -> Option<(TaskState, String, String, Option<String>)> {
+fn parse_task_line(line: &str) -> Option<ParsedTaskLine> {
     let trimmed = line.trim_start();
     let rest = trimmed.strip_prefix("- [")?;
     let (marker, rest) = rest.split_once(']')?;
@@ -353,16 +385,29 @@ fn parse_task_line(line: &str) -> Option<(TaskState, String, String, Option<Stri
     let rest = rest.trim();
     let (id, title) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     parse_task_id(id)?;
-    let title = title.trim();
+    let (kind, title) = parse_task_kind(title.trim());
     let (title, mut reason) = if state.needs_reason() {
-        split_reason(title)
+        split_reason(&title)
     } else {
         (title.to_string(), None)
     };
     if state == TaskState::Dropped {
         reason = reason.map(|text| text.replace("&#8212;", "—").replace("&amp;", "&"));
     }
-    Some((state, id.to_string(), title, reason))
+    Some((state, id.to_string(), kind, title, reason))
+}
+
+pub(crate) fn parse_task_kind(title: &str) -> (Option<TaskKind>, String) {
+    let Some(rest) = title.strip_prefix('[') else {
+        return (None, title.to_string());
+    };
+    let Some((value, rest)) = rest.split_once(']') else {
+        return (None, title.to_string());
+    };
+    match TaskKind::parse(value) {
+        Some(kind) => (Some(kind), rest.trim().to_string()),
+        None => (None, title.to_string()),
+    }
 }
 
 fn split_reason(title: &str) -> (String, Option<String>) {
@@ -378,7 +423,16 @@ fn split_reason(title: &str) -> (String, Option<String>) {
 }
 
 fn render_task_line(task: &Task) -> String {
-    let mut line = format!("- [{}] {} {}", task.state.marker(), task.id, task.title);
+    let kind = task
+        .kind
+        .map(|kind| format!("[{}] ", kind.as_str()))
+        .unwrap_or_default();
+    let mut line = format!(
+        "- [{}] {} {kind}{}",
+        task.state.marker(),
+        task.id,
+        task.title
+    );
     if task.state.needs_reason() {
         if let Some(reason) = task.reason.as_deref().filter(|r| !r.trim().is_empty()) {
             line.push_str(" — ");
@@ -401,10 +455,11 @@ fn parse_tasks(body: &str) -> Vec<Task> {
         if mask.get(index).copied().unwrap_or(false) {
             continue;
         }
-        if let Some((state, id, title, reason)) = parse_task_line(line) {
+        if let Some((state, id, kind, title, reason)) = parse_task_line(line) {
             tasks.push(Task {
                 id,
                 title,
+                kind,
                 state,
                 reason,
                 line: index,
@@ -1121,12 +1176,16 @@ pub fn milestone_create(
         .map(|t| single_line(t))
         .filter(|t| !t.is_empty())
         .enumerate()
-        .map(|(index, title)| Task {
-            id: format_task_id(index as u32 + 1),
-            title,
-            state: TaskState::Open,
-            reason: None,
-            line: 0,
+        .map(|(index, title)| {
+            let (kind, title) = parse_task_kind(&title);
+            Task {
+                id: format_task_id(index as u32 + 1),
+                title,
+                kind,
+                state: TaskState::Open,
+                reason: None,
+                line: 0,
+            }
         })
         .collect();
     if tasks.is_empty() {
@@ -1321,6 +1380,17 @@ pub fn task_add(
     title: &str,
     by: &str,
 ) -> Result<Task, LiteError> {
+    task_add_with_kind(root, milestone_id, title, None, by)
+}
+
+/// Append a task with an optional sensory-review kind.
+pub fn task_add_with_kind(
+    root: impl AsRef<Path>,
+    milestone_id: &str,
+    title: &str,
+    kind: Option<TaskKind>,
+    by: &str,
+) -> Result<Task, LiteError> {
     require_non_empty("title", title)?;
     require_non_empty("by", by)?;
     let guard = PathGuard::new(root)?;
@@ -1343,6 +1413,7 @@ pub fn task_add(
         id: format_task_id(next),
         title: single_line(title),
         state: TaskState::Open,
+        kind,
         reason: None,
         line: 0,
     };
@@ -1483,6 +1554,7 @@ pub fn task_move(
         let task = Task {
             id: format_task_id(next),
             title: source_task.title.clone(),
+            kind: source_task.kind,
             state: source_task.state,
             reason: source_task.reason.clone(),
             line: 0,
@@ -1553,6 +1625,19 @@ pub fn task_set(
     reason: Option<&str>,
     by: &str,
 ) -> Result<Task, LiteError> {
+    task_set_with_review(root, milestone_id, task_id, state, reason, by, None)
+}
+
+/// Set a task state and validate the review of a sensory task before writing.
+pub fn task_set_with_review(
+    root: impl AsRef<Path>,
+    milestone_id: &str,
+    task_id: &str,
+    state: TaskState,
+    reason: Option<&str>,
+    by: &str,
+    review_id: Option<&str>,
+) -> Result<Task, LiteError> {
     require_non_empty("by", by)?;
     let task_number = parse_task_id(task_id)
         .ok_or_else(|| LiteError::Invalid(format!("'{task_id}' is not a task id (T-NN)")))?;
@@ -1578,6 +1663,22 @@ pub fn task_set(
         .find(|t| parse_task_id(&t.id) == Some(task_number))
         .cloned()
         .ok_or_else(|| LiteError::NotFound(format!("task {task_id} in {milestone_id}")))?;
+    if state == TaskState::Done && existing.kind.is_some() {
+        if by != "lead" {
+            return Err(LiteError::Invalid(
+                "only the lead can close a look, feel or audio task".into(),
+            ));
+        }
+        let valid = review_id
+            .map(|id| crate::look_review::valid_review(root, &milestone_id, &existing.id, id))
+            .unwrap_or(false);
+        if !valid {
+            return Err(LiteError::Invalid(format!(
+                "task {} needs a valid review_id for this milestone and task",
+                existing.id
+            )));
+        }
+    }
     let updated = Task {
         state,
         reason: if state.needs_reason() {
@@ -2131,17 +2232,24 @@ mod tests {
     fn parses_task_lines() {
         assert_eq!(
             parse_task_line("- [ ] T-01 Build it"),
-            Some((TaskState::Open, "T-01".into(), "Build it".into(), None))
+            Some((
+                TaskState::Open,
+                "T-01".into(),
+                None,
+                "Build it".into(),
+                None
+            ))
         );
         assert_eq!(
             parse_task_line("- [x] T-02 Ship it"),
-            Some((TaskState::Done, "T-02".into(), "Ship it".into(), None))
+            Some((TaskState::Done, "T-02".into(), None, "Ship it".into(), None))
         );
         assert_eq!(
             parse_task_line("- [!] T-03 Wait — needs API key"),
             Some((
                 TaskState::Blocked,
                 "T-03".into(),
+                None,
                 "Wait".into(),
                 Some("needs API key".into())
             ))
@@ -2149,12 +2257,16 @@ mod tests {
         assert_eq!(parse_task_line("- [ ] no id here"), None);
         assert_eq!(parse_task_line("- [?] T-04 odd marker"), None);
         assert_eq!(parse_task_line("plain text"), None);
+        let (_, _, kind, title, _) = parse_task_line("- [ ] T-03 [look] Roof detail").unwrap();
+        assert_eq!(kind, Some(TaskKind::Look));
+        assert_eq!(title, "Roof detail");
     }
 
     #[test]
     fn a_dropped_task_line_keeps_the_title_and_reason() {
         let line = "- [-] T-04 Old adapter — The new adapter replaces it.";
-        let (state, id, title, reason) = parse_task_line(line).unwrap();
+        let (state, id, kind, title, reason) = parse_task_line(line).unwrap();
+        assert_eq!(kind, None);
         assert_eq!(state, TaskState::Dropped);
         assert_eq!(id, "T-04");
         assert_eq!(title, "Old adapter");
@@ -2163,6 +2275,7 @@ mod tests {
             state,
             id,
             title,
+            kind,
             reason,
             line: 0,
         };

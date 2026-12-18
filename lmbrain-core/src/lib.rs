@@ -15,6 +15,7 @@ pub mod insights;
 pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
+pub mod look_review;
 pub mod markdown;
 pub mod memory;
 mod mutation_lock;
@@ -77,11 +78,13 @@ pub use kit_migration::{
 pub use lite::{
     build_digest, log_append, log_correct, log_read, milestone_create, milestone_note_append,
     milestone_set_status, milestone_update, milestones_reorder, note_read, note_set, read_roadmap,
-    render_roadmap_index, task_add, task_move, task_set, LiteError, LogEntry, Milestone,
-    MilestoneCreate, MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest,
-    Roadmap, Task, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
-    MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
+    render_roadmap_index, task_add, task_add_with_kind, task_move, task_set, task_set_with_review,
+    LiteError, LogEntry, Milestone, MilestoneCreate, MilestoneSummary, MilestoneUpdate, Note,
+    NoteSetOutcome, ProjectDigest, Roadmap, Task, TaskKind, TaskRef, TaskRetitle, TaskState,
+    KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH, MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH,
+    PROJECT_PATH, ROADMAP_PATH,
 };
+pub use look_review::{look_review, LookDefect, LookReview, LookReviewInput, LookShot};
 pub use memory::{
     archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest,
     MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship,

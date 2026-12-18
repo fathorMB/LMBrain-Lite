@@ -442,6 +442,74 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "writes": true
   },
   {
+    "name": "lite_look_review",
+    "category": "Lite",
+    "description": "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+    "parameters": [
+      {
+        "name": "checklist",
+        "kind": "object",
+        "required": true,
+        "description": "Each class and its defects or no defect found"
+      },
+      {
+        "name": "critic_verdict",
+        "kind": "string",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "defects",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": true,
+        "description": "M-NN"
+      },
+      {
+        "name": "motion",
+        "kind": "string",
+        "required": true,
+        "description": "Verified motion evidence, or operator must judge"
+      },
+      {
+        "name": "not_verified",
+        "kind": "string[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "references",
+        "kind": "string[]",
+        "required": true,
+        "description": "Relative paths of reference or approved pictures"
+      },
+      {
+        "name": "shots",
+        "kind": "object[]",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "task_id",
+        "kind": "string",
+        "required": true,
+        "description": "T-NN"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
     "name": "lite_task_add",
     "category": "Lite",
     "description": "Append one task to a milestone. Returns the new task with its id.",
@@ -463,6 +531,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "kind",
+        "kind": "look | feel | audio",
+        "required": false,
+        "description": "Require a recorded review before done"
       }
     ],
     "writes": true
@@ -501,6 +575,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Give a reason for a blocked or dropped task."
+      },
+      {
+        "name": "review_id",
+        "kind": "string",
+        "required": false,
+        "description": "Required to close a look, feel or audio task as the lead"
       }
     ],
     "writes": true
