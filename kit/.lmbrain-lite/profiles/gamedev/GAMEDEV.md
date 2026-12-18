@@ -27,3 +27,5 @@ Give a task the kind `look`, `feel` or `audio` when its result needs sensory evi
 For each sensory task, follow `skills/visual-review.md`. Capture fresh evidence after the last change. An independent critic in a clean context examines the pictures one defect class at a time. The lead triages each finding and searches all scenes for each new class. Motion that the agent cannot judge stays unverified.
 
 Call `lite_look_review` to store the complete record in `look/reviews/`. Only the lead can close a sensory task, with the returned `review_id`. Without a valid review of the same milestone and task, `lite_task_set` refuses `done` and does not change the milestone file.
+
+After all tasks and project checks are complete, set the milestone to `review`. A milestone with sensory tasks cannot go directly from `active` to `done`. Only the operator accepts the review or returns the milestone to active with change notes. On acceptance, the captures of its reviews go to `look/approved/M-NN/`.

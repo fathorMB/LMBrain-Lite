@@ -63,6 +63,7 @@
   /* Status: state of a work item. Always with a label, never colour alone. */
   --status-done: #34d399;
   --status-active: #22d3ee;
+  --status-review: #c084fc;
   --status-waiting: #fbbf24;
   --status-approved: #5b8def;
   --status-proposed: #a78bfa;

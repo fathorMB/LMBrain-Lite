@@ -37,6 +37,7 @@ export function ProjectPulse() {
   };
   const proposed = firstProposed(pulse.milestones);
   const activeMilestones = pulse.active_milestones ?? (pulse.active_milestone ? [pulse.active_milestone] : []);
+  const workMilestones = [...activeMilestones, ...(pulse.review_milestones ?? [])];
 
   return (
     <div className="lt-pulse lt-stack">
@@ -73,7 +74,7 @@ export function ProjectPulse() {
 
       <div className="lt-pulse-top">
         <div className="lt-stack">
-          {activeMilestones.length > 0 ? activeMilestones.map((milestone) => (
+          {workMilestones.length > 0 ? workMilestones.map((milestone) => (
             <MilestoneHero key={milestone.id} milestone={milestone} log={log} onOpenTask={openTask} />
           )) : <MilestoneHero milestone={null} log={log} onOpenTask={openTask} />}
         </div>

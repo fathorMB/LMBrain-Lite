@@ -2,7 +2,7 @@ import type { LogEntry, Milestone, Task, TaskState } from "../../types";
 import { parseLogTime } from "../../lib/logTime";
 
 /** The order of the journey lane: where the project was, is and goes. */
-export const JOURNEY_ORDER = ["done", "active", "waiting", "approved", "proposed", "dropped"] as const;
+export const JOURNEY_ORDER = ["done", "active", "review", "waiting", "approved", "proposed", "dropped"] as const;
 export const ROADMAP_STATUSES = JOURNEY_ORDER;
 
 /** The milestones for the journey lane: done on the left, then active, approved, proposed, dropped; priority inside a status. */
