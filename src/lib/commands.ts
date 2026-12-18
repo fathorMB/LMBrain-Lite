@@ -51,6 +51,8 @@ import type {
   WorkspaceCard,
   WorkspaceSnapshot,
   WorkspaceSummary,
+  LookReview,
+  VisualReviewData,
 } from "../types";
 
 // ─── Workspace ───────────────────────────────────────────────────
@@ -120,6 +122,28 @@ export async function getProjectLog(limit?: number): Promise<LogEntry[]> {
 /** The one operator control point: `proposed -> approved`. */
 export async function approveMilestone(milestoneId: string): Promise<Milestone> {
   return invoke("approve_milestone", { milestoneId });
+}
+
+export async function getVisualReviews(): Promise<VisualReviewData> {
+  return invoke("get_visual_reviews");
+}
+
+export async function addLookAnnotation(
+  reviewId: string,
+  shotId: string,
+  x: number,
+  y: number,
+  note: string,
+): Promise<LookReview> {
+  return invoke("add_look_annotation", { reviewId, shotId, x, y, note });
+}
+
+export async function approveLook(milestoneId: string): Promise<Milestone> {
+  return invoke("approve_look", { milestoneId });
+}
+
+export async function requestLookChanges(milestoneId: string): Promise<Milestone> {
+  return invoke("request_look_changes", { milestoneId });
 }
 
 export async function reorderMilestones(milestoneIds: string[]): Promise<MilestoneSummary[]> {

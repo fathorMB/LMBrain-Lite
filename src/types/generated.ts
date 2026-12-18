@@ -78,6 +78,16 @@ export type LookDefect = { description: string,
  */
 triage: string, };
 
+export type LookAnnotation = { id: string, shot_id: string,
+/**
+ * Horizontal position in thousandths of the picture width.
+ */
+x: number,
+/**
+ * Vertical position in thousandths of the picture height.
+ */
+y: number, note: string, created: string, };
+
 export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
 /**
  * A result for each checklist class: defects or `no defect found`.
@@ -88,7 +98,13 @@ checklist: { [key in string]?: string }, defects: Array<LookDefect>,
  */
 motion: string, not_verified: Array<string>, critic_verdict: string, by: string, };
 
-export type LookReview = { review_id: string, milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>, checklist: { [key in string]?: string }, defects: Array<LookDefect>, motion: string, not_verified: Array<string>, critic_verdict: string, created: string, path: string, };
+export type LookReview = { review_id: string, milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>, checklist: { [key in string]?: string }, defects: Array<LookDefect>, motion: string, not_verified: Array<string>, critic_verdict: string, created: string, path: string, annotations: Array<LookAnnotation>, };
+
+export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<MilestoneSummary>,
+/**
+ * Approved capture paths by milestone.
+ */
+approved: { [key in string]?: Array<string> }, };
 
 export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number,
 /**

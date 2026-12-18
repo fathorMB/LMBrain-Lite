@@ -31,3 +31,5 @@ For each sensory task, follow `skills/visual-review.md`. Capture fresh evidence 
 Call `lite_look_review` to store the complete record in `look/reviews/`. Only the lead can close a sensory task, with the returned `review_id`. Without a valid review of the same milestone and task, `lite_task_set` refuses `done` and does not change the milestone file.
 
 After all tasks and project checks are complete, set the milestone to `review`. A milestone with sensory tasks cannot go directly from `active` to `done`. Only the operator accepts the review or returns the milestone to active with change notes. On acceptance, the captures of its reviews go to `look/approved/M-NN/`.
+
+The Visual review page shows each capture with its reference, previous capture and approved look. The operator can compare pictures, inspect native resolution and add pin annotations. Request changes makes one task for each annotation. The task keeps the picture path and pin coordinates.

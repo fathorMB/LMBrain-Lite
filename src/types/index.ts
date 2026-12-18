@@ -103,6 +103,7 @@ export type AppView =
   | "dreams"
   | "feedback"
   | "design"
+  | "visual-review"
   | "mcp"
   | "repository"
   | "environment"

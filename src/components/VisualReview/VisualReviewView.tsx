@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../../lib/commands";
+import { lookImageUrl } from "../../lib/lookImage";
+import type { LookReview } from "../../types";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import { EmptyState } from "../Viz";
+import { Icon } from "../Shared/Icon";
+import "./visualReview.css";
+
+type CompareMode = "side" | "slider" | "loupe";
+
+function Picture({ path, alt, className = "" }: { path: string; alt: string; className?: string }) {
+  return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} />;
+}
+
+export function VisualReviewView() {
+  const { state, showToast, refreshWorkspaceData } = useWorkspace();
+  const [reviews, setReviews] = useState<LookReview[] | null>(null);
+  const [milestones, setMilestones] = useState<Array<{ id: string; title: string; status: string }>>([]);
+  const [approved, setApproved] = useState<Record<string, string[] | undefined>>({});
+  const [milestoneId, setMilestoneId] = useState("");
+  const [reviewId, setReviewId] = useState("");
+  const [shotId, setShotId] = useState("");
+  const [mode, setMode] = useState<CompareMode>("side");
+  const [split, setSplit] = useState(50);
+  const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const profile = state.currentWorkspace?.profile;
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await getVisualReviews();
+      setReviews(data.reviews);
+      setMilestones(data.milestones);
+      setApproved(data.approved);
+      setError(null);
+      setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      setReviews([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (profile !== "gamedev") return;
+    let alive = true;
+    getVisualReviews()
+      .then((data) => {
+        if (!alive) return;
+        setReviews(data.reviews);
+        setMilestones(data.milestones);
+        setApproved(data.approved);
+        setError(null);
+        setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+      })
+      .catch((reason: unknown) => {
+        if (!alive) return;
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setReviews([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile]);
+
+  const milestoneReviews = useMemo(() => (reviews ?? []).filter((review) => review.milestone_id === milestoneId), [reviews, milestoneId]);
+  const review = milestoneReviews.find((item) => item.review_id === reviewId) ?? milestoneReviews[0] ?? null;
+  const shot = review?.shots.find((item) => item.id === shotId) ?? review?.shots[0] ?? null;
+  const milestone = milestones.find((item) => item.id === milestoneId);
+  const shotIndex = review && shot ? review.shots.findIndex((item) => item.id === shot.id) : 0;
+  const reference = review?.references[shotIndex] ?? review?.references[0] ?? null;
+  const previous = review && shot
+    ? (reviews ?? []).find((item) => item.milestone_id === review.milestone_id && item.created < review.created && item.shots.some((candidate) => candidate.id === shot.id))?.shots.find((candidate) => candidate.id === shot.id)?.path ?? null
+    : null;
+  const approvedPath = milestoneId ? approved[milestoneId]?.[shotIndex] ?? approved[milestoneId]?.[0] ?? null : null;
+  const annotations = review?.annotations.filter((item) => item.shot_id === shot?.id) ?? [];
+
+  useEffect(() => {
+    if (draft) noteRef.current?.focus();
+  }, [draft]);
+
+  if (state.currentWorkspace?.profile !== "gamedev") return null;
+
+  const selectMilestone = (id: string) => {
+    setMilestoneId(id);
+    setReviewId("");
+    setShotId("");
+    setDraft(null);
+    setNote("");
+  };
+
+  const pin = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!shot) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setDraft(event.detail === 0 && event.clientX === 0 && event.clientY === 0 ? { x: 500, y: 500 } : {
+      x: Math.max(0, Math.min(1000, Math.round(((event.clientX - bounds.left) / bounds.width) * 1000))),
+      y: Math.max(0, Math.min(1000, Math.round(((event.clientY - bounds.top) / bounds.height) * 1000))),
+    });
+  };
+
+  const saveNote = async () => {
+    if (!review || !shot || !draft || !note.trim()) return;
+    setBusy(true);
+    try {
+      await addLookAnnotation(review.review_id, shot.id, draft.x, draft.y, note.trim());
+      setDraft(null);
+      setNote("");
+      await load();
+      showToast("Annotation saved with the review.");
+    } catch (reason) {
+      showToast(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verdict = async (accept: boolean) => {
+    if (!milestoneId) return;
+    setBusy(true);
+    try {
+      if (accept) await approveLook(milestoneId);
+      else await requestLookChanges(milestoneId);
+      showToast(accept ? "Look approved. Captures moved to the approved folder." : "Changes requested. Each annotation is now a task.");
+      await Promise.all([load(), refreshWorkspaceData()]);
+    } catch (reason) {
+      showToast(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="lt-vr">
+      <header className="lt-vr-head">
+        <div>
+          <div className="lt-eyebrow">Gamedev</div>
+          <h1>Visual review</h1>
+          <p>Compare each capture with its reference and record the operator decision.</p>
+        </div>
+        {milestone?.status === "review" && (
+          <div className="lt-vr-verdict" role="group" aria-label="Operator verdict">
+            <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} onClick={() => void verdict(false)}>Request changes</button>
+            <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={() => void verdict(true)}>Approve the look</button>
+          </div>
+        )}
+      </header>
+
+      <div className="lt-vr-filters">
+        <label>Milestone
+          <select className="lt-input" value={milestoneId} onChange={(event) => selectMilestone(event.target.value)}>
+            {milestones.filter((item) => (reviews ?? []).some((review) => review.milestone_id === item.id)).map((item) => <option key={item.id} value={item.id}>{item.id} · {item.title} · {item.status}</option>)}
+          </select>
+        </label>
+        <label>Review
+          <select className="lt-input" value={review?.review_id ?? ""} onChange={(event) => { setReviewId(event.target.value); setShotId(""); setDraft(null); setNote(""); }}>
+            {milestoneReviews.map((item) => <option key={item.review_id} value={item.review_id}>{item.review_id} · {item.task_id}</option>)}
+          </select>
+        </label>
+        <label>Shot
+          <select className="lt-input" value={shot?.id ?? ""} onChange={(event) => { setShotId(event.target.value); setDraft(null); setNote(""); }}>
+            {review?.shots.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
+          </select>
+        </label>
+        <div className="lt-vr-modes" role="group" aria-label="Compare mode">
+          {(["side", "slider", "loupe"] as const).map((value) => <button key={value} type="button" className="lt-btn lt-btn--ghost" aria-pressed={mode === value} onClick={() => setMode(value)}>{value === "side" ? "Side by side" : value === "slider" ? "Slider" : "Native loupe"}</button>)}
+        </div>
+      </div>
+
+      {error ? <div className="lt-critbox" role="alert">{error}</div> : reviews === null ? <p>Loading visual reviews…</p> : !review || !shot ? (
+        <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here." />
+      ) : (
+        <>
+          <section className="lt-vr-stage" aria-label={`Capture ${shot.id}`}>
+            {mode === "side" ? (
+              <div className="lt-vr-grid">
+                <figure><figcaption>Current capture</figcaption><CaptureWithPins path={shot.path} alt={`Current capture ${shot.id}`} annotations={annotations} onPin={pin} draft={draft} /></figure>
+                <figure><figcaption>Reference</figcaption>{reference ? <Picture path={reference} alt={`Reference for ${shot.id}`} /> : <span>No reference</span>}</figure>
+                <figure><figcaption>Previous capture</figcaption>{previous ? <Picture path={previous} alt={`Previous capture ${shot.id}`} /> : <span>No previous capture</span>}</figure>
+                <figure><figcaption>Approved look</figcaption>{approvedPath ? <Picture path={approvedPath} alt={`Approved look ${shot.id}`} /> : <span>No approved capture</span>}</figure>
+              </div>
+            ) : mode === "slider" ? (
+              <div className="lt-vr-slider">
+                <Picture path={reference ?? shot.path} alt={`Reference for ${shot.id}`} />
+                <div className="lt-vr-slider-top" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}><Picture path={shot.path} alt={`Current capture ${shot.id}`} /></div>
+                <input type="range" min="0" max="100" value={split} aria-label="Capture and reference split" onChange={(event) => setSplit(Number(event.target.value))} />
+              </div>
+            ) : (
+              <>
+                {/* The scroll region needs keyboard focus for native-resolution inspection. */}
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <div className="lt-vr-loupe" role="region" tabIndex={0} aria-label="Native resolution capture. Scroll to inspect it."><Picture path={shot.path} alt={`Native resolution capture ${shot.id}`} /></div>
+              </>
+            )}
+          </section>
+
+          <div className="lt-vr-details">
+            <section className="lt-vr-panel">
+              <h2>Operator annotations</h2>
+              <p>Select the current capture to place a pin. Request changes turns every note into a task.</p>
+              {draft && <form onSubmit={(event) => { event.preventDefault(); void saveNote(); }} className="lt-vr-note-form">
+                <label htmlFor="look-note">Note at {(draft.x / 10).toFixed(1)}%, {(draft.y / 10).toFixed(1)}%</label>
+                <textarea ref={noteRef} id="look-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Describe the change" />
+                <div><button type="submit" className="lt-btn lt-btn--primary" disabled={busy || !note.trim()}>Save annotation</button><button type="button" className="lt-btn lt-btn--ghost" onClick={() => setDraft(null)}>Cancel</button></div>
+              </form>}
+              {annotations.length === 0 ? <p className="lt-dim">No annotations on this shot.</p> : <ul className="lt-vr-notes">{annotations.map((item) => <li key={item.id}><strong>{item.id}</strong><span>{item.note}</span><small>{(item.x / 10).toFixed(1)}%, {(item.y / 10).toFixed(1)}%</small></li>)}</ul>}
+            </section>
+            <section className="lt-vr-panel">
+              <h2>Critic record</h2>
+              <p><strong>{review.critic_verdict}</strong></p>
+              <dl>{Object.entries(review.checklist).map(([name, result]) => <div key={name}><dt>{name}</dt><dd>{result}</dd></div>)}</dl>
+              <h3>Defects and triage</h3>
+              {review.defects.length ? <ul>{review.defects.map((defect, index) => <li key={index}>{defect.description} — {defect.triage}</li>)}</ul> : <p>No defects recorded.</p>}
+              <h3>Motion</h3><p>{review.motion}</p>
+              <h3>Not verified</h3>{review.not_verified.length ? <ul>{review.not_verified.map((item) => <li key={item}>{item}</li>)}</ul> : <p>No unverified items.</p>}
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CaptureWithPins({ path, alt, annotations, draft, onPin }: { path: string; alt: string; annotations: LookReview["annotations"]; draft: { x: number; y: number } | null; onPin: (event: MouseEvent<HTMLButtonElement>) => void }) {
+  return <div className="lt-vr-capture">
+    <button type="button" className="lt-vr-pin-target" aria-label="Place an annotation pin on the current capture" onClick={onPin}><Picture path={path} alt={alt} /></button>
+    {annotations.map((item) => <span key={item.id} className="lt-vr-pin" style={{ left: `${item.x / 10}%`, top: `${item.y / 10}%` }} title={item.note}>{item.id}</span>)}
+    {draft && <span className="lt-vr-pin lt-vr-pin--draft" style={{ left: `${draft.x / 10}%`, top: `${draft.y / 10}%` }}>+</span>}
+  </div>;
+}

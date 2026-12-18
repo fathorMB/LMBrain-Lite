@@ -5,6 +5,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ## 1.2.0 — unreleased
 
 - The app, the sidecar, and the kit use version 1.2.0.
+- **Visual review page.** Gamedev operators compare captures and references, inspect native resolution and add pin annotations. Approval preserves captures; change requests create linked tasks. Pulse shows reviews and open defects (#78).
 - **Gamedev conversion.** Pulse copies a conversion prompt for standard projects on kit 1.2.0. The lead converts existing game design, art, captures, scenes, performance values and rules with operator controls (#77).
 - **Gamedev bootstrap.** `lite_profile_set` enables Unity, Godot or custom gamedev kits without replacing project files. The bootstrap interview leads to an M-01 game harness. Picker and Settings show the profile (#76).
 - **Engine profiles.** Gamedev kits materialize capture, harness, hygiene, asset, performance and spatial skills only for the selected Unity, Godot or custom engine (#75).

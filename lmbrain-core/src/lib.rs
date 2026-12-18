@@ -85,7 +85,10 @@ pub use lite::{
     TaskKind, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
     MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
-pub use look_review::{look_review, LookDefect, LookReview, LookReviewInput, LookShot};
+pub use look_review::{
+    add_look_annotation, list_visual_reviews, look_review, request_look_changes, LookAnnotation,
+    LookDefect, LookReview, LookReviewInput, LookShot, VisualReviewData,
+};
 pub use memory::{
     archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest,
     MemoryEncounter, MemoryError, MemoryEvidence, MemoryMutation, MemoryRelationship,

@@ -44,6 +44,18 @@ pub struct LookReviewInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
+pub struct LookAnnotation {
+    pub id: String,
+    pub shot_id: String,
+    /// Horizontal position in thousandths of the picture width.
+    pub x: u16,
+    /// Vertical position in thousandths of the picture height.
+    pub y: u16,
+    pub note: String,
+    pub created: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct LookReview {
     pub review_id: String,
     pub milestone_id: String,
@@ -57,6 +69,162 @@ pub struct LookReview {
     pub critic_verdict: String,
     pub created: String,
     pub path: String,
+    #[serde(default)]
+    pub annotations: Vec<LookAnnotation>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
+pub struct VisualReviewData {
+    pub reviews: Vec<LookReview>,
+    pub milestones: Vec<crate::lite::MilestoneSummary>,
+    /// Approved capture paths by milestone.
+    pub approved: BTreeMap<String, Vec<String>>,
+}
+
+pub fn list_visual_reviews(root: impl AsRef<Path>) -> Result<VisualReviewData, LiteError> {
+    let root = root.as_ref();
+    let directory = root.join(LOOK_REVIEWS_DIR);
+    let mut reviews = Vec::new();
+    if directory.is_dir() {
+        for entry in fs::read_dir(directory)? {
+            let path = entry?.path();
+            if path.extension().and_then(|value| value.to_str()) == Some("json") {
+                reviews.push(
+                    serde_json::from_str::<LookReview>(&fs::read_to_string(path)?).map_err(
+                        |error| LiteError::Invalid(format!("invalid look review: {error}")),
+                    )?,
+                );
+            }
+        }
+    }
+    reviews.sort_by(|left, right| right.created.cmp(&left.created));
+    let roadmap = read_roadmap(root);
+    let approved_root = root.join(LOOK_APPROVED_DIR);
+    let mut approved = BTreeMap::new();
+    if approved_root.is_dir() {
+        for entry in fs::read_dir(approved_root)? {
+            let path = entry?.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let Some(id) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let mut captures = Vec::new();
+            for capture in fs::read_dir(&path)? {
+                let capture = capture?.path();
+                if capture.is_file() {
+                    captures.push(format!(
+                        "{LOOK_APPROVED_DIR}/{id}/{}",
+                        capture
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or_default()
+                    ));
+                }
+            }
+            captures.sort();
+            approved.insert(id.to_string(), captures);
+        }
+    }
+    Ok(VisualReviewData {
+        reviews,
+        milestones: roadmap
+            .milestones
+            .iter()
+            .map(crate::lite::MilestoneSummary::from)
+            .collect(),
+        approved,
+    })
+}
+
+pub fn add_look_annotation(
+    root: impl AsRef<Path>,
+    review_id: &str,
+    shot_id: &str,
+    x: u16,
+    y: u16,
+    note: &str,
+) -> Result<LookReview, LiteError> {
+    required(note, "annotation note")?;
+    if x > 1000 || y > 1000 {
+        return Err(LiteError::Invalid(
+            "annotation coordinates must not exceed 1000".into(),
+        ));
+    }
+    let guard = PathGuard::new(root)?;
+    let root = guard.root();
+    let _lock = WorkspaceLock::acquire(root)?;
+    let path = root
+        .join(LOOK_REVIEWS_DIR)
+        .join(format!("{review_id}.json"));
+    let mut review: LookReview = serde_json::from_str(&fs::read_to_string(&path)?)
+        .map_err(|error| LiteError::Invalid(format!("invalid look review: {error}")))?;
+    if !review.shots.iter().any(|shot| shot.id == shot_id) {
+        return Err(LiteError::NotFound(format!("shot {shot_id}")));
+    }
+    let next = review.annotations.len() + 1;
+    review.annotations.push(LookAnnotation {
+        id: format!("A-{next:02}"),
+        shot_id: shot_id.to_string(),
+        x,
+        y,
+        note: note.trim().to_string(),
+        created: Local::now().to_rfc3339(),
+    });
+    atomic_write(
+        &path,
+        &(serde_json::to_string_pretty(&review)
+            .map_err(|error| LiteError::Invalid(format!("cannot encode review: {error}")))?
+            + "\n"),
+    )?;
+    Ok(review)
+}
+
+/// Make one task for each operator pin and return the milestone to the lead.
+pub fn request_look_changes(
+    root: impl AsRef<Path>,
+    milestone_id: &str,
+) -> Result<crate::lite::Milestone, LiteError> {
+    let root = root.as_ref();
+    let data = list_visual_reviews(root)?;
+    let notes: Vec<String> = data
+        .reviews
+        .iter()
+        .filter(|review| review.milestone_id == milestone_id)
+        .flat_map(|review| {
+            review
+                .annotations
+                .iter()
+                .map(move |annotation| (review, annotation))
+        })
+        .map(|(review, annotation)| {
+            let path = review
+                .shots
+                .iter()
+                .find(|shot| shot.id == annotation.shot_id)
+                .map(|shot| shot.path.as_str())
+                .unwrap_or("unknown shot");
+            format!(
+                "{} {} at {}.{:03}%, {}.{:03}%: {}",
+                annotation.id,
+                path,
+                annotation.x / 10,
+                annotation.x % 10,
+                annotation.y / 10,
+                annotation.y % 10,
+                annotation.note
+            )
+        })
+        .collect();
+    crate::lite::milestone_set_status_with_notes(
+        root,
+        milestone_id,
+        "active",
+        "operator",
+        None,
+        &notes,
+    )
 }
 
 fn required(value: &str, name: &str) -> Result<(), LiteError> {
@@ -170,6 +338,7 @@ pub fn look_review(
         critic_verdict: input.critic_verdict,
         created: Local::now().to_rfc3339(),
         path: relative_path,
+        annotations: Vec::new(),
     };
     let content = serde_json::to_string_pretty(&review)
         .map_err(|error| LiteError::Invalid(format!("cannot encode review: {error}")))?
@@ -282,7 +451,9 @@ mod tests {
 
     use tempfile::TempDir;
 
-    use super::{look_review, LookReviewInput, LookShot};
+    use super::{
+        add_look_annotation, look_review, request_look_changes, LookReviewInput, LookShot,
+    };
     use crate::lite::{task_add_with_kind, task_set_with_review, TaskKind, TaskState};
 
     fn workspace() -> TempDir {
@@ -337,6 +508,48 @@ mod tests {
         assert!(stored.contains("\"milestone_id\": \"M-01\""));
         let log = fs::read_to_string(dir.path().join(".lmbrain-lite/LOG.md")).unwrap();
         assert!(log.contains("look-review"));
+    }
+
+    #[test]
+    fn annotations_stay_with_the_review_and_become_change_tasks() {
+        let dir = workspace();
+        task_add_with_kind(
+            dir.path(),
+            "M-01",
+            "Roof detail",
+            Some(TaskKind::Look),
+            "lead",
+        )
+        .unwrap();
+        let review = look_review(dir.path(), input()).unwrap();
+        let annotated = add_look_annotation(
+            dir.path(),
+            &review.review_id,
+            "front",
+            250,
+            750,
+            "Keep the roof detail",
+        )
+        .unwrap();
+        assert_eq!(annotated.annotations[0].id, "A-01");
+        task_set_with_review(
+            dir.path(),
+            "M-01",
+            "T-01",
+            TaskState::Done,
+            None,
+            "lead",
+            Some(&review.review_id),
+        )
+        .unwrap();
+        crate::lite::milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+        let milestone = request_look_changes(dir.path(), "M-01").unwrap();
+        assert_eq!(milestone.status, "active");
+        assert_eq!(milestone.tasks.len(), 2);
+        assert!(milestone.tasks[1]
+            .title
+            .contains("front.png at 25.000%, 75.000%"));
+        assert!(milestone.tasks[1].title.contains("Keep the roof detail"));
     }
 
     #[test]

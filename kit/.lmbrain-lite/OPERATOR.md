@@ -38,6 +38,7 @@ The lead examines the result before it sets the task. In the log, the lines of a
   - On a different machine, the local paths can be unavailable.
 - **Code analysis**: the size of the code, its areas, its growth through the milestones, and its risk. The lead keeps the data in `codebase/`, and each completed milestone adds one snapshot.
 - **Environment**: the toolchain, the Code Index and the harness manifest. Each tool has a tile: Claude Code, Codex, tokensave, git and the manifest. A tile that is not ready tells what makes it ready.
+- **Visual review**: gamedev captures, references and critic records. Compare pictures, add pins with notes, approve the look or request changes. Pulse shows the milestones that wait for your verdict.
 
 All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository. Then the status moves with the code.
 
@@ -74,6 +75,6 @@ The MCP page shows a live map: one node for each host, linked to the `lmbrain-li
 ## Safety model
 
 - The app does not start agents. You start the lead in your own terminal.
-- The app edits milestone files only for the approve action and the order action.
+- The app edits milestone files only for approval, order and visual-review verdicts. It stores operator annotations in the visual review records.
 - The app makes `ROADMAP.md`. Do not edit it: the next tool call writes it again.
 - Agent hosts manage their own authentication and payments. LMBrain Lite keeps no credentials in the kit.
