@@ -105,6 +105,8 @@ export interface MilestoneCardProps {
   onConfirmApprove: () => void;
   onCancelApprove: () => void;
   onOpenCode: (milestone: string) => void;
+  onApproveLook?: () => void;
+  onRequestLookChanges?: () => void;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
@@ -174,6 +176,12 @@ export function MilestoneCard(props: MilestoneCardProps) {
             <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onAskApprove}>
               Approve
             </button>
+          )}
+          {props.onApproveLook && props.onRequestLookChanges && (
+            <>
+              <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} onClick={props.onRequestLookChanges}>Request changes</button>
+              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onApproveLook}>Approve the look</button>
+            </>
           )}
           {canReorder && (
             <>

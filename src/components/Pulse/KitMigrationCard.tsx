@@ -16,15 +16,27 @@ const NEEDS_ATTENTION = new Set([
   "project-newer-than-app",
 ]);
 
+function supportsGamedevConversion(version: string | null | undefined): boolean {
+  const parts = version?.split(".").map((part) => Number(part));
+  return Boolean(parts?.length === 3 && parts.every(Number.isFinite) && (parts[0]! > 1 || (parts[0] === 1 && parts[1]! >= 2)));
+}
+
+function conversionDismissedKey(path: string): string {
+  return `lmbrain-lite.gamedev-conversion-dismissed:${path}`;
+}
+
+
 export function KitMigrationCard() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const workspace = state.currentWorkspace;
   const status = workspace?.kit_migration_status ?? "";
   const projectVersion = workspace?.project_kit_version || workspace?.kit_version;
+  const [dismissed, setDismissed] = useState(() => Boolean(workspace && localStorage.getItem(conversionDismissedKey(workspace.path))));
   const canConvert =
     Boolean(workspace) &&
+    !dismissed &&
     status === "up-to-date" &&
-    projectVersion === "1.2.0" &&
+    supportsGamedevConversion(projectVersion) &&
     (workspace?.profile ?? "standard") === "standard";
   const relevant = canConvert || (Boolean(workspace) && NEEDS_ATTENTION.has(status));
   const behind = status === "migration-available" || status === "migration-guidance-missing";
@@ -149,6 +161,14 @@ export function KitMigrationCard() {
           <Icon name="content_copy" size={13} />
           {canConvert ? "Convert to the gamedev kit" : "Copy migration prompt"}
         </button>
+        {canConvert && (
+          <button type="button" className="lt-btn lt-btn--ghost" onClick={() => {
+            localStorage.setItem(conversionDismissedKey(workspace.path), "true");
+            setDismissed(true);
+          }}>
+            Not a game project
+          </button>
+        )}
         {lossless && !confirming && (
           <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setConfirming(true)}>
             Migrate now

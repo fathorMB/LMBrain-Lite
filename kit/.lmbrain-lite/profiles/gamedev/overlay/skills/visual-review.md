@@ -40,6 +40,6 @@ Capture frame strips or a video of a pan and a zoom. Examine changes between fra
 
 ## 7. Record the review
 
-Call `lite_look_review` with the milestone, task, shot ids and capture paths, references, result of each checklist class, defects and triage, motion, items not verified and critic verdict. Always state what was not verified.
+Call `lite_look_review` with the milestone, task, shot ids and capture paths, references, result of each checklist class, defects and triage, motion, items not verified and critic verdict. Set `reference` on each shot to its matching reference path when a review has more than one shot. Always state what was not verified.
 
 The tool returns a `review_id` and writes one log line. Only the lead can close the task with `lite_task_set`, state `done`, and that `review_id`. A sub-agent cannot close the task.

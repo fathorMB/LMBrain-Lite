@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { approveLook, requestLookChanges } from "../../lib/commands";
 import type { Milestone } from "../../types";
 import { AnimatedNumber, CHIP_ALL, ChipFilter, EmptyState, SegmentBar, Skeleton, statusColor } from "../Viz";
 import { Icon } from "../Shared/Icon";
@@ -16,7 +17,7 @@ import "./roadmap.css";
 const GLOW_MS = 1800;
 
 export function RoadmapView() {
-  const { state, approveMilestone, reorderMilestones, navigateTo, showToast } = useWorkspace();
+  const { state, approveMilestone, reorderMilestones, navigateTo, showToast, refreshWorkspaceData } = useWorkspace();
   const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
   const history = useRoadmapHistory(roadmap);
@@ -102,6 +103,20 @@ export function RoadmapView() {
       setConfirming(null);
       setGlow(id);
       showToast(`${id} approved. The lead can start it.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reviewVerdict = async (id: string, accept: boolean) => {
+    setBusy(id);
+    try {
+      if (accept) await approveLook(id);
+      else await requestLookChanges(id);
+      showToast(accept ? `${id} approved.` : `${id} returned to the lead.`);
+      await refreshWorkspaceData();
+    } catch (reason) {
+      showToast(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(null);
     }
@@ -214,6 +229,8 @@ export function RoadmapView() {
                     setCodeAnalysisTarget(milestone);
                     navigateTo("code-analysis");
                   }}
+                  onApproveLook={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => void reviewVerdict(m.id, true) : undefined}
+                  onRequestLookChanges={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => void reviewVerdict(m.id, false) : undefined}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", m.id);

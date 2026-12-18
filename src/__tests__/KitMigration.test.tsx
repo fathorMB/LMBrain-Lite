@@ -171,6 +171,7 @@ describe("Pulse kit migration card", () => {
     vi.mocked(previewKitMigration).mockReset().mockResolvedValue(preview);
     vi.mocked(migrateKit).mockReset();
     workspace.showToast.mockReset();
+    localStorage.clear();
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
@@ -202,6 +203,18 @@ describe("Pulse kit migration card", () => {
       bundled_kit_version: "1.2.0",
       profile: "gamedev",
     });
+    const { container } = render(<KitMigrationCard />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("offers conversion after 1.2.0 and remembers a non-game project", () => {
+    setWorkspace("up-to-date", {
+      kit_version: "1.2.1", project_kit_version: "1.2.1", bundled_kit_version: "1.2.1", profile: "standard",
+    });
+    const { unmount } = render(<KitMigrationCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Not a game project" }));
+    expect(screen.queryByRole("button", { name: /Convert to the gamedev kit/ })).toBeNull();
+    unmount();
     const { container } = render(<KitMigrationCard />);
     expect(container).toBeEmptyDOMElement();
   });

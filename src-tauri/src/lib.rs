@@ -423,8 +423,15 @@ fn add_look_annotation(
 #[tauri::command(async)]
 fn approve_look(state: State<'_, AppState>, milestone_id: String) -> Result<Milestone, String> {
     let root = workspace_root(&state)?;
-    lmbrain_core::milestone_set_status(root, &milestone_id, "done", "operator", None)
-        .map_err(|error| error.to_string())
+    let milestone =
+        lmbrain_core::milestone_set_status(&root, &milestone_id, "done", "operator", None)
+            .map_err(|error| error.to_string())?;
+    // A failed snapshot must not undo the operator verdict. The current view
+    // can request it again after the cause is corrected.
+    if let Err(error) = lmbrain_core::code_snapshot(&root, Some(&milestone_id), "operator") {
+        eprintln!("The milestone is done, but the code snapshot failed: {error}");
+    }
+    Ok(milestone)
 }
 
 #[tauri::command(async)]

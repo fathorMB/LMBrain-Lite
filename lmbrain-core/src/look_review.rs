@@ -18,6 +18,9 @@ pub const LOOK_REVIEWS_DIR: &str = ".lmbrain-lite/look/reviews";
 pub struct LookShot {
     pub id: String,
     pub path: String,
+    /// The reference that belongs to this shot, not to a list position.
+    #[serde(default)]
+    pub reference: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -40,7 +43,12 @@ pub struct LookReviewInput {
     pub motion: String,
     pub not_verified: Vec<String>,
     pub critic_verdict: String,
+    #[serde(default = "default_review_author")]
     pub by: String,
+}
+
+fn default_review_author() -> String {
+    "lead".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -53,6 +61,9 @@ pub struct LookAnnotation {
     pub y: u16,
     pub note: String,
     pub created: String,
+    /// The task made from this note. A used note never makes a second task.
+    #[serde(default)]
+    pub task_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -77,8 +88,8 @@ pub struct LookReview {
 pub struct VisualReviewData {
     pub reviews: Vec<LookReview>,
     pub milestones: Vec<crate::lite::MilestoneSummary>,
-    /// Approved capture paths by milestone.
-    pub approved: BTreeMap<String, Vec<String>>,
+    /// Approved capture paths by milestone and shot id.
+    pub approved: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 pub fn list_visual_reviews(root: impl AsRef<Path>) -> Result<VisualReviewData, LiteError> {
@@ -99,32 +110,26 @@ pub fn list_visual_reviews(root: impl AsRef<Path>) -> Result<VisualReviewData, L
     }
     reviews.sort_by(|left, right| right.created.cmp(&left.created));
     let roadmap = read_roadmap(root);
-    let approved_root = root.join(LOOK_APPROVED_DIR);
-    let mut approved = BTreeMap::new();
-    if approved_root.is_dir() {
-        for entry in fs::read_dir(approved_root)? {
-            let path = entry?.path();
-            if !path.is_dir() {
-                continue;
+    let mut approved: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    // Reviews are newest first: an older round must not replace its shot.
+    for review in &reviews {
+        for shot in &review.shots {
+            let file_name = Path::new(&shot.path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            let path = format!(
+                "{LOOK_APPROVED_DIR}/{}/{}",
+                review.milestone_id,
+                approved_capture_name(&review.review_id, &shot.id, file_name)
+            );
+            if root.join(&path).is_file() {
+                approved
+                    .entry(review.milestone_id.clone())
+                    .or_default()
+                    .entry(shot.id.clone())
+                    .or_insert(path);
             }
-            let Some(id) = path.file_name().and_then(|name| name.to_str()) else {
-                continue;
-            };
-            let mut captures = Vec::new();
-            for capture in fs::read_dir(&path)? {
-                let capture = capture?.path();
-                if capture.is_file() {
-                    captures.push(format!(
-                        "{LOOK_APPROVED_DIR}/{id}/{}",
-                        capture
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .unwrap_or_default()
-                    ));
-                }
-            }
-            captures.sort();
-            approved.insert(id.to_string(), captures);
         }
     }
     Ok(VisualReviewData {
@@ -171,6 +176,7 @@ pub fn add_look_annotation(
         y,
         note: note.trim().to_string(),
         created: Local::now().to_rfc3339(),
+        task_id: None,
     });
     atomic_write(
         &path,
@@ -187,44 +193,59 @@ pub fn request_look_changes(
     milestone_id: &str,
 ) -> Result<crate::lite::Milestone, LiteError> {
     let root = root.as_ref();
-    let data = list_visual_reviews(root)?;
-    let notes: Vec<String> = data
-        .reviews
-        .iter()
-        .filter(|review| review.milestone_id == milestone_id)
-        .flat_map(|review| {
-            review
-                .annotations
-                .iter()
-                .map(move |annotation| (review, annotation))
-        })
-        .map(|(review, annotation)| {
+    let mut data = list_visual_reviews(root)?;
+    let mut pending = Vec::new();
+    for review in &data.reviews {
+        if review.milestone_id != milestone_id {
+            continue;
+        }
+        for (index, annotation) in review.annotations.iter().enumerate() {
+            if annotation.task_id.is_some() {
+                continue;
+            }
             let path = review
                 .shots
                 .iter()
                 .find(|shot| shot.id == annotation.shot_id)
                 .map(|shot| shot.path.as_str())
                 .unwrap_or("unknown shot");
-            format!(
-                "{} {} at {}.{:03}%, {}.{:03}%: {}",
+            let note = format!(
+                "{} {} at {:.1}%, {:.1}%: {}",
                 annotation.id,
                 path,
-                annotation.x / 10,
-                annotation.x % 10,
-                annotation.y / 10,
-                annotation.y % 10,
+                f64::from(annotation.x) / 10.0,
+                f64::from(annotation.y) / 10.0,
                 annotation.note
-            )
-        })
-        .collect();
-    crate::lite::milestone_set_status_with_notes(
+            );
+            pending.push((review.review_id.clone(), index, note));
+        }
+    }
+    let notes: Vec<String> = pending.iter().map(|(_, _, note)| note.clone()).collect();
+    let milestone = crate::lite::milestone_set_status_with_notes(
         root,
         milestone_id,
         "active",
         "operator",
         None,
         &notes,
-    )
+    )?;
+    let new_tasks = &milestone.tasks[milestone.tasks.len() - pending.len()..];
+    for ((review_id, index, _), task) in pending.into_iter().zip(new_tasks) {
+        let review = data
+            .reviews
+            .iter_mut()
+            .find(|review| review.review_id == review_id)
+            .ok_or_else(|| LiteError::NotFound(format!("look review {review_id}")))?;
+        review.annotations[index].task_id = Some(task.id.clone());
+        let path = root.join(&review.path);
+        atomic_write(
+            &path,
+            &(serde_json::to_string_pretty(review)
+                .map_err(|error| LiteError::Invalid(format!("cannot encode review: {error}")))?
+                + "\n"),
+        )?;
+    }
+    Ok(milestone)
 }
 
 fn required(value: &str, name: &str) -> Result<(), LiteError> {
@@ -288,6 +309,9 @@ pub fn look_review(
             return Err(LiteError::Invalid("shot ids must be unique".into()));
         }
         validate_file(&guard, &shot.path, "shot path")?;
+        if let Some(reference) = &shot.reference {
+            validate_file(&guard, reference, "shot reference")?;
+        }
     }
     for reference in &input.references {
         validate_file(&guard, reference, "reference path")?;
@@ -356,6 +380,20 @@ pub fn look_review(
 
 pub const LOOK_APPROVED_DIR: &str = ".lmbrain-lite/look/approved";
 
+fn approved_capture_name(review_id: &str, shot_id: &str, file_name: &str) -> String {
+    let safe_shot: String = shot_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("{review_id}-{safe_shot}-{file_name}")
+}
+
 /// Preserve the captures of a milestone when the operator accepts its review.
 pub(crate) fn approve_captures(root: &Path, milestone_id: &str) -> Result<Vec<String>, LiteError> {
     let reviews_path = root.join(LOOK_REVIEWS_DIR);
@@ -374,10 +412,14 @@ pub(crate) fn approve_captures(root: &Path, milestone_id: &str) -> Result<Vec<St
         }
     }
     reviews.sort_by(|a, b| a.review_id.cmp(&b.review_id));
+    let mut latest_by_task = BTreeMap::new();
+    for review in reviews {
+        latest_by_task.insert(review.task_id.clone(), review);
+    }
     let guard = PathGuard::new(root)?;
     let destination = root.join(LOOK_APPROVED_DIR).join(milestone_id);
     let mut copies = Vec::new();
-    for review in reviews {
+    for review in latest_by_task.into_values() {
         for shot in review.shots {
             validate_file(&guard, &shot.path, "shot path")?;
             let source = guard.resolve_existing(Path::new(&shot.path))?;
@@ -385,18 +427,7 @@ pub(crate) fn approve_captures(root: &Path, milestone_id: &str) -> Result<Vec<St
                 .file_name()
                 .and_then(|name| name.to_str())
                 .ok_or_else(|| LiteError::Invalid("shot path must have a file name".into()))?;
-            let safe_shot: String = shot
-                .id
-                .chars()
-                .map(|character| {
-                    if character.is_ascii_alphanumeric() || character == '-' {
-                        character
-                    } else {
-                        '-'
-                    }
-                })
-                .collect();
-            let name = format!("{}-{safe_shot}-{file_name}", review.review_id);
+            let name = approved_capture_name(&review.review_id, &shot.id, file_name);
             let target = destination.join(&name);
             if target.exists() && fs::read(&target)? != fs::read(&source)? {
                 return Err(LiteError::Invalid(format!(
@@ -480,6 +511,7 @@ mod tests {
             shots: vec![LookShot {
                 id: "front".into(),
                 path: ".lmbrain-lite/look/captures/M-01/front.png".into(),
+                reference: Some(".lmbrain-lite/look/references/target.png".into()),
             }],
             references: vec![".lmbrain-lite/look/references/target.png".into()],
             checklist: BTreeMap::from([("scale".into(), "no defect found".into())]),
@@ -508,6 +540,17 @@ mod tests {
         assert!(stored.contains("\"milestone_id\": \"M-01\""));
         let log = fs::read_to_string(dir.path().join(".lmbrain-lite/LOG.md")).unwrap();
         assert!(log.contains("look-review"));
+    }
+
+    #[test]
+    fn review_input_defaults_the_author_to_lead() {
+        let input: LookReviewInput = serde_json::from_value(serde_json::json!({
+            "milestone_id": "M-01", "task_id": "T-01", "shots": [],
+            "references": [], "checklist": {}, "defects": [],
+            "motion": "verified", "not_verified": [], "critic_verdict": "none"
+        }))
+        .unwrap();
+        assert_eq!(input.by, "lead");
     }
 
     #[test]
@@ -548,8 +591,16 @@ mod tests {
         assert_eq!(milestone.tasks.len(), 2);
         assert!(milestone.tasks[1]
             .title
-            .contains("front.png at 25.000%, 75.000%"));
+            .contains("front.png at 25.0%, 75.0%"));
         assert!(milestone.tasks[1].title.contains("Keep the roof detail"));
+        let second = look_review(dir.path(), input()).unwrap();
+        add_look_annotation(dir.path(), &second.review_id, "front", 255, 755, "New note").unwrap();
+        crate::lite::task_set(dir.path(), "M-01", "T-02", TaskState::Done, None, "lead").unwrap();
+        crate::lite::milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+        let second_round = request_look_changes(dir.path(), "M-01").unwrap();
+        assert_eq!(second_round.tasks.len(), 3);
+        assert!(second_round.tasks[2].title.contains("25.5%, 75.5%"));
+        assert!(!second_round.tasks[2].title.contains("Keep the roof detail"));
     }
 
     #[test]
@@ -636,7 +687,7 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(captures.len(), 2);
+        assert_eq!(captures.len(), 1);
         assert!(captures
             .iter()
             .all(|name| name.ends_with("-front-front.png")));

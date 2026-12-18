@@ -294,14 +294,19 @@ export function installMockIpc() {
       case "get_visual_reviews": return visualData;
       case "add_look_annotation": {
         const review = visualData.reviews.find((item) => item.review_id === a.reviewId)!;
-        review.annotations.push({ id: `A-${String(review.annotations.length + 1).padStart(2, "0")}`, shot_id: String(a.shotId), x: Number(a.x), y: Number(a.y), note: String(a.note), created: new Date().toISOString() });
+        review.annotations.push({ id: `A-${String(review.annotations.length + 1).padStart(2, "0")}`, shot_id: String(a.shotId), x: Number(a.x), y: Number(a.y), note: String(a.note), created: new Date().toISOString(), task_id: null });
         return review;
       }
       case "approve_look": case "request_look_changes": {
         const m = milestones.find((item) => item.id === a.milestoneId)!;
         m.status = cmd === "approve_look" ? "done" : "active";
+        if (cmd === "request_look_changes") {
+          visualData.reviews.forEach((review) => review.annotations.forEach((annotation) => {
+            if (review.milestone_id === m.id && annotation.task_id === null) annotation.task_id = `T-${String(m.total + 1).padStart(2, "0")}`;
+          }));
+        }
         visualData.milestones = visualData.milestones.map((item) => item.id === m.id ? { ...item, status: m.status } : item);
-        if (cmd === "approve_look") visualData.approved[m.id] = [".lmbrain-lite/look/approved/M-06/approved.svg"];
+        if (cmd === "approve_look") visualData.approved[m.id] = { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" };
         return m;
       }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }

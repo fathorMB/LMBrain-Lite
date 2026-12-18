@@ -3,7 +3,6 @@ import { getVisualReviews } from "../../lib/commands";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { Card, Eyebrow } from "../Shared/Card";
 import { Icon } from "../Shared/Icon";
-import "./kitMigration.css";
 
 export function VisualReviewCard() {
   const { state, navigateTo } = useWorkspace();
@@ -34,7 +33,7 @@ export function VisualReviewCard() {
   return (
     <Card accent>
       <Eyebrow>Waiting for your review</Eyebrow>
-      <p className="lt-kitmig-summary">
+      <p>
         {waiting.map((milestone) => `${milestone.id} · ${milestone.title}`).join(", ")}<br />
         {defects} open defect{defects === 1 ? "" : "s"} recorded.
       </p>

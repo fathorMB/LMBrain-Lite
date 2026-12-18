@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../../lib/commands";
 import { lookImageUrl } from "../../lib/lookImage";
-import type { LookReview } from "../../types";
+import type { LookReview, VisualReviewData } from "../../types";
 import { useWorkspace } from "../../hooks/useWorkspace";
-import { EmptyState } from "../Viz";
+import { ChipFilter, EmptyState, Skeleton } from "../Viz";
 import { Icon } from "../Shared/Icon";
 import "./visualReview.css";
 
@@ -17,7 +17,7 @@ export function VisualReviewView() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const [reviews, setReviews] = useState<LookReview[] | null>(null);
   const [milestones, setMilestones] = useState<Array<{ id: string; title: string; status: string }>>([]);
-  const [approved, setApproved] = useState<Record<string, string[] | undefined>>({});
+  const [approved, setApproved] = useState<VisualReviewData["approved"]>({});
   const [milestoneId, setMilestoneId] = useState("");
   const [reviewId, setReviewId] = useState("");
   const [shotId, setShotId] = useState("");
@@ -70,12 +70,11 @@ export function VisualReviewView() {
   const review = milestoneReviews.find((item) => item.review_id === reviewId) ?? milestoneReviews[0] ?? null;
   const shot = review?.shots.find((item) => item.id === shotId) ?? review?.shots[0] ?? null;
   const milestone = milestones.find((item) => item.id === milestoneId);
-  const shotIndex = review && shot ? review.shots.findIndex((item) => item.id === shot.id) : 0;
-  const reference = review?.references[shotIndex] ?? review?.references[0] ?? null;
+  const reference = shot?.reference ?? (review?.references.length === 1 ? review.references[0] : null);
   const previous = review && shot
     ? (reviews ?? []).find((item) => item.milestone_id === review.milestone_id && item.created < review.created && item.shots.some((candidate) => candidate.id === shot.id))?.shots.find((candidate) => candidate.id === shot.id)?.path ?? null
     : null;
-  const approvedPath = milestoneId ? approved[milestoneId]?.[shotIndex] ?? approved[milestoneId]?.[0] ?? null : null;
+  const approvedPath = milestoneId && shot ? approved[milestoneId]?.[shot.id] ?? null : null;
   const annotations = review?.annotations.filter((item) => item.shot_id === shot?.id) ?? [];
 
   useEffect(() => {
@@ -135,11 +134,7 @@ export function VisualReviewView() {
   return (
     <div className="lt-vr">
       <header className="lt-vr-head">
-        <div>
-          <div className="lt-eyebrow">Gamedev</div>
-          <h1>Visual review</h1>
-          <p>Compare each capture with its reference and record the operator decision.</p>
-        </div>
+        <p className="lt-dim">Compare each capture with its reference and record the operator decision.</p>
         {milestone?.status === "review" && (
           <div className="lt-vr-verdict" role="group" aria-label="Operator verdict">
             <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} onClick={() => void verdict(false)}>Request changes</button>
@@ -164,12 +159,10 @@ export function VisualReviewView() {
             {review?.shots.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
           </select>
         </label>
-        <div className="lt-vr-modes" role="group" aria-label="Compare mode">
-          {(["side", "slider", "loupe"] as const).map((value) => <button key={value} type="button" className="lt-btn lt-btn--ghost" aria-pressed={mode === value} onClick={() => setMode(value)}>{value === "side" ? "Side by side" : value === "slider" ? "Slider" : "Native loupe"}</button>)}
-        </div>
+        <ChipFilter className="lt-vr-modes" label="Compare mode" hideLabel value={mode} onChange={(value) => setMode(value as CompareMode)} options={[{ value: "side", label: "Side by side" }, { value: "slider", label: "Slider" }, { value: "loupe", label: "Native loupe" }]} />
       </div>
 
-      {error ? <div className="lt-critbox" role="alert">{error}</div> : reviews === null ? <p>Loading visual reviews…</p> : !review || !shot ? (
+      {error ? <div className="lt-critbox" role="alert">{error}</div> : reviews === null ? <Skeleton variant="block" height={340} label="Loading visual reviews" /> : !review || !shot ? (
         <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here." />
       ) : (
         <>

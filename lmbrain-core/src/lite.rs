@@ -1375,7 +1375,7 @@ pub fn milestone_set_status_with_notes(
                     }
                 }
             }
-            document.body = lines.join("\n") + "\n";
+            document.body = lines.join(document.newline) + document.newline;
             review_tasks.push(task);
         }
     }
@@ -1542,7 +1542,7 @@ pub fn task_add_with_kind(
             }
         }
     }
-    document.body = lines.join("\n") + "\n";
+    document.body = lines.join(document.newline) + document.newline;
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
     append_log_line(
@@ -1789,7 +1789,7 @@ pub fn task_set_with_review(
     };
     let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
     lines[existing.line] = render_task_line(&updated);
-    document.body = lines.join("\n") + "\n";
+    document.body = lines.join(document.newline) + document.newline;
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
     let message = match (&state, reason.as_deref()) {
@@ -1942,7 +1942,7 @@ pub fn milestone_update(
             });
             changed.push(task.id.clone());
         }
-        document.body = lines.join("\n") + "\n";
+        document.body = lines.join(document.newline) + document.newline;
     }
     if let Some(outcome) = outcome {
         document.body = replace_outcome(&document.body, outcome);
@@ -2224,6 +2224,11 @@ mod tests {
                 .to_string()
                 .contains("operator")
         );
+        let milestone_path = dir.path().join(KIT_DIR).join("milestones/M-01.md");
+        let crlf = fs::read_to_string(&milestone_path)
+            .unwrap()
+            .replace('\n', "\r\n");
+        fs::write(&milestone_path, crlf).unwrap();
         let reopened = milestone_set_status_with_notes(
             dir.path(),
             "M-01",
@@ -2238,6 +2243,8 @@ mod tests {
         .unwrap();
         assert_eq!(reopened.tasks.len(), 3);
         assert_eq!(reopened.tasks[1].title, "Fix the first view.");
+        let stored = fs::read_to_string(&milestone_path).unwrap();
+        assert!(!stored.replace("\r\n", "").contains('\n'));
         let log = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
         assert!(log.matches("operator review").count() >= 2);
     }
