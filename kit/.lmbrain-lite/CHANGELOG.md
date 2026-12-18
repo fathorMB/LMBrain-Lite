@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.2.0 — unreleased
 
 - The kit version matches LMBrain Lite 1.2.0.
+- Milestone files accept different line endings in the frontmatter and body. The digest reports `mixed-line-endings` as a warning (#68).
 
 ## 1.1.0 — 2026-12-04
 

@@ -5,6 +5,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ## 1.2.0 — unreleased
 
 - The app, the sidecar, and the kit use version 1.2.0.
+- **Milestones.** Mixed LF and CRLF line endings no longer make a milestone malformed. The digest reports `mixed-line-endings` as a warning, and governed writes keep the body line endings (#68).
 
 ## 1.1.0 — 2026-12-04
 

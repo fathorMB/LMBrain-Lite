@@ -29,7 +29,7 @@ pub struct Document {
 impl Document {
     pub fn parse(source: &str) -> Result<Self, FrontmatterError> {
         let newline = detect_newline(source);
-        let (frontmatter, body) = split_frontmatter(source, newline)?;
+        let (frontmatter, body) = split_frontmatter(source)?;
         let fields = parse_mapping(&frontmatter)?;
 
         Ok(Self {
@@ -267,7 +267,7 @@ pub fn repair_duplicate_top_level_keys(
     source: &str,
 ) -> Result<DuplicateKeyRepair, FrontmatterError> {
     let newline = detect_newline(source);
-    let (frontmatter, body) = split_frontmatter(source, newline)?;
+    let (frontmatter, body) = split_frontmatter(source)?;
     let lines: Vec<&str> = frontmatter.lines().collect();
 
     // Segment the frontmatter into top-level blocks: a key line plus every
@@ -414,32 +414,52 @@ pub fn repair_duplicate_top_level_keys(
 }
 
 fn detect_newline(source: &str) -> &'static str {
-    if source.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
+    match source.find('\n') {
+        Some(index) if index > 0 && source.as_bytes()[index - 1] == b'\r' => "\r\n",
+        _ => "\n",
     }
 }
 
-fn split_frontmatter(
-    source: &str,
-    newline: &'static str,
-) -> Result<(String, String), FrontmatterError> {
+/// Reports files that contain both CRLF and LF line endings. The parser keeps
+/// the source usable; callers can surface this condition as a warning.
+pub fn has_mixed_line_endings(source: &str) -> bool {
+    let has_crlf = source.contains("\r\n");
+    let has_lf = source.as_bytes().iter().enumerate().any(|(index, byte)| {
+        *byte == b'\n' && (index == 0 || source.as_bytes()[index - 1] != b'\r')
+    });
+    has_crlf && has_lf
+}
+
+fn split_frontmatter(source: &str) -> Result<(String, String), FrontmatterError> {
     if !source.starts_with("---") {
         return Err(FrontmatterError::Malformed);
     }
 
-    let marker = format!("{newline}---");
-    let end = source[3..].find(&marker).ok_or_else(|| {
-        FrontmatterError::Invalid(
-            "Unclosed frontmatter: opening `---` has no matching closing `---`".into(),
-        )
-    })? + 3;
-    let after = end + marker.len();
+    let mut line_start = 0usize;
+    for line in source.split_inclusive('\n') {
+        let content = line.strip_suffix('\n').unwrap_or(line);
+        let content = content.strip_suffix('\r').unwrap_or(content);
+        if line_start > 0 && content == "---" {
+            let mut frontmatter_end = line_start;
+            if source[..frontmatter_end].ends_with('\n') {
+                frontmatter_end -= 1;
+                if source[..frontmatter_end].ends_with('\r') {
+                    frontmatter_end -= 1;
+                }
+            }
+            let after = line_start + line.len();
+            return Ok((
+                source[3..frontmatter_end]
+                    .trim_start_matches(['\r', '\n'])
+                    .to_string(),
+                source[after..].trim_start_matches(['\r', '\n']).to_string(),
+            ));
+        }
+        line_start += line.len();
+    }
 
-    Ok((
-        source[3..end].trim_start_matches(['\r', '\n']).to_string(),
-        source[after..].trim_start_matches(['\r', '\n']).to_string(),
+    Err(FrontmatterError::Invalid(
+        "Unclosed frontmatter: opening `---` has no matching closing `---`".into(),
     ))
 }
 
@@ -808,6 +828,42 @@ mod tests {
                 &[("id".into(), Value::String("EVENT-001".into()))]
             )
             .is_err());
+    }
+
+    #[test]
+    fn mixed_line_endings_parse_and_roundtrip_without_body_changes() {
+        let cases = [
+            (
+                "---\nid: M-01\nstatus: done\n---\n## Outcome\r\nDone.\n",
+                "\n",
+                "## Outcome\r\nDone.\n",
+            ),
+            (
+                "---\r\nid: M-01\r\nstatus: done\r\n---\r\n## Outcome\nDone.\r\n",
+                "\r\n",
+                "## Outcome\nDone.\r\n",
+            ),
+        ];
+        for (source, newline, body) in cases {
+            let document = Document::parse(source).unwrap();
+            assert_eq!(document.value("status").as_deref(), Some("done"));
+            assert_eq!(document.newline, newline);
+            assert_eq!(document.body, body);
+            assert_eq!(document.render(), source);
+            assert!(has_mixed_line_endings(source));
+        }
+    }
+
+    #[test]
+    fn uniform_line_endings_still_roundtrip_exactly() {
+        for source in [
+            "---\nid: M-01\nstatus: done\n---\n## Outcome\nDone.\n",
+            "---\r\nid: M-01\r\nstatus: done\r\n---\r\n## Outcome\r\nDone.\r\n",
+        ] {
+            let document = Document::parse(source).unwrap();
+            assert_eq!(document.render(), source);
+            assert!(!has_mixed_line_endings(source));
+        }
     }
 
     #[test]
