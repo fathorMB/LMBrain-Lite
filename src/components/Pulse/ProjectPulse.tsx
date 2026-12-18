@@ -36,6 +36,7 @@ export function ProjectPulse() {
     navigateTo("roadmap");
   };
   const proposed = firstProposed(pulse.milestones);
+  const activeMilestones = pulse.active_milestones ?? (pulse.active_milestone ? [pulse.active_milestone] : []);
 
   return (
     <div className="lt-pulse lt-stack">
@@ -71,7 +72,11 @@ export function ProjectPulse() {
       />
 
       <div className="lt-pulse-top">
-        <MilestoneHero milestone={pulse.active_milestone} log={log} onOpenTask={openTask} />
+        <div className="lt-stack">
+          {activeMilestones.length > 0 ? activeMilestones.map((milestone) => (
+            <MilestoneHero key={milestone.id} milestone={milestone} log={log} onOpenTask={openTask} />
+          )) : <MilestoneHero milestone={null} log={log} onOpenTask={openTask} />}
+        </div>
         <div className="lt-pulse-side lt-stagger">
           <NoteCard note={pulse.note} />
           <UpNext queue={upNext(pulse.milestones)} proposed={proposed} onApprove={(id) => void approveMilestone(id)} onOpen={(id) => openTask(id, null)} />

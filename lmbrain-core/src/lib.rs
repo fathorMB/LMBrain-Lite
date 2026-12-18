@@ -41,13 +41,14 @@ pub struct MutationResult {
 }
 
 pub use codebase::{
-    code_history_rebuild, code_metric_set, code_note_set, code_snapshot, compute_snapshot,
-    load_areas, read_code_history, read_code_note, read_code_snapshot, CodeAreaDef, CodeAreaMatrix,
-    CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns, CodeDeadFunction, CodeDependencies,
-    CodeFile, CodeFunction, CodeGit, CodeHealth, CodeHistoryRebuild, CodeHistorySkip,
-    CodeLanguageRow, CodeLanguageShare, CodeMetric, CodeMilestones, CodeNote, CodeNoteFocus,
-    CodeNoteStep, CodePair, CodeQuality, CodeSnapshot, CodeSnapshotHead, CodeSnapshotOutcome,
-    CodeStatusCount, CodeTestCounter, CodeTotals,
+    code_history_rebuild, code_metric_set, code_metric_set_for_milestone, code_note_set,
+    code_snapshot, compute_snapshot, load_areas, read_code_history, read_code_note,
+    read_code_snapshot, CodeAreaDef, CodeAreaMatrix, CodeAreaRow, CodeAreasConfig,
+    CodeCategoryPatterns, CodeDeadFunction, CodeDependencies, CodeFile, CodeFunction, CodeGit,
+    CodeHealth, CodeHistoryRebuild, CodeHistorySkip, CodeLanguageRow, CodeLanguageShare,
+    CodeMetric, CodeMilestones, CodeNote, CodeNoteFocus, CodeNoteStep, CodePair, CodeQuality,
+    CodeSnapshot, CodeSnapshotHead, CodeSnapshotOutcome, CodeStatusCount, CodeTestCounter,
+    CodeTotals,
 };
 pub use diagnostics::{
     build_diagnostics, Diagnostic, DiagnosticFixability, DiagnosticSeverity,

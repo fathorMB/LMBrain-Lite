@@ -16,10 +16,10 @@ use lmbrain_core::harness_environment::{
 use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
-    code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_correct, log_read, look_review, milestone_create, milestone_note_append,
-    milestone_set_status, milestone_update, milestones_reorder, note_set, parse_harness_manifest,
-    read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
+    code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories,
+    load_harness_manifest, log_append, log_correct, log_read, look_review, milestone_create,
+    milestone_note_append, milestone_set_status, milestone_update, milestones_reorder, note_set,
+    parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
     record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add_with_kind,
     task_move, task_set_with_review, CodeNoteStep, DreamCreateInput, HarnessManifestError,
     KitFeedbackInput, KitFeedbackResolutionInput, LookReviewInput, MemoryEvidence,
@@ -239,7 +239,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_status",
         category: "Lite",
-        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
+        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Different sessions can activate different milestones. Park your own active work with active->waiting and a reason; resume with waiting->active. Only `by: operator` may set `approved`.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","status"],
@@ -384,6 +384,7 @@ pub static TOOLS: &[ToolSpec] = &[
             "type":"object",
             "required":["key","label","value"],
             "properties":{
+                "milestone":{"type":"string","description":"M-NN. Required when more than one milestone is active; the metric updates that active snapshot."},
                 "key":{"type":"string","description":"The stable id of the metric: lower-case letters, digits, `_`, `.` and `-`. Example: perf.open_ms"},
                 "label":{"type":"string","description":"The name that the page shows."},
                 "value":{"type":["number","null"],"description":"The figure. null removes the metric."},
@@ -397,8 +398,9 @@ pub static TOOLS: &[ToolSpec] = &[
                 None | Some(Value::Null) => None,
                 Some(value) => Some(value.as_f64().ok_or("value must be a number or null")?),
             };
-            code_metric_set(
+            code_metric_set_for_milestone(
                 root,
+                opt_str(args, "milestone"),
                 req_str(args, "key")?,
                 opt_str(args, "label").unwrap_or_default(),
                 value,

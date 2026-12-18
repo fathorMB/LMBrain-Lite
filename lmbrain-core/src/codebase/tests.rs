@@ -639,6 +639,51 @@ fn a_custom_metric_does_not_change_a_done_milestone() {
 }
 
 #[test]
+fn parallel_active_milestones_need_an_explicit_metric_target() {
+    let dir = workspace();
+    let root = dir.path();
+    let first = milestone(root, "First");
+    let second = milestone(root, "Second");
+    activate(root, &first);
+    activate(root, &second);
+    code_snapshot(root, Some(&first), "lead").unwrap();
+    code_snapshot(root, Some(&second), "lead").unwrap();
+    let error = code_metric_set(
+        root,
+        "perf.fps",
+        "Frame rate",
+        Some(60.0),
+        Some("fps"),
+        "lead",
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("give milestone explicitly"));
+    code_metric_set_for_milestone(
+        root,
+        Some(&first),
+        "perf.fps",
+        "Frame rate",
+        Some(60.0),
+        Some("fps"),
+        "lead",
+    )
+    .unwrap();
+    assert_eq!(
+        read_code_snapshot(root, Some(&first))
+            .unwrap()
+            .unwrap()
+            .metrics[0]
+            .value,
+        60.0
+    );
+    assert!(read_code_snapshot(root, Some(&second))
+        .unwrap()
+        .unwrap()
+        .metrics
+        .is_empty());
+}
+
+#[test]
 fn a_note_is_a_markdown_file_that_reads_back() {
     let dir = workspace();
     let root = dir.path();
