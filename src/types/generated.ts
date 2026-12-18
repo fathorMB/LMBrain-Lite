@@ -15,26 +15,26 @@ export type KitFeedbackNoteStatus = { note_id: string, status: string, resolved_
 
 export type KitFeedbackReport = { schema_version: string, path: string, updated: string, total: number, open: number, resolved: number, counts_by_category: { [key in string]?: number }, counts_by_severity: { [key in string]?: number }, notes: Array<KitFeedbackNote>, resolutions: Array<KitFeedbackResolution>, note_statuses: Array<KitFeedbackNoteStatus>, };
 
-export type KitMigrationItem = { path: string, 
+export type KitMigrationItem = { path: string,
 /**
  * `add` when the project does not have the file, `update` when it differs,
  * `delete` when the kit retired the path.
  */
 action: string, classification: string, description: string, };
 
-export type KitMigrationPreview = { from_version: string, to_version: string, 
+export type KitMigrationPreview = { from_version: string, to_version: string,
 /**
  * Identifies this exact plan. `kit_migrate` refuses a digest it did not
  * produce, so a plan the operator never saw cannot be applied.
  */
-digest: string, items: Array<KitMigrationItem>, 
+digest: string, items: Array<KitMigrationItem>,
 /**
  * Kit-owned files whose content no longer matches what the kit shipped.
  * Realigning them discards a local edit.
  */
 locally_modified: Array<string>, can_migrate: boolean, blocker_reason: string | null, };
 
-export type KitMigrationResult = { previous_version: string, current_version: string, updated_items: Array<string>, 
+export type KitMigrationResult = { previous_version: string, current_version: string, updated_items: Array<string>,
 /**
  * Workspace-relative path of the kit as it was before the migration.
  */
@@ -62,13 +62,59 @@ export type MemoryRememberInput = { repository_path: string, memory_id: string |
 
 export type TaskState = "open" | "done" | "blocked" | "dropped";
 
-export type Task = { id: string, title: string, state: TaskState, reason: string | null, 
+export type TaskKind = "look" | "feel" | "audio";
+
+export type Task = { id: string, title: string, kind?: TaskKind, state: TaskState, reason: string | null,
 /**
  * Zero-based line index inside the milestone body.
  */
 line: number, };
 
-export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number, 
+export type LookShot = { id: string, path: string,
+/**
+ * The reference that belongs to this shot, not to a list position.
+ */
+reference: string | null, };
+
+export type LookDefect = { description: string,
+/**
+ * `fix`, a new task reference, or an acceptance reason.
+ */
+triage: string, };
+
+export type LookAnnotation = { id: string, shot_id: string,
+/**
+ * Horizontal position in thousandths of the picture width.
+ */
+x: number,
+/**
+ * Vertical position in thousandths of the picture height.
+ */
+y: number, note: string, created: string,
+/**
+ * The task made from this note. A used note never makes a second task.
+ */
+task_id: string | null, };
+
+export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
+/**
+ * A result for each checklist class: defects or `no defect found`.
+ */
+checklist: { [key in string]?: string }, defects: Array<LookDefect>,
+/**
+ * `verified` or `operator must judge`, with supporting detail.
+ */
+motion: string, not_verified: Array<string>, critic_verdict: string, by: string, };
+
+export type LookReview = { review_id: string, milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>, checklist: { [key in string]?: string }, defects: Array<LookDefect>, motion: string, not_verified: Array<string>, critic_verdict: string, created: string, path: string, annotations: Array<LookAnnotation>, };
+
+export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<MilestoneSummary>,
+/**
+ * Approved capture paths by milestone and shot id.
+ */
+approved: { [key in string]?: { [key in string]?: string } }, };
+
+export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number,
 /**
  * `done / total`, or `0.0` when there are no tasks.
  */
@@ -76,18 +122,18 @@ progress: number, malformed: boolean, waiting_reason?: string, };
 
 export type MilestoneSummary = { id: string, title: string, status: string, priority: number, total: number, done: number, blocked: number, progress: number, };
 
-export type Roadmap = { title: string, 
+export type Roadmap = { title: string,
 /**
  * Sorted by priority, then id.
  */
 milestones: Array<Milestone>, diagnostics: Array<Diagnostic>, };
 
-export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string, 
+export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string,
 /**
  * The number of the line in LOG.md, from 1. `lite_log` takes it in
  * `corrects`. The numbers do not change, because the log is append-only.
  */
-seq?: number, 
+seq?: number,
 /**
  * The first text of a corrected line. `message` is then the text of the
  * newest correction.
@@ -98,11 +144,11 @@ export type Note = { text: string, by: string | null, updated: string | null, };
 
 export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
 
-export type ProjectDigest = { project: string, kit_version: string, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest, 
+export type ProjectDigest = { project: string, kit_version: string, profile: string, engine: string, focus: Array<string>, profile_files?: Array<string>, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, active_milestones: Array<Milestone>, review_milestones?: Array<Milestone>, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest,
 /**
  * The language contract (0.2.3). Every session reads it first.
  */
-writing_rules: string, 
+writing_rules: string,
 /**
  * When to record kit feedback (#45).
  */
@@ -114,44 +160,44 @@ export type CodeCategoryPatterns = { prod?: Array<string>, spike: Array<string>,
 
 export type CodeTestCounter = { glob: string, pattern: string, };
 
-export type CodeAreasConfig = { schema_version: number, areas: Array<CodeAreaDef>, categories: CodeCategoryPatterns, 
+export type CodeAreasConfig = { schema_version: number, areas: Array<CodeAreaDef>, categories: CodeCategoryPatterns,
 /**
  * More test-file patterns, on top of the general rules.
  */
-test_patterns: Array<string>, test_counters: Array<CodeTestCounter>, 
+test_patterns: Array<string>, test_counters: Array<CodeTestCounter>,
 /**
  * Files that the snapshot does not count.
  */
-exclude: Array<string>, 
+exclude: Array<string>,
 /**
  * A commit with more files than this number is ignored for the change
  * coupling.
  */
 coupling_max_commit_files: number, };
 
-export type CodeTotals = { 
+export type CodeTotals = {
 /**
  * Code lines of the production files, without their inline tests.
  */
-prod_code: number, 
+prod_code: number,
 /**
  * Code lines of the test files and of the inline tests.
  */
-test_code: number, 
+test_code: number,
 /**
  * Comment lines of the production and test files.
  */
-comment_lines: number, blank_lines: number, spike_code: number, tooling_code: number, 
+comment_lines: number, blank_lines: number, spike_code: number, tooling_code: number,
 /**
  * Lines of the documents, without the blank lines.
  */
-docs_lines: number, 
+docs_lines: number,
 /**
  * The production and test files.
  */
 source_files: number, tests: number, };
 
-export type CodeLanguageRow = { language: string, 
+export type CodeLanguageRow = { language: string,
 /**
  * `prod`, `test`, `spike`, `tooling` or `docs`.
  */
@@ -163,27 +209,27 @@ export type CodeAreaRow = { id: string, name: string, description: string, files
 
 export type CodeFunction = { name: string, file: string, line: number, lines: number, cognitive: number, cyclomatic: number, maintainability: number, };
 
-export type CodeFile = { path: string, language: string, 
+export type CodeFile = { path: string, language: string,
 /**
  * `prod` or `test`.
  */
-category: string, area: string | null, 
+category: string, area: string | null,
 /**
  * Code lines that are not test code. 0 for a test file.
  */
-code: number, 
+code: number,
 /**
  * Code lines of a test file, or of the inline tests of a production file.
  */
 test_code: number, comments: number, tests: number, commits?: number, first_commit?: string, last_commit?: string, functions?: number, max_cognitive?: number, max_cyclomatic?: number, top_functions?: Array<CodeFunction>, };
 
-export type CodePair = { a: string, b: string, shared: number, 
+export type CodePair = { a: string, b: string, shared: number,
 /**
  * The shared commits divided by the smaller of the two commit counts.
  */
 strength: number, };
 
-export type CodeGit = { commits: number, 
+export type CodeGit = { commits: number,
 /**
  * Commits that the coupling ignores because they change too many files.
  */
@@ -197,15 +243,15 @@ export type CodeAreaMatrix = { areas: Array<string>, counts: Array<Array<number>
 
 export type CodeQuality = { functions: number, cyclomatic_over_15: number, cognitive_over_30: number, median_maintainability: number | null, dead_functions: number, health: CodeHealth, top_functions: Array<CodeFunction>, dead: Array<CodeDeadFunction>, area_matrix: CodeAreaMatrix | null, };
 
-export type CodeDependencies = { 
+export type CodeDependencies = {
 /**
  * `cargo`, `npm`, `python`, `dotnet` or `go`.
  */
-ecosystem: string, manifests: number, direct: number, 
+ecosystem: string, manifests: number, direct: number,
 /**
  * Development and build dependencies that are not direct dependencies.
  */
-dev: number, 
+dev: number,
 /**
  * The resolved packages of the lock file, if there is one.
  */
@@ -217,15 +263,15 @@ export type CodeMilestones = { statuses: Array<CodeStatusCount>, tasks_total: nu
 
 export type CodeMetric = { key: string, label: string, value: number, unit: string | null, updated: string, by: string, };
 
-export type CodeSnapshot = { schema_version: number, 
+export type CodeSnapshot = { schema_version: number,
 /**
  * `full` or `lines`.
  */
-detail: string, milestone: string | null, commit: string | null, created: string, 
+detail: string, milestone: string | null, commit: string | null, created: string,
 /**
  * The identity of the area map that gave the areas of this snapshot.
  */
-areas_hash: string, unmapped_count: number, 
+areas_hash: string, unmapped_count: number,
 /**
  * Why the snapshot has no quality section.
  */
@@ -233,11 +279,11 @@ quality_missing: string | null, quality_stale?: string, db_modified?: string, tr
 
 export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
 
-export type CodeSnapshotOutcome = { 
+export type CodeSnapshotOutcome = {
 /**
  * The files that the call wrote, relative to the workspace root.
  */
-paths: Array<string>, milestone: string | null, commit: string | null, totals: CodeTotals, unmapped_count: number, 
+paths: Array<string>, milestone: string | null, commit: string | null, totals: CodeTotals, unmapped_count: number,
 /**
  * The first files with no area.
  */
@@ -245,37 +291,37 @@ unmapped: Array<string>, quality_missing: string | null, quality_stale?: string,
 
 export type CodeHistorySkip = { milestone: string, reason: string, };
 
-export type CodeHistoryRebuild = { 
+export type CodeHistoryRebuild = {
 /**
  * Milestones whose snapshot was counted again from their commit.
  */
-rebuilt: Array<string>, 
+rebuilt: Array<string>,
 /**
  * Snapshots whose files got their areas from the current area map.
  */
 remapped: Array<string>, skipped: Array<CodeHistorySkip>, };
 
-export type CodeNoteFocus = { 
+export type CodeNoteFocus = {
 /**
  * `map`, `growth`, `risk`, `structure` or `coupling`.
  */
-chapter: string, 
+chapter: string,
 /**
  * `area`, `language`, `complexity`, `churn` or `tests`.
  */
-lens?: string, area?: string, file?: string, function?: string, 
+lens?: string, area?: string, file?: string, function?: string,
 /**
  * Two file paths.
  */
 pair?: Array<string>, };
 
-export type CodeNoteStep = { title: string, body: string, 
+export type CodeNoteStep = { title: string, body: string,
 /**
  * The figure that the step shows, as a short text.
  */
 figure?: string, focus: CodeNoteFocus, };
 
-export type CodeNote = { 
+export type CodeNote = {
 /**
  * `None` for the note of the current snapshot.
  */
@@ -283,39 +329,39 @@ milestone: string | null, updated: string, by: string, steps: Array<CodeNoteStep
 
 export type EntryOwnership = "absent" | "owned" | "foreign";
 
-export type IndexFacts = { 
+export type IndexFacts = {
 /**
  * `.tokensave/tokensave.db` exists.
  */
-present: boolean, 
+present: boolean,
 /**
  * The default branch from `branch-meta.json`, when it is there.
  */
-default_branch: string | null, 
+default_branch: string | null,
 /**
  * The number of tracked branches in `branch-meta.json`.
  */
-tracked_branches: number, 
+tracked_branches: number,
 /**
  * The size of the main index database in bytes.
  */
-db_bytes: number | null, 
+db_bytes: number | null,
 /**
  * The last change of the main index database, RFC 3339.
  */
-db_modified: string | null, 
+db_modified: string | null,
 /**
  * The number of symbols in the index. `None` when the index cannot be read.
  */
-nodes: number | null, 
+nodes: number | null,
 /**
  * The number of relations between the symbols.
  */
-edges: number | null, 
+edges: number | null,
 /**
  * The number of indexed files.
  */
-files: number | null, 
+files: number | null,
 /**
  * The last change in the working tree, RFC 3339: the newest of the HEAD
  * commit and the files that git reports as changed. The index is fresh
@@ -323,16 +369,16 @@ files: number | null,
  */
 tree_modified: string | null, };
 
-export type CodeIndexSettings = { 
+export type CodeIndexSettings = {
 /**
  * The Code Index is on by default for every workspace.
  */
-enabled: boolean, 
+enabled: boolean,
 /**
  * An absolute path to the tokensave executable. `None` means: look on
  * `PATH`, then in the usual install locations.
  */
-tokensave_bin: string | null, 
+tokensave_bin: string | null,
 /**
  * Canonical roots of the workspaces where the operator turned the Code
  * Index off.
@@ -343,13 +389,13 @@ export type CodeIndexState = "disabled" | "binary-missing" | "binary-outdated" |
 
 export type TokensaveSource = "configured" | "path" | "well-known";
 
-export type TokensaveProbe = { found: boolean, executable: string | null, source: TokensaveSource | null, version: string | null, outdated: boolean, min_version: string, 
+export type TokensaveProbe = { found: boolean, executable: string | null, source: TokensaveSource | null, version: string | null, outdated: boolean, min_version: string,
 /**
  * Why the binary is missing or bad, with the path that the app tried.
  */
 detail: string | null, };
 
-export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null, enabled_globally: boolean, enabled_for_workspace: boolean, binary: TokensaveProbe, index: IndexFacts, 
+export type CodeIndexStatus = { state: CodeIndexState, workspace: string | null, enabled_globally: boolean, enabled_for_workspace: boolean, binary: TokensaveProbe, index: IndexFacts,
 /**
  * The ownership of the `tokensave` entry in the workspace `.mcp.json`.
  */
@@ -359,74 +405,74 @@ export type McpRegistrationState = "registered" | "degraded" | "missing";
 
 export type McpHostFileState = "written" | "failed" | "drifted";
 
-export type McpHostRegistration = { 
+export type McpHostRegistration = {
 /**
  * `claude-code` or `codex`.
  */
-host: string, 
+host: string,
 /**
  * The registration file, relative to the workspace root.
  */
-file: string, state: McpHostFileState, 
+file: string, state: McpHostFileState,
 /**
  * Why the state is not `written`.
  */
 detail: string | null, };
 
-export type McpConnection = { pid: number, 
+export type McpConnection = { pid: number,
 /**
  * `claude-code`, `codex`, or `unknown`.
  */
-host: string, 
+host: string,
 /**
  * The name and version that the client gave in `initialize`.
  */
-client_name: string | null, client_version: string | null, 
+client_name: string | null, client_version: string | null,
 /**
  * Start of the sidecar, in seconds since the Unix epoch.
  */
-started: number, last_tool: string | null, 
+started: number, last_tool: string | null,
 /**
  * Time of the last recorded tool call, in seconds since the Unix epoch.
  */
 last_call: number | null, };
 
-export type McpStatus = { registration: McpRegistrationState, 
+export type McpStatus = { registration: McpRegistrationState,
 /**
  * The command in the two registration files.
  */
-command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>, 
+command: string, command_resolves: boolean, hosts: Array<McpHostRegistration>,
 /**
  * Each registration problem as one sentence, for the tooltip.
  */
 problems: Array<string>, connections: Array<McpConnection>, };
 
-export type McpToolParameter = { name: string, 
+export type McpToolParameter = { name: string,
 /**
  * A short form of the type, for example `string`, `integer 1–200`,
  * `open | done | blocked` or `object[]`.
  */
 kind: string, required: boolean, description: string | null, };
 
-export type KitRelease = { 
+export type KitRelease = {
 /**
  * The version, for example `1.0.0`.
  */
-version: string, 
+version: string,
 /**
  * The date of the heading, for example `2026-11-09`.
  */
-date: string | null, 
+date: string | null,
 /**
  * One Markdown item for each change.
  */
 changes: Array<string>, };
 
-export type McpToolEntry = { name: string, category: string, description: string, 
+export type McpToolEntry = { name: string, category: string, description: string,
 /**
  * The parameters of the input schema: the required ones first, then by name.
  */
-parameters: Array<McpToolParameter>, 
+parameters: Array<McpToolParameter>,
 /**
  * True when the tool writes: each tool that writes accepts `by`.
  */
@@ -434,56 +480,56 @@ writes: boolean, };
 
 export type McpServerWriter = "app" | "operator";
 
-export type McpServerEntry = { name: string, 
+export type McpServerEntry = { name: string,
 /**
  * `claude-code` or `codex`: the host that reads `file`.
  */
-host: string, 
+host: string,
 /**
  * The registration file, relative to the root of the workspace.
  */
-file: string, 
+file: string,
 /**
  * The command, or the URL of a remote server. Empty when the entry has
  * neither.
  */
-command: string, args: Array<string>, written_by: McpServerWriter, 
+command: string, args: Array<string>, written_by: McpServerWriter,
 /**
  * Why the app wrote the entry. `None` for an entry of the operator.
  */
 purpose: string | null, };
 
-export type ActorCount = { 
+export type ActorCount = {
 /**
  * `lead`, `sub`, `operator`, or `other`.
  */
 kind: string, count: number, };
 
-export type ActivityBucket = { 
+export type ActivityBucket = {
 /**
  * `YYYY-MM-DD`.
  */
 day: string, total: number, by_kind: Array<ActorCount>, };
 
-export type ActivitySeries = { 
+export type ActivitySeries = {
 /**
  * One bucket per day that has entries, oldest first.
  */
-buckets: Array<ActivityBucket>, 
+buckets: Array<ActivityBucket>,
 /**
  * Calendar days between the first and the last entry, inclusive.
  */
-span_days: number, 
+span_days: number,
 /**
  * Entries with a parseable timestamp: the denominator of the chart.
  */
-denominator: number, 
+denominator: number,
 /**
  * Enough distinct days to draw; below that the section says so.
  */
 enough: boolean, };
 
-export type MilestoneLeadTime = { id: string, title: string, created: string, done_at: string, days: number, 
+export type MilestoneLeadTime = { id: string, title: string, created: string, done_at: string, days: number,
 /**
  * `logged`: from the `status` entry that set it done. `updated-date`:
  * no such entry, so the milestone's `updated` date stands in (lower
@@ -493,7 +539,7 @@ confidence: string, };
 
 export type Exclusion = { id: string, reason: string, };
 
-export type LeadTimeReport = { milestones: Array<MilestoneLeadTime>, excluded: Array<Exclusion>, median_days: number | null, 
+export type LeadTimeReport = { milestones: Array<MilestoneLeadTime>, excluded: Array<Exclusion>, median_days: number | null,
 /**
  * Milestones marked done: the denominator.
  */
@@ -501,73 +547,73 @@ denominator: number, low_confidence: number, };
 
 export type BlockedTask = { milestone_id: string, task_id: string, title: string, reason: string | null, };
 
-export type IdleMilestone = { id: string, title: string, 
+export type IdleMilestone = { id: string, title: string,
 /**
  * Timestamp of the last log entry against it, or `None` when nothing was
  * ever logged against it.
  */
-last_entry: string | null, 
+last_entry: string | null,
 /**
  * Days since that entry, or since `created` when nothing was logged.
  */
 days_idle: number | null, stalled: boolean, };
 
-export type StalledReport = { blocked_tasks: Array<BlockedTask>, 
+export type StalledReport = { blocked_tasks: Array<BlockedTask>,
 /**
  * Every `active` milestone, longest idle first.
  */
 active: Array<IdleMilestone>, stalled_after_days: number, };
 
-export type ActorStat = { 
+export type ActorStat = {
 /**
  * The exact `by` value: `lead`, `sub:<name>`, `operator`, ...
  */
 actor: string, kind: string, entries: number, targets_touched: number, };
 
-export type ActorSplit = { actors: Array<ActorStat>, 
+export type ActorSplit = { actors: Array<ActorStat>,
 /**
  * All parsed entries: the denominator.
  */
 denominator: number, };
 
-export type Cadence = { last_entry: string | null, hours_since_last: number | null, longest_gap_hours: number | null, longest_gap_from: string | null, longest_gap_to: string | null, 
+export type Cadence = { last_entry: string | null, hours_since_last: number | null, longest_gap_hours: number | null, longest_gap_from: string | null, longest_gap_to: string | null,
 /**
  * At least two timestamped entries, so a gap exists.
  */
 enough: boolean, };
 
-export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number, 
+export type Reliability = { log_lines_parsed: number, unparseable_timestamps: number, milestones_total: number, milestones_without_created: number, done_without_logged_transition: number, malformed_milestones: number,
 /**
  * One line per exclusion, naming the metric and the count.
  */
 notes: Array<string>, };
 
-export type RangeTotals = { 
+export type RangeTotals = {
 /**
  * Timestamped log entries in the range.
  */
-entries: number, 
+entries: number,
 /**
  * Days with at least one entry.
  */
-active_days: number, 
+active_days: number,
 /**
  * Milestones done in the range with a lead time.
  */
 done_milestones: number, median_lead_days: number | null, };
 
-export type InsightsData = { generated_at: string, 
+export type InsightsData = { generated_at: string,
 /**
  * The range in days of the activity, the actor split and the lead time.
  * `None`: the whole history. Stuck items and cadence are always now.
  */
-range_days: number | null, totals: RangeTotals, 
+range_days: number | null, totals: RangeTotals,
 /**
  * The totals of the range just before this one. `None` without a range.
  */
 previous: RangeTotals | null, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
 
-export type Skill = { id: string, title: string, 
+export type Skill = { id: string, title: string,
 /**
  * Free text from frontmatter; defaults to `active`.
  */
@@ -575,19 +621,19 @@ status: string, kind: string | null, risk: string | null, applies_to: Array<stri
 
 export type DesignMockupKind = "package" | "html-file";
 
-export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind, 
+export type DesignMockup = { id: string, name: string, path: string, entry_path: string, kind: DesignMockupKind,
 /**
  * The age of the last change, for example `2d 3h 10m ago`.
  */
-modified: string | null, 
+modified: string | null,
 /**
  * The time of the last change of a file of the mockup, in RFC 3339.
  */
-modified_at: string | null, size: number, file_count: number, summary: string | null, manifest_title: string | null, manifest_description: string | null, 
+modified_at: string | null, size: number, file_count: number, summary: string | null, manifest_title: string | null, manifest_description: string | null,
 /**
  * The manifest `group`: mockups with the same group are variants of one decision.
  */
-group: string | null, 
+group: string | null,
 /**
  * The colour themes that the mockup supports: `light`, `dark`, or none.
  */
@@ -595,17 +641,17 @@ themes: Array<string>, has_manifest: boolean, has_readme: boolean, };
 
 export type DesignMockupHtml = { path: string, content: string, };
 
-export type DesignMockupFile = { 
+export type DesignMockupFile = {
 /**
  * The path relative to the mockup folder.
  */
 path: string, size: number, };
 
-export type DesignMockupDetails = { path: string, 
+export type DesignMockupDetails = { path: string,
 /**
  * The manifest as formatted JSON, or the raw text when it is not valid JSON.
  */
-manifest: string | null, manifest_valid: boolean, readme: string | null, files: Array<DesignMockupFile>, 
+manifest: string | null, manifest_valid: boolean, readme: string | null, files: Array<DesignMockupFile>,
 /**
  * True when the package has more files than `files` shows.
  */
@@ -639,37 +685,37 @@ export type WikiTree = { root: WikiNode, };
 
 export type WikiBacklink = { source: string, source_name: string, sentence: string, };
 
-export type WikiDocument = { 
+export type WikiDocument = {
 /**
  * The path from the workspace root, as in the tree: `.lmbrain-lite/knowledge/x.md`.
  */
-path: string, 
+path: string,
 /**
  * The file name without `.md`: the name that a wikilink uses.
  */
-name: string, 
+name: string,
 /**
  * The folder under the kit, empty for a root document.
  */
-folder: string, 
+folder: string,
 /**
  * The modification time of the file, local `YYYY-MM-DDTHH:MM`.
  */
-modified: string | null, 
+modified: string | null,
 /**
  * The author and time of the newest log line that names the file.
  */
-changed_by: string | null, changed_at: string | null, 
+changed_by: string | null, changed_at: string | null,
 /**
  * The first paragraph, as plain text.
  */
-excerpt: string, words: number, 
+excerpt: string, words: number,
 /**
  * The wikilink targets of the document, without alias and heading.
  */
 links: Array<string>, backlinks: Array<WikiBacklink>, };
 
-export type WikiOverview = { 
+export type WikiOverview = {
 /**
  * Newest first.
  */
@@ -681,63 +727,63 @@ export type KitMigrationStatus = "up-to-date" | "migration-available" | "project
 
 export type WorkspaceSummary = { path: string, name: string, health: KitHealth, last_opened: string, branch: string | null, is_clean: boolean | null, };
 
-export type WorkspaceCard = { path: string, 
+export type WorkspaceCard = { path: string,
 /**
  * False when the folder does not exist any more.
  */
-exists: boolean, 
+exists: boolean,
 /**
  * True when the folder has a `.lmbrain-lite/` directory.
  */
-has_kit: boolean, 
+has_kit: boolean,
 /**
  * The app fills the git fields; the core does not run git.
  */
-branch: string | null, is_clean: boolean | null, active_milestone: Milestone | null, 
+branch: string | null, is_clean: boolean | null, active_milestone: Milestone | null,
 /**
  * The log lines of each day, oldest first. The last item is `today`.
  */
-activity: Array<number>, 
+activity: Array<number>,
 /**
  * The newest log lines, newest first.
  */
-recent_log: Array<LogEntry>, 
+recent_log: Array<LogEntry>,
 /**
  * The diagnostics with severity warning or error.
  */
-diagnostics: Array<Diagnostic>, 
+diagnostics: Array<Diagnostic>,
 /**
  * The newest milestone snapshot of the code, when there is one.
  */
-code: CodeSnapshotHead | null, 
+code: CodeSnapshotHead | null,
 /**
  * The production lines that the newest snapshot added to the snapshot before it.
  */
 code_lines_added: number | null, };
 
-export type FamilyCount = { family: string, count: number, 
+export type FamilyCount = { family: string, count: number,
 /**
  * Where it goes in Lite, or why it goes nowhere.
  */
 note: string, };
 
-export type StandardMilestone = { id: string, title: string, status: string, 
+export type StandardMilestone = { id: string, title: string, status: string,
 /**
  * Specs the standard roadmap references from this milestone.
  */
 specs: number, };
 
-export type StandardProjectInventory = { milestones: Array<StandardMilestone>, specs_by_state: Array<FamilyCount>, specs_total: number, 
+export type StandardProjectInventory = { milestones: Array<StandardMilestone>, specs_by_state: Array<FamilyCount>, specs_total: number,
 /**
  * Families carried across as files: knowledge, skills, design, reports.
  */
-carried: Array<FamilyCount>, 
+carried: Array<FamilyCount>,
 /**
  * Families with no destination in Lite at all.
  */
 left_behind: Array<FamilyCount>, has_status: boolean, has_project: boolean, };
 
-export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, 
+export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, profile?: string, engine?: string,
 /**
  * Present when the repository holds an LMBrain standard `.lmbrain/`
  * (#23). With no `.lmbrain-lite/` beside it, the picker offers the
@@ -754,7 +800,7 @@ export type WorkspaceSnapshot = { pulse: ProjectDigest, roadmap: Roadmap, dreams
 
 export type HarnessProbeState = "installed" | "missing" | "error";
 
-export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string, 
+export type HarnessStatus = { host: AgentHost, label: string, state: HarnessProbeState, executable: string | null, version: string | null, detail: string | null, probed_at: string, install_url: string, install_command: string,
 /**
  * Whether the app can run the harness's own updater. Claude Code has
  * `claude update`.

@@ -2,6 +2,21 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.2.0 — 2026-12-18
+
+- The kit version matches LMBrain Lite 1.2.0.
+- The gamedev contract explains the Visual review page, pin annotations and the two operator verdicts (#78).
+- The gamedev conversion prompt turns existing design, art, captures, scenes, performance values and game rules into profile files. `UPGRADING.md` separates migration and conversion (#77).
+- `lite_profile_set` enables gamedev without replacing project files. The bootstrap prompt adds an operator interview and an M-01 game harness (#76).
+- Gamedev engine profiles add six skills for Unity, Godot or custom engines. Only the selected engine is materialized. The scene launch command connects the capture and verification procedures (#75).
+- Milestones can wait in `review` for an operator verdict. Change notes become tasks. Gamedev sensory work requires review, and accepted captures are preserved in `look/approved/M-NN/` (#74).
+- Parallel sessions can activate different milestones. The digest and Pulse show every active milestone. `lite_code_metric_set` requires `milestone` when more than one milestone is active; a snapshot without a milestone stays generic (#69).
+- Sensory tasks use `look`, `feel` or `audio`. `lite_look_review` stores the critic record, and only the lead can close a sensory task with its valid `review_id`. The visual-review skill defines fresh captures, independent criticism, triage, systemic fixes and motion checks (#73).
+- `PROFILE.json` selects the standard or gamedev profile. The gamedev overlay adds game design, art direction, look records, scenes, budgets and an asset manifest without replacing project-owned files (#72).
+- `lite_roadmap` accepts `status` and `brief`. Use the brief form first to keep large roadmaps small (#70).
+- `lite_code_metric_set` never changes the snapshot of a closed milestone. The next active milestone snapshot receives the metric (#71).
+- Milestone files accept different line endings in the frontmatter and body. The digest reports `mixed-line-endings` as a warning (#68).
+
 ## 1.1.0 — 2026-12-04
 
 - The MCP guide explains how to copy workspace TOML into a compatible host and switch workspaces (#58).

@@ -59,6 +59,12 @@ pub struct WorkspaceInfo {
     pub bundled_kit_version: String,
     pub bundled_kit_path: String,
     pub kit_migration_status: KitMigrationStatus,
+    #[serde(default)]
+    #[ts(optional)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub engine: Option<String>,
     /// Present when the repository holds an LMBrain standard `.lmbrain/`
     /// (#23). With no `.lmbrain-lite/` beside it, the picker offers the
     /// take-over instead of a bare initialize; with one, the archive is

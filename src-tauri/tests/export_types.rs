@@ -16,10 +16,11 @@ use lmbrain_core::{
 use lmbrain_core::{
     Diagnostic, DiagnosticFixability, DiagnosticSeverity, Dream, KitFeedbackNote,
     KitFeedbackNoteStatus, KitFeedbackReport, KitFeedbackResolution, KitMigrationItem,
-    KitMigrationPreview, KitMigrationResult, LogEntry, MemoryDigest, MemoryEncounter,
-    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryStatus, MemoryTrigger,
-    Milestone, MilestoneSummary, Note, ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap,
-    Task, TaskRef, TaskState, WorkspaceCard,
+    KitMigrationPreview, KitMigrationResult, LogEntry, LookAnnotation, LookDefect, LookReview,
+    LookReviewInput, LookShot, MemoryDigest, MemoryEncounter, MemoryEvidence, MemoryRelationship,
+    MemoryRememberInput, MemoryStatus, MemoryTrigger, Milestone, MilestoneSummary, Note,
+    ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap, Task, TaskKind, TaskRef,
+    TaskState, VisualReviewData, WorkspaceCard,
 };
 
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
@@ -85,7 +86,14 @@ fn generate_typescript() -> String {
         MemoryRememberInput::decl(),
         // Core lite project state
         TaskState::decl(),
+        TaskKind::decl(),
         Task::decl(),
+        LookShot::decl(),
+        LookDefect::decl(),
+        LookAnnotation::decl(),
+        LookReviewInput::decl(),
+        LookReview::decl(),
+        VisualReviewData::decl(),
         Milestone::decl(),
         MilestoneSummary::decl(),
         Roadmap::decl(),
@@ -206,7 +214,11 @@ fn generate_typescript() -> String {
         out.push_str("\n\n");
     }
 
-    out
+    out.lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
 }
 
 /// The tool catalog of the sidecar as a TypeScript module, for the `?mock`

@@ -2,6 +2,21 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.2.0 — 2026-12-18
+
+- The app, the sidecar, and the kit use version 1.2.0.
+- **Visual review page.** Gamedev operators compare captures and references, inspect native resolution and add pin annotations. Approval preserves captures; change requests create linked tasks. Pulse shows reviews and open defects (#78).
+- **Gamedev conversion.** Pulse copies a conversion prompt for standard projects on kit 1.2.0. The lead converts existing game design, art, captures, scenes, performance values and rules with operator controls (#77).
+- **Gamedev bootstrap.** `lite_profile_set` enables Unity, Godot or custom gamedev kits without replacing project files. The bootstrap interview leads to an M-01 game harness. Picker and Settings show the profile (#76).
+- **Engine profiles.** Gamedev kits materialize capture, harness, hygiene, asset, performance and spatial skills only for the selected Unity, Godot or custom engine (#75).
+- **Operator review.** Completed milestones can wait in `review`. The operator accepts them or returns them with notes that become tasks. Gamedev sensory work requires review, and accepted captures move to `look/approved/M-NN/` (#74).
+- **Parallel sessions.** Different sessions can activate different milestones. The digest, Pulse and Roadmap show all active work. Metric updates require an explicit active milestone when the selection is ambiguous (#69).
+- **Visual review.** Tasks can have kind `look`, `feel` or `audio`. `lite_look_review` records fresh evidence, an independent critic verdict, triage and unverified items. Only the lead can close a sensory task with a valid review (#73).
+- **Kit profiles.** `PROFILE.json` selects the standard or gamedev profile and its engine. The digest exposes the selection and gamedev pointers. Migration adds the gamedev structure only to gamedev projects and preserves project-owned material (#72).
+- **Roadmap tool.** `lite_roadmap` filters by one or more statuses and has a compact `brief` form with task counts. The full form stays the default (#70).
+- **Code metrics.** A custom metric changes only a generic current snapshot or the snapshot of an active milestone. Closed milestone snapshots stay unchanged, and the next snapshot receives the metric (#71).
+- **Milestones.** Mixed LF and CRLF line endings no longer make a milestone malformed. The digest reports `mixed-line-endings` as a warning, and governed writes keep the body line endings (#68).
+
 ## 1.1.0 — 2026-12-04
 
 - **MCP setup for other hosts.** Copy the current workspace's TOML from the MCP page. The kit guide explains manual setup and how to switch workspaces (#58).

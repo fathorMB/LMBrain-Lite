@@ -1,0 +1,12 @@
+{
+  "shots": [
+    {
+      "id": "example-game-camera",
+      "scene": "Scenes/TestScene",
+      "camera_pose": "player-start",
+      "band": "game",
+      "time_of_day": "day",
+      "resolution": "1920x1080"
+    }
+  ]
+}

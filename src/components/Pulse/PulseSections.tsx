@@ -113,7 +113,7 @@ export function MilestoneHero({ milestone, log, onOpenTask }: { milestone: Miles
         </span>
       </ProgressRing>
       <div className="lt-pulse-hero-text">
-        <div className="lt-eyebrow">Active milestone</div>
+        <div className="lt-eyebrow">{milestone.status === "review" ? "Operator review" : "Active milestone"}</div>
         <h2>
           <button type="button" className="lt-pulse-hero-id" onClick={() => onOpenTask(milestone.id, null)}>
             {milestone.id}

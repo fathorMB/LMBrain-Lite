@@ -16,14 +16,15 @@ use lmbrain_core::harness_environment::{
 use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
-    code_metric_set, code_note_set, code_snapshot, list_memories, load_harness_manifest,
-    log_append, log_correct, log_read, milestone_create, milestone_note_append,
-    milestone_set_status, milestone_update, milestones_reorder, note_set, parse_harness_manifest,
-    read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add, task_move,
-    task_set, CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
-    KitFeedbackResolutionInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput,
-    MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskRetitle, TaskState, MILESTONE_STATUSES,
+    code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories,
+    load_harness_manifest, log_append, log_correct, log_read, look_review, milestone_create,
+    milestone_note_append, milestone_set_status_with_notes, milestone_update, milestones_reorder,
+    note_set, parse_harness_manifest, profile_set_gamedev, read_kit_feedback, read_memory,
+    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
+    set_harness_manifest, task_add_with_kind, task_move, task_set_with_review, CodeNoteStep,
+    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
+    LookReviewInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger,
+    MilestoneCreate, MilestoneUpdate, TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -94,6 +95,56 @@ fn empty_schema() -> Value {
     json!({"type":"object","properties":{},"additionalProperties":false})
 }
 
+fn roadmap_result(root: &Path, args: &Value) -> Result<Value, String> {
+    let statuses = match args.get("status") {
+        None => Vec::new(),
+        Some(Value::String(status)) => vec![status.as_str()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .ok_or_else(|| "status must contain only strings".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err("status must be a string or an array of strings".into()),
+    };
+    if let Some(status) = statuses
+        .iter()
+        .find(|status| !MILESTONE_STATUSES.contains(status))
+    {
+        return Err(format!(
+            "unknown status '{status}'; expected one of {}",
+            MILESTONE_STATUSES.join(", ")
+        ));
+    }
+    let brief = args.get("brief").and_then(Value::as_bool).unwrap_or(false);
+    let roadmap = read_roadmap(root);
+    let milestones = roadmap
+        .milestones
+        .iter()
+        .filter(|milestone| statuses.is_empty() || statuses.contains(&milestone.status.as_str()))
+        .map(|milestone| {
+            if brief {
+                json!({
+                    "id": milestone.id,
+                    "title": milestone.title,
+                    "status": milestone.status,
+                    "order": milestone.priority,
+                    "open_tasks": milestone.total.saturating_sub(milestone.done),
+                    "total_tasks": milestone.total,
+                })
+            } else {
+                json!(milestone)
+            }
+        })
+        .collect::<Vec<_>>();
+    Ok(text(json!({
+        "title": roadmap.title,
+        "milestones": milestones,
+        "diagnostics": roadmap.diagnostics,
+    })))
+}
+
 // ─── Tools ────────────────────────────────────────────────────────
 
 pub static TOOLS: &[ToolSpec] = &[
@@ -137,9 +188,9 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_roadmap",
         category: "Lite",
-        description: "Read every milestone with its full task list and any parse diagnostics. Read-only.",
-        schema_fn: empty_schema,
-        handler: |root, _args| Ok(text(json!(read_roadmap(root)))),
+        description: "Read milestones and parse diagnostics. Use brief: true first for a compact list. Filter by one status or a list of statuses. Without parameters, return every milestone with its full task list. Read-only.",
+        schema_fn: || json!({"type":"object","properties":{"status":{"description":"One milestone status or a list of statuses.","anyOf":[{"type":"string","enum":MILESTONE_STATUSES},{"type":"array","items":{"type":"string","enum":MILESTONE_STATUSES},"uniqueItems":true}]},"brief":{"type":"boolean","default":false,"description":"Return only id, title, status, order, and open and total task counts."}},"additionalProperties":false}),
+        handler: roadmap_result,
     },
     ToolSpec {
         name: "lite_log_read",
@@ -156,6 +207,29 @@ pub static TOOLS: &[ToolSpec] = &[
         },
     },
     // Milestones
+    ToolSpec {
+        name: "lite_profile_set",
+        category: "Lite",
+        description: "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+        schema_fn: || json!({"type":"object","required":["profile","engine"],"properties":{
+            "profile":{"enum":["gamedev"]},
+            "engine":{"enum":["unity","godot","custom"]},
+            "focus":{"type":"array","items":{"type":"string"}},
+            "by":by_property()
+        },"additionalProperties":false}),
+        handler: |root, args| {
+            if req_str(args, "profile")? != "gamedev" {
+                return Err("profile must be gamedev".into());
+            }
+            let focus = match args.get("focus") {
+                Some(value) => serde_json::from_value(value.clone()).map_err(|error| format!("focus must be an array of strings: {error}"))?,
+                None => Vec::new(),
+            };
+            let (profile, added) = profile_set_gamedev(root, req_str(args, "engine")?, focus, by(args))
+                .map_err(|error| error.to_string())?;
+            Ok(text(json!({"profile":profile,"added":added})))
+        },
+    },
     ToolSpec {
         name: "lite_milestone_create",
         category: "Lite",
@@ -188,7 +262,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_status",
         category: "Lite",
-        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Park active work with active->waiting and a reason; resume with waiting->active after parking or completing any other active milestone. Only `by: operator` may set `approved`.",
+        description: "Move a milestone between statuses (proposed, approved, active, waiting, review, done, dropped). The lead sends completed work to review. Only the operator can accept it or return it to active with change notes. Different sessions can activate different milestones. Park work with active->waiting and a reason.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","status"],
@@ -196,17 +270,24 @@ pub static TOOLS: &[ToolSpec] = &[
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "status":{"enum": MILESTONE_STATUSES},
                 "reason":{"type":"string"},
+                "notes":{"type":"array","items":{"type":"string"},"description":"For review->active: one new task for each operator note."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
-            let milestone = milestone_set_status(
+            let notes = match args.get("notes") {
+                Some(value) => serde_json::from_value::<Vec<String>>(value.clone())
+                    .map_err(|error| format!("notes must be an array of strings: {error}"))?,
+                None => Vec::new(),
+            };
+            let milestone = milestone_set_status_with_notes(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "status")?,
                 by(args),
                 opt_str(args, "reason"),
+                &notes,
             )
             .map_err(|error| error.to_string())?;
             let mut result = json!(milestone);
@@ -333,6 +414,7 @@ pub static TOOLS: &[ToolSpec] = &[
             "type":"object",
             "required":["key","label","value"],
             "properties":{
+                "milestone":{"type":"string","description":"M-NN. Required when more than one milestone is active; the metric updates that active snapshot."},
                 "key":{"type":"string","description":"The stable id of the metric: lower-case letters, digits, `_`, `.` and `-`. Example: perf.open_ms"},
                 "label":{"type":"string","description":"The name that the page shows."},
                 "value":{"type":["number","null"],"description":"The figure. null removes the metric."},
@@ -346,8 +428,9 @@ pub static TOOLS: &[ToolSpec] = &[
                 None | Some(Value::Null) => None,
                 Some(value) => Some(value.as_f64().ok_or("value must be a number or null")?),
             };
-            code_metric_set(
+            code_metric_set_for_milestone(
                 root,
+                opt_str(args, "milestone"),
                 req_str(args, "key")?,
                 opt_str(args, "label").unwrap_or_default(),
                 value,
@@ -426,6 +509,35 @@ pub static TOOLS: &[ToolSpec] = &[
                 .map_err(|error| error.to_string())
         },
     },
+    ToolSpec {
+        name: "lite_look_review",
+        category: "Lite",
+        description: "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["milestone_id","task_id","shots","references","checklist","defects","motion","not_verified","critic_verdict"],
+            "properties":{
+                "milestone_id":{"type":"string","description":"M-NN"},
+                "task_id":{"type":"string","description":"T-NN"},
+                "shots":{"type":"array","minItems":1,"items":{"type":"object","required":["id","path"],"properties":{"id":{"type":"string"},"path":{"type":"string","description":"Relative path of a fresh capture"}},"additionalProperties":false}},
+                "references":{"type":"array","minItems":1,"items":{"type":"string"},"description":"Relative paths of reference or approved pictures"},
+                "checklist":{"type":"object","minProperties":1,"additionalProperties":{"type":"string"},"description":"Each class and its defects or no defect found"},
+                "defects":{"type":"array","items":{"type":"object","required":["description","triage"],"properties":{"description":{"type":"string"},"triage":{"type":"string","description":"Fix, new task, or acceptance reason"}},"additionalProperties":false}},
+                "motion":{"type":"string","description":"Verified motion evidence, or operator must judge"},
+                "not_verified":{"type":"array","items":{"type":"string"}},
+                "critic_verdict":{"type":"string"},
+                "by":by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: LookReviewInput = serde_json::from_value(args.clone())
+                .map_err(|error| format!("review input is not valid: {error}"))?;
+            look_review(root, input)
+                .map(|review| text(json!(review)))
+                .map_err(|error| error.to_string())
+        },
+    },
     // Tasks
     ToolSpec {
         name: "lite_task_add",
@@ -437,15 +549,20 @@ pub static TOOLS: &[ToolSpec] = &[
             "properties":{
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "title":{"type":"string"},
+                "kind":{"enum":["look","feel","audio"],"description":"Require a recorded review before done"},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
-            task_add(
+            let kind = opt_str(args, "kind")
+                .map(|value| TaskKind::parse(value).ok_or("kind must be look, feel or audio"))
+                .transpose()?;
+            task_add_with_kind(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "title")?,
+                kind,
                 by(args),
             )
             .map(|task| text(json!(task)))
@@ -464,6 +581,7 @@ pub static TOOLS: &[ToolSpec] = &[
                 "task_id":{"type":"string","description":"T-NN"},
                 "state":{"enum":["open","done","blocked","dropped"]},
                 "reason":{"type":"string","description":"Give a reason for a blocked or dropped task."},
+                "review_id":{"type":"string","description":"Required to close a look, feel or audio task as the lead"},
                 "by": by_property()
             },
             "additionalProperties":false
@@ -471,13 +589,14 @@ pub static TOOLS: &[ToolSpec] = &[
         handler: |root, args| {
             let state = TaskState::parse(req_str(args, "state")?)
                 .ok_or("state must be open, done, blocked, or dropped")?;
-            task_set(
+            task_set_with_review(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "task_id")?,
                 state,
                 opt_str(args, "reason"),
                 by(args),
+                opt_str(args, "review_id"),
             )
             .map(|task| text(json!(task)))
             .map_err(|error| error.to_string())
@@ -794,7 +913,10 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
     ),
     (
         "lite_milestone_status",
-        &[("reason", TextKind::Descriptive)],
+        &[
+            ("reason", TextKind::Descriptive),
+            ("notes[]", TextKind::Procedural),
+        ],
     ),
     (
         "lite_milestone_update",
@@ -1014,6 +1136,52 @@ mod tests {
         for tool in tools() {
             assert!(tool["inputSchema"]["type"] == "object", "{}", tool["name"]);
         }
+    }
+
+    #[test]
+    fn lite_roadmap_filters_and_has_a_small_brief_form() {
+        let dir = workspace();
+        for index in 1..=105 {
+            let status = if index <= 2 { "approved" } else { "done" };
+            std::fs::write(
+                dir.path()
+                    .join(format!(".lmbrain-lite/milestones/M-{index:03}.md")),
+                format!(
+                    "---\nid: M-{index:03}\ntitle: Milestone {index}\nstatus: {status}\npriority: {index}\n---\n## Tasks\n- [x] T-01 Done\n- [ ] T-02 Open\n"
+                ),
+            )
+            .unwrap();
+        }
+
+        let full = payload(&call_tool(dir.path(), "lite_roadmap", json!({})).unwrap());
+        assert_eq!(full, json!(read_roadmap(dir.path())));
+        let brief = payload(
+            &call_tool(
+                dir.path(),
+                "lite_roadmap",
+                json!({"status":["approved","active"],"brief":true}),
+            )
+            .unwrap(),
+        );
+        let milestones = brief["milestones"].as_array().unwrap();
+        assert_eq!(milestones.len(), 2);
+        assert_eq!(milestones[0]["id"], "M-001");
+        assert_eq!(milestones[0]["order"], 1);
+        assert_eq!(milestones[0]["open_tasks"], 1);
+        assert_eq!(milestones[0]["total_tasks"], 2);
+        assert!(milestones[0].get("tasks").is_none());
+        let all_brief =
+            payload(&call_tool(dir.path(), "lite_roadmap", json!({"brief":true})).unwrap());
+        assert_eq!(all_brief["milestones"].as_array().unwrap().len(), 105);
+        assert!(serde_json::to_string(&all_brief).unwrap().len() < 30_000);
+        let one_status =
+            payload(&call_tool(dir.path(), "lite_roadmap", json!({"status":"done"})).unwrap());
+        assert_eq!(one_status["milestones"].as_array().unwrap().len(), 103);
+        assert!(
+            call_tool(dir.path(), "lite_roadmap", json!({"status":"unknown"}))
+                .unwrap_err()
+                .contains("unknown status")
+        );
     }
 
     #[test]

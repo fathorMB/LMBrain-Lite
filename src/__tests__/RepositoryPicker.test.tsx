@@ -128,6 +128,8 @@ describe("Workspace picker (#38)", () => {
   it("keeps the initialize pane for a folder without a kit", async () => {
     renderWithWorkspace(<RepositoryPicker />, { state: { screen: "picker", recentWorkspaces: RECENT, currentWorkspace: { ...baseInfo, health: "none" } } });
     expect(await screen.findByText("Initialize this project brain?")).toBeDefined();
+    expect(screen.getByText("The agent decides")).toBeVisible();
+    expect(screen.getByText("Standard or gamedev during bootstrap")).toBeVisible();
   });
 });
 

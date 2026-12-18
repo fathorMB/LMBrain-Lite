@@ -5,10 +5,11 @@ Read `.lmbrain-lite/AGENT.md` and `.lmbrain-lite/WRITING.md` first. Then call `l
 You are the lead agent of `AGENT.md`. This is a new kit. Do these steps:
 
 1. Examine the repository: the stack, how to build and run it, the tests, the important directories, the integrations, and the clear risks.
-2. Write `.lmbrain-lite/PROJECT.md` for this project with what you found. Keep it short.
-3. Write the first knowledge pages in `.lmbrain-lite/knowledge/`: architecture, setup-and-run, codebase-map. Write only what is true now.
-4. Propose the first milestone with `lite_milestone_create`. Give it 3 to 12 tasks that you can verify, toward the first useful result. Do not start it. The operator approves it in the app.
-5. Log what you did with `lite_log`.
+2. Find out if the project is a game from the repository and a short talk with the operator. For a game, follow `templates/gamedev-bootstrap-prompt.md` and call `lite_profile_set` with the selected engine.
+3. Write `.lmbrain-lite/PROJECT.md` for this project with what you found. Keep it short.
+4. Write the first knowledge pages in `.lmbrain-lite/knowledge/`: architecture, setup-and-run, codebase-map. Write only what is true now.
+5. Propose the first milestone with `lite_milestone_create`. Give it 3 to 12 tasks that you can verify, toward the first useful result. For a game, M-01 must build the game harness: its launch command and scripted capture of the shot list must work before any feature. Do not start it. The operator approves it in the app.
+6. Log what you did with `lite_log`.
 
 Talk to the operator in Italian or English: use the language of the last message from the operator. Use simple words. Start with what you found and the decisions that the operator must make. Do not implement anything before the operator approves the milestone.
 

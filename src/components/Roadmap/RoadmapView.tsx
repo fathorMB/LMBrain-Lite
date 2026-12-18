@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { approveLook, requestMilestoneChanges } from "../../lib/commands";
 import type { Milestone } from "../../types";
 import { AnimatedNumber, CHIP_ALL, ChipFilter, EmptyState, SegmentBar, Skeleton, statusColor } from "../Viz";
 import { Icon } from "../Shared/Icon";
+import { Modal } from "../Shared/Modal";
 import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
 import { useCodeHistory } from "../CodeAnalysis/useCodeAnalysis";
 import { JourneyLane, MilestoneCard } from "./RoadmapParts";
@@ -16,7 +18,7 @@ import "./roadmap.css";
 const GLOW_MS = 1800;
 
 export function RoadmapView() {
-  const { state, approveMilestone, reorderMilestones, navigateTo, showToast } = useWorkspace();
+  const { state, approveMilestone, reorderMilestones, navigateTo, showToast, refreshWorkspaceData } = useWorkspace();
   const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
   const history = useRoadmapHistory(roadmap);
@@ -27,9 +29,12 @@ export function RoadmapView() {
   const [focusTask, setFocusTask] = useState<string | null>(() => (target?.task ? `${target.milestone}/${target.task}` : null));
   const [filter, setFilter] = useState<string>(CHIP_ALL);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [reviewChanges, setReviewChanges] = useState<string | null>(null);
+  const [reviewNotes, setReviewNotes] = useState("");
   const [glow, setGlow] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; over: number | null } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const reviewNotesRef = useRef<HTMLTextAreaElement>(null);
   useFlip(listRef);
 
   useEffect(() => {
@@ -102,6 +107,22 @@ export function RoadmapView() {
       setConfirming(null);
       setGlow(id);
       showToast(`${id} approved. The lead can start it.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reviewVerdict = async (id: string, accept: boolean, notes: string[] = []) => {
+    setBusy(id);
+    try {
+      if (accept) await approveLook(id);
+      else await requestMilestoneChanges(id, notes);
+      setReviewChanges(null);
+      setReviewNotes("");
+      showToast(accept ? `${id} accepted.` : `${id} returned to the lead.`);
+      await refreshWorkspaceData();
+    } catch (reason) {
+      showToast(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(null);
     }
@@ -214,6 +235,8 @@ export function RoadmapView() {
                     setCodeAnalysisTarget(milestone);
                     navigateTo("code-analysis");
                   }}
+                  onApproveLook={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => void reviewVerdict(m.id, true) : undefined}
+                  onRequestLookChanges={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => setReviewChanges(m.id) : undefined}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", m.id);
@@ -231,6 +254,28 @@ export function RoadmapView() {
           </div>
         </>
       )}
+      <Modal
+        isOpen={reviewChanges !== null}
+        onClose={() => { setReviewChanges(null); setReviewNotes(""); }}
+        title={`Request changes for ${reviewChanges ?? "milestone"}`}
+        initialFocusRef={reviewNotesRef}
+        subtitle="Add one task with the work that the lead must change."
+        maxWidth={520}
+      >
+        <form className="lt-stack" onSubmit={(event) => {
+          event.preventDefault();
+          if (reviewChanges && reviewNotes.trim()) void reviewVerdict(reviewChanges, false, [reviewNotes.trim()]);
+        }}>
+          <label className="lt-field">
+            <span>Change notes</span>
+            <textarea ref={reviewNotesRef} value={reviewNotes} onChange={(event) => setReviewNotes(event.target.value)} rows={5} required />
+          </label>
+          <div className="lt-roadmap-review-actions">
+            <button type="button" className="lt-btn lt-btn--ghost" onClick={() => { setReviewChanges(null); setReviewNotes(""); }}>Cancel</button>
+            <button type="submit" className="lt-btn lt-btn--primary" disabled={!reviewNotes.trim() || busy !== null}>Request changes</button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

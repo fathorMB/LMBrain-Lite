@@ -4,7 +4,8 @@ use std::time::{Duration, SystemTime};
 use super::*;
 use crate::code_index::{index_db_path, run_snapshot_sync, sync_for_snapshot};
 use crate::lite::{
-    log_append, milestone_create, MilestoneCreate, KIT_DIR, MILESTONES_DIR, PROJECT_PATH,
+    log_append, milestone_create, milestone_set_status, task_set, MilestoneCreate, TaskState,
+    KIT_DIR, MILESTONES_DIR, PROJECT_PATH,
 };
 
 const RUST_FILE: &str = "// a comment\npub fn a() -> u32 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn t() {\n        assert_eq!(a(), 1);\n    }\n}\n";
@@ -63,6 +64,11 @@ fn milestone(root: &Path, title: &str) -> String {
     )
     .unwrap()
     .id
+}
+
+fn activate(root: &Path, id: &str) {
+    milestone_set_status(root, id, "approved", "operator", None).unwrap();
+    milestone_set_status(root, id, "active", "lead", None).unwrap();
 }
 
 fn git(root: &Path, args: &[&str]) -> String {
@@ -530,6 +536,7 @@ fn a_custom_metric_goes_to_the_current_snapshot() {
     let dir = workspace();
     let root = dir.path();
     let id = milestone(root, "First");
+    activate(root, &id);
     code_snapshot(root, Some(&id), "lead").unwrap();
 
     assert!(matches!(
@@ -586,6 +593,90 @@ fn a_custom_metric_goes_to_the_current_snapshot() {
             .is_empty()
     );
     assert!(read_code_snapshot(root, None)
+        .unwrap()
+        .unwrap()
+        .metrics
+        .is_empty());
+}
+
+#[test]
+fn a_custom_metric_does_not_change_a_done_milestone() {
+    let dir = workspace();
+    let root = dir.path();
+    let done_id = milestone(root, "Done");
+    activate(root, &done_id);
+    code_snapshot(root, Some(&done_id), "lead").unwrap();
+    task_set(root, &done_id, "T-01", TaskState::Done, None, "lead").unwrap();
+    milestone_set_status(root, &done_id, "done", "lead", None).unwrap();
+    let before = read_code_snapshot(root, Some(&done_id)).unwrap().unwrap();
+    assert_eq!(read_code_snapshot(root, None).unwrap().unwrap(), before);
+
+    let metrics = code_metric_set(
+        root,
+        "m112.district_fps",
+        "District frame rate",
+        Some(46.187),
+        Some("fps"),
+        "lead",
+    )
+    .unwrap();
+    assert_eq!(
+        read_code_snapshot(root, Some(&done_id)).unwrap().unwrap(),
+        before
+    );
+    assert_eq!(read_code_snapshot(root, None).unwrap().unwrap(), before);
+
+    let active_id = milestone(root, "Active");
+    activate(root, &active_id);
+    code_snapshot(root, Some(&active_id), "lead").unwrap();
+    assert_eq!(
+        read_code_snapshot(root, Some(&active_id))
+            .unwrap()
+            .unwrap()
+            .metrics,
+        metrics
+    );
+}
+
+#[test]
+fn parallel_active_milestones_need_an_explicit_metric_target() {
+    let dir = workspace();
+    let root = dir.path();
+    let first = milestone(root, "First");
+    let second = milestone(root, "Second");
+    activate(root, &first);
+    activate(root, &second);
+    code_snapshot(root, Some(&first), "lead").unwrap();
+    code_snapshot(root, Some(&second), "lead").unwrap();
+    let error = code_metric_set(
+        root,
+        "perf.fps",
+        "Frame rate",
+        Some(60.0),
+        Some("fps"),
+        "lead",
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("give milestone explicitly"));
+    code_metric_set_for_milestone(
+        root,
+        Some(&first),
+        "perf.fps",
+        "Frame rate",
+        Some(60.0),
+        Some("fps"),
+        "lead",
+    )
+    .unwrap();
+    assert_eq!(
+        read_code_snapshot(root, Some(&first))
+            .unwrap()
+            .unwrap()
+            .metrics[0]
+            .value,
+        60.0
+    );
+    assert!(read_code_snapshot(root, Some(&second))
         .unwrap()
         .unwrap()
         .metrics

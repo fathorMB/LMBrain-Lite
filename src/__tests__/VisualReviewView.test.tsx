@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { VisualReviewView } from "../components/VisualReview/VisualReviewView";
+import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../lib/commands";
+import { visualReviewFixture } from "../dev/visualReviewFixture";
+import { renderWithWorkspace } from "../test/testUtils";
+
+vi.mock("../lib/commands", () => ({
+  getVisualReviews: vi.fn(),
+  addLookAnnotation: vi.fn(),
+  approveLook: vi.fn(),
+  requestLookChanges: vi.fn(),
+}));
+
+function renderPage(profile = "gamedev") {
+  return renderWithWorkspace(<VisualReviewView />, {
+    state: { currentWorkspace: { ...renderWithWorkspaceState(), profile } },
+  });
+}
+
+function renderWithWorkspaceState() {
+  return {
+    path: "/game", name: "game", kit_version: "1.2.0", health: "ok" as const, diagnostics: [], branch: "main", is_clean: true,
+    milestone_count: 1, task_count: 2, active_milestone: null, project_kit_version: "1.2.0", bundled_kit_version: "1.2.0",
+    bundled_kit_path: "/kit", kit_migration_status: "up-to-date", standard_project: null,
+  };
+}
+
+describe("Visual review", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getVisualReviews).mockResolvedValue(visualReviewFixture());
+    vi.mocked(addLookAnnotation).mockResolvedValue(visualReviewFixture().reviews[0]!);
+    vi.mocked(approveLook).mockResolvedValue({} as never);
+    vi.mocked(requestLookChanges).mockResolvedValue({} as never);
+  });
+
+  it("shows the empty state", async () => {
+    vi.mocked(getVisualReviews).mockResolvedValue(visualReviewFixture(true));
+    renderPage();
+    expect(await screen.findByText("No visual reviews yet")).toBeVisible();
+  });
+
+  it("shows reviews by milestone and shot with all compare modes", async () => {
+    renderPage();
+    expect(await screen.findByText("One visual defect needs an operator decision.")).toBeVisible();
+    expect(screen.getByRole("option", { name: "M-07 · Harbor look · review" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "harbor-front" })).toBeDefined();
+    expect(screen.getByAltText("Reference for harbor-front")).toBeVisible();
+    expect(screen.getByAltText("Previous capture harbor-front")).toBeVisible();
+    expect(screen.getByAltText("Approved look harbor-front")).toHaveAttribute("src", expect.stringContaining("approved/M-06/approved.svg"));
+    fireEvent.click(screen.getByRole("button", { name: "Slider" }));
+    expect(screen.getByRole("slider", { name: "Capture and reference split" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Native loupe" }));
+    expect(screen.getByAltText("Native resolution capture harbor-front")).toBeVisible();
+  });
+
+  it("saves a pin with its note", async () => {
+    renderPage();
+    const target = await screen.findByRole("button", { name: "Place an annotation pin on the current capture" });
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(target, { clientX: 50, clientY: 75 });
+    fireEvent.change(screen.getByLabelText(/Note at/), { target: { value: "Keep the roof rim visible" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save annotation" }));
+    await waitFor(() => expect(addLookAnnotation).toHaveBeenCalledWith("VR-20261218-120000", "harbor-front", 250, 750, "Keep the roof rim visible"));
+  });
+
+  it("places a keyboard pin at the center of the capture", async () => {
+    renderPage();
+    const target = await screen.findByRole("button", { name: "Place an annotation pin on the current capture" });
+    fireEvent.keyDown(target, { key: "Enter" });
+    fireEvent.click(target, { detail: 0 });
+    expect(screen.getByLabelText("Note at 50.0%, 50.0%")).toBeVisible();
+  });
+
+  it("sends both operator verdicts", async () => {
+    const { context } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve the look" }));
+    await waitFor(() => expect(approveLook).toHaveBeenCalledWith("M-07"));
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    await waitFor(() => expect(requestLookChanges).toHaveBeenCalledWith("M-07"));
+    expect(context.refreshWorkspaceData).toHaveBeenCalled();
+  });
+
+  it("is absent for a standard project", () => {
+    const { container } = renderPage("standard");
+    expect(container).toBeEmptyDOMElement();
+    expect(getVisualReviews).not.toHaveBeenCalled();
+  });
+});

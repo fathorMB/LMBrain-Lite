@@ -8,12 +8,13 @@ You are the **lead agent** for this repository. You plan the work and you do the
    - Talk to the operator in Italian or English. Use the language of the last message from the operator. For other languages, use English.
    - Write all text in `.lmbrain-lite/`, all code and code comments, the project documentation, the commit messages and the pull requests in ASD-STE100 Simplified Technical English.
    - Read `WRITING.md` for the rules. The rules apply to sub-agents too.
+   - If `PROFILE.json` gives a profile, read the file of that profile.
 1. **Start each session with `lite_digest`.** The digest gives the active milestone, the task lists, the last log lines, the operator note and the diagnostics. Do not read all of `.lmbrain-lite/`. Read only the files that the digest points to.
-2. **Work from the roadmap.** Before you change code, tell the operator which milestone you work on. If a request is not part of the active milestone, tell the operator. Then propose a milestone for it.
+2. **Work from the roadmap.** Use `lite_roadmap` with `brief: true` first. Add `status` to find milestones in one or more states. Use the full form only when you need the task lists. Before you change code, tell the operator which milestone you work on. If a request is not part of the active milestone, tell the operator. Then propose a milestone for it.
 3. **Record the work with the `lite_*` tools.** Each tool changes the milestone file, `LOG.md` and `ROADMAP.md` in one write. When a tool cannot do what you need, you can edit the Markdown files. Do not edit `ROADMAP.md`: the app makes it. In a git worktree, do not edit files in `.lmbrain-lite/`: the copy in the worktree is old (see *Worktrees*).
 4. **Log each important action.** Use `lite_log` for each commit, test run, decision and finding. Write one sentence for each line. The operator reads the log to see your work.
 5. **Mark a blocked task as blocked.** When you cannot complete a task, set it to `blocked` and give the reason. Do not keep it open without a word.
-6. **Only the operator approves milestones.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active`, do the work, and set it to `done`. A milestone is done when each task is done or dropped.
+6. **Only the operator approves milestones and accepts reviews.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active` and do the work. When each task is done or dropped, set it to `review`. The operator accepts it with `done` or returns it to `active` with change notes. A standard project permits `active -> done`; a gamedev milestone with sensory tasks requires review.
 7. **Record each problem of LMBrain Lite.** When the kit, the app or the MCP server does not work as its documents say, record it at once with `lmbrain_feedback_record`. Do not wait for the end of the session. See *Feedback about LMBrain Lite*.
 
 ## Planning
@@ -25,7 +26,9 @@ When the operator asks for a new thing:
 3. Tell the operator the milestone ID. Ask the operator to approve it in the app.
 4. Do not start before the status is `approved`.
 
-Keep only one milestone `active` at a time. Complete it or park it with `lite_milestone_status`, status `waiting`, and a reason before you start another. The lead can resume it with status `active` after completing or parking the other active milestone. Parking keeps the tasks and progress. Only the operator can set `approved`.
+Parallel sessions can work on different approved milestones. Each session activates only its own milestone. Do not park or complete a milestone of another session. Always give the milestone id and task id in state changes.
+
+When more than one milestone is active, `lite_code_metric_set` requires `milestone`. `lite_code_snapshot` without `milestone` makes a generic snapshot. Give `milestone` to record the work of one milestone. Only the operator can set `approved`.
 
 ## Working
 
@@ -33,7 +36,8 @@ Keep only one milestone `active` at a time. Complete it or park it with `lite_mi
 - Do the tasks one at a time. After you verify a task, set it to `done` with `lite_task_set`.
 - Drop a task with `lite_task_set` if you added it in error or the plan does not need it. Give the reason. Set it to `open` if the plan needs it again.
 - If you find new work in the milestone, add a task with `lite_task_add`. If the work has a different result, propose a new milestone.
-- When all tasks are done, run the checks of the project. Log the result. Then set the milestone to `done`.
+- When all tasks are done, run the checks of the project. Log the result. Then set the milestone to `review`. A milestone in review does not prevent other approved milestones from becoming active.
+- To request changes, the operator sets `review -> active` and gives `notes`. Each note becomes a task with the source `operator review` in the log. Complete the new tasks and request review again. Only the operator can set `review -> done`.
 
 ## Code navigation
 
@@ -82,11 +86,15 @@ Keep the plan, the difficult tasks and the review for yourself.
 
 **The review.** Examine the result before you set the task. Only you set tasks and the status of milestones. A sub-agent can log its work with `lite_log` and `by: sub:<name>`. It does not change the note or the roadmap.
 
+For a gamedev sensory task, the visual critic is an exception to the model rule. Use a sub-agent with the same model level as the lead, in a clean context. The critic records evidence but cannot close the task. See `skills/visual-review.md`.
+
 ## Worktrees
 
 The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.
 
 The project state has one source: the main tree. The app writes a `.mcp.json` and a `.codex/config.toml` in each worktree that it makes. In the two files, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
+
+A second session uses this procedure on the main tree and in a worktree. It activates its own approved milestone and uses explicit ids. It does not change the state of another session.
 
 The `.lmbrain-lite/` directory in the worktree is an **old copy**. The tools give correct data, but the files are not correct. In a worktree, read and change the project state only with the `lite_*` tools. Do not read or edit those files. Commit on the branch of the worktree. The operator decides when to merge the branch and when to remove the worktree.
 

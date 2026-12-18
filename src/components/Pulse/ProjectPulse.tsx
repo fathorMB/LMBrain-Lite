@@ -2,6 +2,7 @@ import { useWorkspace } from "../../hooks/useWorkspace";
 import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { AnimatedNumber, Skeleton } from "../Viz";
 import { KitMigrationCard } from "./KitMigrationCard";
+import { VisualReviewCard } from "./VisualReviewCard";
 import { TakeoverCard } from "./TakeoverCard";
 import { CodeIndexChip } from "../CodeIndex/CodeIndexCard";
 import { CodePulseCard } from "../CodeAnalysis/CodeLinks";
@@ -36,6 +37,8 @@ export function ProjectPulse() {
     navigateTo("roadmap");
   };
   const proposed = firstProposed(pulse.milestones);
+  const activeMilestones = pulse.active_milestones ?? (pulse.active_milestone ? [pulse.active_milestone] : []);
+  const workMilestones = [...activeMilestones, ...(pulse.review_milestones ?? [])];
 
   return (
     <div className="lt-pulse lt-stack">
@@ -61,6 +64,7 @@ export function ProjectPulse() {
       </header>
 
       <KitMigrationCard />
+      <VisualReviewCard />
       <TakeoverCard />
       <CodeIndexChip onOpen={() => navigateTo("environment")} />
       <CodePulseCard
@@ -71,7 +75,11 @@ export function ProjectPulse() {
       />
 
       <div className="lt-pulse-top">
-        <MilestoneHero milestone={pulse.active_milestone} log={log} onOpenTask={openTask} />
+        <div className="lt-stack">
+          {workMilestones.length > 0 ? workMilestones.map((milestone) => (
+            <MilestoneHero key={milestone.id} milestone={milestone} log={log} onOpenTask={openTask} />
+          )) : <MilestoneHero milestone={null} log={log} onOpenTask={openTask} />}
+        </div>
         <div className="lt-pulse-side lt-stagger">
           <NoteCard note={pulse.note} />
           <UpNext queue={upNext(pulse.milestones)} proposed={proposed} onApprove={(id) => void approveMilestone(id)} onOpen={(id) => openTask(id, null)} />

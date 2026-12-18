@@ -15,10 +15,12 @@ pub mod insights;
 pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
+pub mod look_review;
 pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
+pub mod profile;
 pub mod workspace_card;
 pub mod writing;
 
@@ -39,13 +41,14 @@ pub struct MutationResult {
 }
 
 pub use codebase::{
-    code_history_rebuild, code_metric_set, code_note_set, code_snapshot, compute_snapshot,
-    load_areas, read_code_history, read_code_note, read_code_snapshot, CodeAreaDef, CodeAreaMatrix,
-    CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns, CodeDeadFunction, CodeDependencies,
-    CodeFile, CodeFunction, CodeGit, CodeHealth, CodeHistoryRebuild, CodeHistorySkip,
-    CodeLanguageRow, CodeLanguageShare, CodeMetric, CodeMilestones, CodeNote, CodeNoteFocus,
-    CodeNoteStep, CodePair, CodeQuality, CodeSnapshot, CodeSnapshotHead, CodeSnapshotOutcome,
-    CodeStatusCount, CodeTestCounter, CodeTotals,
+    code_history_rebuild, code_metric_set, code_metric_set_for_milestone, code_note_set,
+    code_snapshot, compute_snapshot, load_areas, read_code_history, read_code_note,
+    read_code_snapshot, CodeAreaDef, CodeAreaMatrix, CodeAreaRow, CodeAreasConfig,
+    CodeCategoryPatterns, CodeDeadFunction, CodeDependencies, CodeFile, CodeFunction, CodeGit,
+    CodeHealth, CodeHistoryRebuild, CodeHistorySkip, CodeLanguageRow, CodeLanguageShare,
+    CodeMetric, CodeMilestones, CodeNote, CodeNoteFocus, CodeNoteStep, CodePair, CodeQuality,
+    CodeSnapshot, CodeSnapshotHead, CodeSnapshotOutcome, CodeStatusCount, CodeTestCounter,
+    CodeTotals,
 };
 pub use diagnostics::{
     build_diagnostics, Diagnostic, DiagnosticFixability, DiagnosticSeverity,
@@ -75,11 +78,16 @@ pub use kit_migration::{
 };
 pub use lite::{
     build_digest, log_append, log_correct, log_read, milestone_create, milestone_note_append,
-    milestone_set_status, milestone_update, milestones_reorder, note_read, note_set, read_roadmap,
-    render_roadmap_index, task_add, task_move, task_set, LiteError, LogEntry, Milestone,
-    MilestoneCreate, MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest,
-    Roadmap, Task, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
+    milestone_set_status, milestone_set_status_with_notes, milestone_update, milestones_reorder,
+    note_read, note_set, read_roadmap, render_roadmap_index, task_add, task_add_with_kind,
+    task_move, task_set, task_set_with_review, LiteError, LogEntry, Milestone, MilestoneCreate,
+    MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest, Roadmap, Task,
+    TaskKind, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
     MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
+};
+pub use look_review::{
+    add_look_annotation, list_visual_reviews, look_review, request_look_changes, LookAnnotation,
+    LookDefect, LookReview, LookReviewInput, LookShot, VisualReviewData,
 };
 pub use memory::{
     archive_memory, list_memories, memory_digest, read_memory, remember_project, MemoryDigest,
@@ -88,4 +96,5 @@ pub use memory::{
     MEMORY_DIR,
 };
 pub use path::{read_artifact, ArtifactReadError};
+pub use profile::profile_set_gamedev;
 pub use workspace_card::{build_workspace_card, WorkspaceCard, CARD_ACTIVITY_DAYS, CARD_LOG_LINES};
