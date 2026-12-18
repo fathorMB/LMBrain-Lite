@@ -19,12 +19,12 @@ use lmbrain_core::{
     code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories,
     load_harness_manifest, log_append, log_correct, log_read, look_review, milestone_create,
     milestone_note_append, milestone_set_status_with_notes, milestone_update, milestones_reorder,
-    note_set, parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap,
-    record_kit_feedback, record_kit_feedback_resolution, remember_project, set_harness_manifest,
-    task_add_with_kind, task_move, task_set_with_review, CodeNoteStep, DreamCreateInput,
-    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, LookReviewInput,
-    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
-    MilestoneUpdate, TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
+    note_set, parse_harness_manifest, profile_set_gamedev, read_kit_feedback, read_memory,
+    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
+    set_harness_manifest, task_add_with_kind, task_move, task_set_with_review, CodeNoteStep,
+    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
+    LookReviewInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger,
+    MilestoneCreate, MilestoneUpdate, TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -207,6 +207,29 @@ pub static TOOLS: &[ToolSpec] = &[
         },
     },
     // Milestones
+    ToolSpec {
+        name: "lite_profile_set",
+        category: "Lite",
+        description: "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+        schema_fn: || json!({"type":"object","required":["profile","engine"],"properties":{
+            "profile":{"enum":["gamedev"]},
+            "engine":{"enum":["unity","godot","custom"]},
+            "focus":{"type":"array","items":{"type":"string"}},
+            "by":by_property()
+        },"additionalProperties":false}),
+        handler: |root, args| {
+            if req_str(args, "profile")? != "gamedev" {
+                return Err("profile must be gamedev".into());
+            }
+            let focus = match args.get("focus") {
+                Some(value) => serde_json::from_value(value.clone()).map_err(|error| format!("focus must be an array of strings: {error}"))?,
+                None => Vec::new(),
+            };
+            let (profile, added) = profile_set_gamedev(root, req_str(args, "engine")?, focus, by(args))
+                .map_err(|error| error.to_string())?;
+            Ok(text(json!({"profile":profile,"added":added})))
+        },
+    },
     ToolSpec {
         name: "lite_milestone_create",
         category: "Lite",

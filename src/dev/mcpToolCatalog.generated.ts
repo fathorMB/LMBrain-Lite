@@ -198,6 +198,38 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
     "writes": false
   },
   {
+    "name": "lite_profile_set",
+    "category": "Lite",
+    "description": "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+    "parameters": [
+      {
+        "name": "engine",
+        "kind": "unity | godot | custom",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "profile",
+        "kind": "gamedev",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "focus",
+        "kind": "string[]",
+        "required": false,
+        "description": null
+      }
+    ],
+    "writes": true
+  },
+  {
     "name": "lite_milestone_create",
     "category": "Lite",
     "description": "Create a milestone in status `proposed` with its task list, then regenerate ROADMAP.md and log the action. The operator must approve it in the app before work starts.",

@@ -4,7 +4,12 @@ use std::{fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::lite::KIT_DIR;
+use crate::{
+    frontmatter::atomic_write,
+    lite::{append_log_line, LiteError, KIT_DIR},
+    mutation_lock::WorkspaceLock,
+    path::PathGuard,
+};
 
 pub const PROFILE_FILE: &str = "PROFILE.json";
 pub const GAMEDEV_PROFILE_DIR: &str = "profiles/gamedev";
@@ -72,6 +77,95 @@ pub fn profile_files(profile: &KitProfile) -> Vec<String> {
         .collect()
 }
 
+fn copy_missing(
+    source: &Path,
+    destination: &Path,
+    added: &mut Vec<String>,
+) -> Result<(), LiteError> {
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let from = entry.path();
+        let to = destination.join(entry.file_name());
+        if from.is_dir() {
+            copy_missing(&from, &to, added)?;
+        } else if from.is_file() && !to.exists() {
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&from, &to)?;
+            added.push(to.to_string_lossy().into_owned());
+        }
+    }
+    Ok(())
+}
+
+/// Enable gamedev without replacing project material. The bundled profile
+/// templates are already present in the kit after initialization or migration.
+pub fn profile_set_gamedev(
+    root: impl AsRef<Path>,
+    engine: &str,
+    focus: Vec<String>,
+    by: &str,
+) -> Result<(KitProfile, Vec<String>), LiteError> {
+    if by.trim().is_empty() {
+        return Err(LiteError::Invalid("by must contain text".into()));
+    }
+    if !["unity", "godot", "custom"].contains(&engine) {
+        return Err(LiteError::Invalid(
+            "engine must be unity, godot or custom".into(),
+        ));
+    }
+    let guard = PathGuard::new(root)?;
+    let root = guard.root();
+    let kit = root.join(KIT_DIR);
+    if !kit.is_dir() {
+        return Err(LiteError::NotFound(KIT_DIR.into()));
+    }
+    let _lock = WorkspaceLock::acquire(root)?;
+    let current = read_profile(root);
+    if current.profile != "standard" && current.profile != "gamedev" {
+        return Err(LiteError::Invalid(format!(
+            "cannot change profile {} to gamedev",
+            current.profile
+        )));
+    }
+    if current.profile == "gamedev" && (current.engine != engine || current.focus != focus) {
+        return Err(LiteError::Invalid(
+            "an enabled gamedev profile cannot change engine or focus".into(),
+        ));
+    }
+    let profile = KitProfile {
+        profile: "gamedev".into(),
+        engine: engine.into(),
+        focus,
+    };
+    let mut added = Vec::new();
+    let gamedev = kit.join(GAMEDEV_PROFILE_DIR);
+    let document = gamedev.join("GAMEDEV.md");
+    if document.is_file() && !kit.join("GAMEDEV.md").exists() {
+        fs::copy(&document, kit.join("GAMEDEV.md"))?;
+        added.push(format!("{KIT_DIR}/GAMEDEV.md"));
+    }
+    copy_missing(&gamedev.join("overlay"), &kit, &mut added)?;
+    copy_missing(
+        &gamedev.join("engines").join(engine).join("skills"),
+        &kit.join("skills"),
+        &mut added,
+    )?;
+    let content = serde_json::to_string_pretty(&profile)
+        .map_err(|error| LiteError::Invalid(format!("cannot encode profile: {error}")))?
+        + "\n";
+    atomic_write(&kit.join(PROFILE_FILE), &content)?;
+    append_log_line(
+        root,
+        by,
+        None,
+        "profile",
+        &format!("gamedev engine {engine}; added {} files", added.len()),
+    )?;
+    Ok((profile, added))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,6 +176,45 @@ mod tests {
         let profile = read_profile(dir.path());
         assert_eq!(profile, KitProfile::default());
         assert!(profile_files(&profile).is_empty());
+    }
+
+    #[test]
+    fn gamedev_selection_preserves_project_files_and_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let kit = dir.path().join(KIT_DIR);
+        fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("overlay/look")).unwrap();
+        fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("engines/unity/skills")).unwrap();
+        fs::create_dir_all(kit.join("look")).unwrap();
+        fs::write(kit.join("LOG.md"), "# Log\n").unwrap();
+        fs::write(kit.join(GAMEDEV_PROFILE_DIR).join("GAMEDEV.md"), "game\n").unwrap();
+        fs::write(
+            kit.join(GAMEDEV_PROFILE_DIR)
+                .join("overlay/look/shots.json"),
+            "{}\n",
+        )
+        .unwrap();
+        fs::write(
+            kit.join(GAMEDEV_PROFILE_DIR)
+                .join("engines/unity/skills/capture-unity.md"),
+            "capture\n",
+        )
+        .unwrap();
+        fs::write(kit.join("look/shots.json"), "project\n").unwrap();
+        let first = profile_set_gamedev(dir.path(), "unity", vec!["look".into()], "lead").unwrap();
+        assert!(first
+            .1
+            .iter()
+            .any(|path| path.ends_with("capture-unity.md")));
+        let second = profile_set_gamedev(dir.path(), "unity", vec!["look".into()], "lead").unwrap();
+        assert!(second.1.is_empty());
+        assert_eq!(
+            fs::read_to_string(kit.join("look/shots.json")).unwrap(),
+            "project\n"
+        );
+        assert!(fs::read_to_string(kit.join("LOG.md"))
+            .unwrap()
+            .contains("gamedev engine unity"));
+        assert_eq!(read_profile(dir.path()).engine, "unity");
     }
 
     #[test]

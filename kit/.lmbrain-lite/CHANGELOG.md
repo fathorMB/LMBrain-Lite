@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.2.0 — unreleased
 
 - The kit version matches LMBrain Lite 1.2.0.
+- `lite_profile_set` enables gamedev without replacing project files. The bootstrap prompt adds an operator interview and an M-01 game harness (#76).
 - Gamedev engine profiles add six skills for Unity, Godot or custom engines. Only the selected engine is materialized. The scene launch command connects the capture and verification procedures (#75).
 - Milestones can wait in `review` for an operator verdict. Change notes become tasks. Gamedev sensory work requires review, and accepted captures are preserved in `look/approved/M-NN/` (#74).
 - Parallel sessions can activate different milestones. The digest and Pulse show every active milestone. `lite_code_metric_set` requires `milestone` when more than one milestone is active; a snapshot without a milestone stays generic (#69).

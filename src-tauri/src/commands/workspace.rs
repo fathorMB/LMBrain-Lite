@@ -178,6 +178,8 @@ impl WorkspaceService {
                 bundled_kit_version,
                 bundled_kit_path: bundled_kit_path_display,
                 kit_migration_status: KitMigrationStatus::UnknownProjectVersion,
+                profile: None,
+                engine: None,
                 standard_project,
             });
         }
@@ -299,6 +301,8 @@ impl WorkspaceService {
             bundled_kit_version,
             bundled_kit_path: bundled_kit_path_display,
             kit_migration_status,
+            profile: Some(lmbrain_core::profile::read_profile(&root_clean).profile),
+            engine: Some(lmbrain_core::profile::read_profile(&root_clean).engine),
             standard_project,
         })
     }

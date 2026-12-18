@@ -93,4 +93,5 @@ pub use memory::{
     MEMORY_DIR,
 };
 pub use path::{read_artifact, ArtifactReadError};
+pub use profile::profile_set_gamedev;
 pub use workspace_card::{build_workspace_card, WorkspaceCard, CARD_ACTIVITY_DAYS, CARD_LOG_LINES};

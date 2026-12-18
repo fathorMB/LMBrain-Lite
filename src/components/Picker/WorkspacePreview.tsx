@@ -141,6 +141,11 @@ export function WorkspacePreview({ appVersion }: { appVersion: string | null }) 
         No <code>.lmbrain-lite/</code> directory in <b>{ws.name}</b>. LMBrain Lite can create one from the bundled kit
         {ws.bundled_kit_version ? ` ${ws.bundled_kit_version}` : ""}.
       </p>
+      <div className="lt-set-version" style={{ marginTop: 16 }}>
+        <span className="lt-set-version-label">Project profile</span>
+        <span className="lt-set-version-value">The agent decides</span>
+        <span className="lt-dim">Standard or gamedev during bootstrap</span>
+      </div>
       <div className="lt-steps">
         <div>
           <i>1</i>
