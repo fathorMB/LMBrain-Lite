@@ -2,6 +2,10 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.2.0 — unreleased
+
+- The kit version matches LMBrain Lite 1.2.0.
+
 ## 1.1.0 — 2026-12-04
 
 - The MCP guide explains how to copy workspace TOML into a compatible host and switch workspaces (#58).
