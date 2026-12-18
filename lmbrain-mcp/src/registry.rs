@@ -94,6 +94,56 @@ fn empty_schema() -> Value {
     json!({"type":"object","properties":{},"additionalProperties":false})
 }
 
+fn roadmap_result(root: &Path, args: &Value) -> Result<Value, String> {
+    let statuses = match args.get("status") {
+        None => Vec::new(),
+        Some(Value::String(status)) => vec![status.as_str()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .ok_or_else(|| "status must contain only strings".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err("status must be a string or an array of strings".into()),
+    };
+    if let Some(status) = statuses
+        .iter()
+        .find(|status| !MILESTONE_STATUSES.contains(status))
+    {
+        return Err(format!(
+            "unknown status '{status}'; expected one of {}",
+            MILESTONE_STATUSES.join(", ")
+        ));
+    }
+    let brief = args.get("brief").and_then(Value::as_bool).unwrap_or(false);
+    let roadmap = read_roadmap(root);
+    let milestones = roadmap
+        .milestones
+        .iter()
+        .filter(|milestone| statuses.is_empty() || statuses.contains(&milestone.status.as_str()))
+        .map(|milestone| {
+            if brief {
+                json!({
+                    "id": milestone.id,
+                    "title": milestone.title,
+                    "status": milestone.status,
+                    "order": milestone.priority,
+                    "open_tasks": milestone.total.saturating_sub(milestone.done),
+                    "total_tasks": milestone.total,
+                })
+            } else {
+                json!(milestone)
+            }
+        })
+        .collect::<Vec<_>>();
+    Ok(text(json!({
+        "title": roadmap.title,
+        "milestones": milestones,
+        "diagnostics": roadmap.diagnostics,
+    })))
+}
+
 // ─── Tools ────────────────────────────────────────────────────────
 
 pub static TOOLS: &[ToolSpec] = &[
@@ -137,9 +187,9 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_roadmap",
         category: "Lite",
-        description: "Read every milestone with its full task list and any parse diagnostics. Read-only.",
-        schema_fn: empty_schema,
-        handler: |root, _args| Ok(text(json!(read_roadmap(root)))),
+        description: "Read milestones and parse diagnostics. Use brief: true first for a compact list. Filter by one status or a list of statuses. Without parameters, return every milestone with its full task list. Read-only.",
+        schema_fn: || json!({"type":"object","properties":{"status":{"description":"One milestone status or a list of statuses.","anyOf":[{"type":"string","enum":MILESTONE_STATUSES},{"type":"array","items":{"type":"string","enum":MILESTONE_STATUSES},"uniqueItems":true}]},"brief":{"type":"boolean","default":false,"description":"Return only id, title, status, order, and open and total task counts."}},"additionalProperties":false}),
+        handler: roadmap_result,
     },
     ToolSpec {
         name: "lite_log_read",
@@ -1014,6 +1064,52 @@ mod tests {
         for tool in tools() {
             assert!(tool["inputSchema"]["type"] == "object", "{}", tool["name"]);
         }
+    }
+
+    #[test]
+    fn lite_roadmap_filters_and_has_a_small_brief_form() {
+        let dir = workspace();
+        for index in 1..=105 {
+            let status = if index <= 2 { "approved" } else { "done" };
+            std::fs::write(
+                dir.path()
+                    .join(format!(".lmbrain-lite/milestones/M-{index:03}.md")),
+                format!(
+                    "---\nid: M-{index:03}\ntitle: Milestone {index}\nstatus: {status}\npriority: {index}\n---\n## Tasks\n- [x] T-01 Done\n- [ ] T-02 Open\n"
+                ),
+            )
+            .unwrap();
+        }
+
+        let full = payload(&call_tool(dir.path(), "lite_roadmap", json!({})).unwrap());
+        assert_eq!(full, json!(read_roadmap(dir.path())));
+        let brief = payload(
+            &call_tool(
+                dir.path(),
+                "lite_roadmap",
+                json!({"status":["approved","active"],"brief":true}),
+            )
+            .unwrap(),
+        );
+        let milestones = brief["milestones"].as_array().unwrap();
+        assert_eq!(milestones.len(), 2);
+        assert_eq!(milestones[0]["id"], "M-001");
+        assert_eq!(milestones[0]["order"], 1);
+        assert_eq!(milestones[0]["open_tasks"], 1);
+        assert_eq!(milestones[0]["total_tasks"], 2);
+        assert!(milestones[0].get("tasks").is_none());
+        let all_brief =
+            payload(&call_tool(dir.path(), "lite_roadmap", json!({"brief":true})).unwrap());
+        assert_eq!(all_brief["milestones"].as_array().unwrap().len(), 105);
+        assert!(serde_json::to_string(&all_brief).unwrap().len() < 30_000);
+        let one_status =
+            payload(&call_tool(dir.path(), "lite_roadmap", json!({"status":"done"})).unwrap());
+        assert_eq!(one_status["milestones"].as_array().unwrap().len(), 103);
+        assert!(
+            call_tool(dir.path(), "lite_roadmap", json!({"status":"unknown"}))
+                .unwrap_err()
+                .contains("unknown status")
+        );
     }
 
     #[test]

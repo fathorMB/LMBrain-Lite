@@ -166,8 +166,21 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_roadmap",
     "category": "Lite",
-    "description": "Read every milestone with its full task list and any parse diagnostics. Read-only.",
-    "parameters": [],
+    "description": "Read milestones and parse diagnostics. Use brief: true first for a compact list. Filter by one status or a list of statuses. Without parameters, return every milestone with its full task list. Read-only.",
+    "parameters": [
+      {
+        "name": "brief",
+        "kind": "boolean",
+        "required": false,
+        "description": "Return only id, title, status, order, and open and total task counts."
+      },
+      {
+        "name": "status",
+        "kind": "one of several",
+        "required": false,
+        "description": "One milestone status or a list of statuses."
+      }
+    ],
     "writes": false
   },
   {
