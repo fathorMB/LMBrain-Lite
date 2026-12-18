@@ -2,7 +2,7 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
-## 1.2.0 — unreleased
+## 1.2.0 — 2026-12-18
 
 - The kit version matches LMBrain Lite 1.2.0.
 - The gamedev contract explains the Visual review page, pin annotations and the two operator verdicts (#78).
