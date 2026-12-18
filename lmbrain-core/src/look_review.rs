@@ -185,6 +185,73 @@ pub fn look_review(
     Ok(review)
 }
 
+pub const LOOK_APPROVED_DIR: &str = ".lmbrain-lite/look/approved";
+
+/// Preserve the captures of a milestone when the operator accepts its review.
+pub(crate) fn approve_captures(root: &Path, milestone_id: &str) -> Result<Vec<String>, LiteError> {
+    let reviews_path = root.join(LOOK_REVIEWS_DIR);
+    let mut reviews = Vec::new();
+    if reviews_path.is_dir() {
+        for entry in fs::read_dir(&reviews_path)? {
+            let path = entry?.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+            let review: LookReview = serde_json::from_str(&fs::read_to_string(path)?)
+                .map_err(|error| LiteError::Invalid(format!("invalid look review: {error}")))?;
+            if review.milestone_id == milestone_id {
+                reviews.push(review);
+            }
+        }
+    }
+    reviews.sort_by(|a, b| a.review_id.cmp(&b.review_id));
+    let guard = PathGuard::new(root)?;
+    let destination = root.join(LOOK_APPROVED_DIR).join(milestone_id);
+    let mut copies = Vec::new();
+    for review in reviews {
+        for shot in review.shots {
+            validate_file(&guard, &shot.path, "shot path")?;
+            let source = guard.resolve_existing(Path::new(&shot.path))?;
+            let file_name = source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| LiteError::Invalid("shot path must have a file name".into()))?;
+            let safe_shot: String = shot
+                .id
+                .chars()
+                .map(|character| {
+                    if character.is_ascii_alphanumeric() || character == '-' {
+                        character
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            let name = format!("{}-{safe_shot}-{file_name}", review.review_id);
+            let target = destination.join(&name);
+            if target.exists() && fs::read(&target)? != fs::read(&source)? {
+                return Err(LiteError::Invalid(format!(
+                    "approved capture already exists with different content: {name}"
+                )));
+            }
+            copies.push((
+                source,
+                target,
+                format!("{LOOK_APPROVED_DIR}/{milestone_id}/{name}"),
+            ));
+        }
+    }
+    if !copies.is_empty() {
+        fs::create_dir_all(&destination)?;
+    }
+    for (source, target, _) in &copies {
+        if !target.exists() {
+            fs::copy(source, target)?;
+        }
+    }
+    Ok(copies.into_iter().map(|(_, _, path)| path).collect())
+}
+
 /// Check that a review belongs to the task and its milestone.
 pub(crate) fn valid_review(
     root: &Path,
@@ -320,6 +387,46 @@ mod tests {
         )
         .unwrap();
         assert_eq!(done.state, TaskState::Done);
+    }
+
+    #[test]
+    fn acceptance_preserves_review_captures() {
+        let dir = workspace();
+        task_add_with_kind(
+            dir.path(),
+            "M-01",
+            "Roof detail",
+            Some(TaskKind::Look),
+            "lead",
+        )
+        .unwrap();
+        look_review(dir.path(), input()).unwrap();
+        task_set_with_review(
+            dir.path(),
+            "M-01",
+            "T-01",
+            TaskState::Done,
+            None,
+            "lead",
+            Some(&look_review(dir.path(), input()).unwrap().review_id),
+        )
+        .unwrap();
+        crate::lite::milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+        fs::write(
+            dir.path().join(".lmbrain-lite/PROFILE.json"),
+            r#"{"profile":"gamedev"}"#,
+        )
+        .unwrap();
+        crate::lite::milestone_set_status(dir.path(), "M-01", "done", "operator", None).unwrap();
+        let directory = dir.path().join(".lmbrain-lite/look/approved/M-01");
+        let captures: Vec<_> = fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(captures.len(), 2);
+        assert!(captures
+            .iter()
+            .all(|name| name.ends_with("-front-front.png")));
     }
 
     #[test]

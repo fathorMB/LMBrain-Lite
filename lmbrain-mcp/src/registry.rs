@@ -18,13 +18,13 @@ use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
     code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories,
     load_harness_manifest, log_append, log_correct, log_read, look_review, milestone_create,
-    milestone_note_append, milestone_set_status, milestone_update, milestones_reorder, note_set,
-    parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap, record_kit_feedback,
-    record_kit_feedback_resolution, remember_project, set_harness_manifest, task_add_with_kind,
-    task_move, task_set_with_review, CodeNoteStep, DreamCreateInput, HarnessManifestError,
-    KitFeedbackInput, KitFeedbackResolutionInput, LookReviewInput, MemoryEvidence,
-    MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate,
-    TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
+    milestone_note_append, milestone_set_status_with_notes, milestone_update, milestones_reorder,
+    note_set, parse_harness_manifest, read_kit_feedback, read_memory, read_roadmap,
+    record_kit_feedback, record_kit_feedback_resolution, remember_project, set_harness_manifest,
+    task_add_with_kind, task_move, task_set_with_review, CodeNoteStep, DreamCreateInput,
+    HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput, LookReviewInput,
+    MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger, MilestoneCreate,
+    MilestoneUpdate, TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -239,7 +239,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_milestone_status",
         category: "Lite",
-        description: "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Different sessions can activate different milestones. Park your own active work with active->waiting and a reason; resume with waiting->active. Only `by: operator` may set `approved`.",
+        description: "Move a milestone between statuses (proposed, approved, active, waiting, review, done, dropped). The lead sends completed work to review. Only the operator can accept it or return it to active with change notes. Different sessions can activate different milestones. Park work with active->waiting and a reason.",
         schema_fn: || json!({
             "type":"object",
             "required":["milestone_id","status"],
@@ -247,17 +247,24 @@ pub static TOOLS: &[ToolSpec] = &[
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "status":{"enum": MILESTONE_STATUSES},
                 "reason":{"type":"string"},
+                "notes":{"type":"array","items":{"type":"string"},"description":"For review->active: one new task for each operator note."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
-            let milestone = milestone_set_status(
+            let notes = match args.get("notes") {
+                Some(value) => serde_json::from_value::<Vec<String>>(value.clone())
+                    .map_err(|error| format!("notes must be an array of strings: {error}"))?,
+                None => Vec::new(),
+            };
+            let milestone = milestone_set_status_with_notes(
                 root,
                 req_str(args, "milestone_id")?,
                 req_str(args, "status")?,
                 by(args),
                 opt_str(args, "reason"),
+                &notes,
             )
             .map_err(|error| error.to_string())?;
             let mut result = json!(milestone);
@@ -883,7 +890,10 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
     ),
     (
         "lite_milestone_status",
-        &[("reason", TextKind::Descriptive)],
+        &[
+            ("reason", TextKind::Descriptive),
+            ("notes[]", TextKind::Procedural),
+        ],
     ),
     (
         "lite_milestone_update",

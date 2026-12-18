@@ -23,6 +23,7 @@ export const SERIES_HEX = [
 export const STATUS_HEX = {
   done: "#34d399",
   active: "#22d3ee",
+  review: "#c084fc",
   waiting: "#fbbf24",
   approved: "#5b8def",
   proposed: "#a78bfa",

@@ -238,7 +238,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_milestone_status",
     "category": "Lite",
-    "description": "Move a milestone between statuses (proposed, approved, active, waiting, done, dropped). Different sessions can activate different milestones. Park your own active work with active->waiting and a reason; resume with waiting->active. Only `by: operator` may set `approved`.",
+    "description": "Move a milestone between statuses (proposed, approved, active, waiting, review, done, dropped). The lead sends completed work to review. Only the operator can accept it or return it to active with change notes. Different sessions can activate different milestones. Park work with active->waiting and a reason.",
     "parameters": [
       {
         "name": "milestone_id",
@@ -248,7 +248,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "status",
-        "kind": "proposed | approved | active | waiting | done | dropped",
+        "kind": "proposed | approved | active | waiting | review | done | dropped",
         "required": true,
         "description": null
       },
@@ -257,6 +257,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "notes",
+        "kind": "string[]",
+        "required": false,
+        "description": "For review->active: one new task for each operator note."
       },
       {
         "name": "reason",

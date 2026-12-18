@@ -31,9 +31,9 @@ pub const LOG_PATH: &str = ".lmbrain-lite/LOG.md";
 pub const NOTE_PATH: &str = ".lmbrain-lite/NOTE.md";
 pub const PROJECT_PATH: &str = ".lmbrain-lite/PROJECT.md";
 
-/// `proposed -> approved` is the only operator-owned transition.
+/// The operator approves milestones and judges completed work in review.
 pub const MILESTONE_STATUSES: &[&str] = &[
-    "proposed", "approved", "active", "waiting", "done", "dropped",
+    "proposed", "approved", "active", "waiting", "review", "done", "dropped",
 ];
 const ALLOWED_TRANSITIONS: &[(&str, &str)] = &[
     ("proposed", "approved"),
@@ -45,6 +45,9 @@ const ALLOWED_TRANSITIONS: &[(&str, &str)] = &[
     ("waiting", "active"),
     ("waiting", "dropped"),
     ("active", "done"),
+    ("active", "review"),
+    ("review", "done"),
+    ("review", "active"),
     ("active", "approved"),
     ("active", "dropped"),
     ("done", "active"),
@@ -254,6 +257,9 @@ pub struct ProjectDigest {
     pub milestones: Vec<MilestoneSummary>,
     pub active_milestone: Option<Milestone>,
     pub active_milestones: Vec<Milestone>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Milestone>>", optional)]
+    pub review_milestones: Vec<Milestone>,
     pub next_milestone: Option<MilestoneSummary>,
     pub open_tasks: Vec<TaskRef>,
     pub blocked_tasks: Vec<TaskRef>,
@@ -806,6 +812,12 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         .filter(|milestone| milestone.status == "active")
         .cloned()
         .collect();
+    let review_milestones: Vec<Milestone> = roadmap
+        .milestones
+        .iter()
+        .filter(|milestone| milestone.status == "review")
+        .cloned()
+        .collect();
     let active_milestone = active_milestones.first().cloned();
     let next_milestone = roadmap
         .milestones
@@ -858,6 +870,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
             .collect(),
         active_milestone,
         active_milestones,
+        review_milestones,
         next_milestone,
         open_tasks,
         blocked_tasks,
@@ -1225,13 +1238,26 @@ fn load_milestone_document(root: &Path, id: &str) -> Result<(PathBuf, Document),
     Err(LiteError::NotFound(format!("milestone {id}")))
 }
 
-/// Move a milestone between statuses. `approved` requires `by == "operator"`.
+/// Move a milestone between statuses without review notes.
 pub fn milestone_set_status(
     root: impl AsRef<Path>,
     id: &str,
     status: &str,
     by: &str,
     reason: Option<&str>,
+) -> Result<Milestone, LiteError> {
+    milestone_set_status_with_notes(root, id, status, by, reason, &[])
+}
+
+/// Move a milestone between statuses. Each review note becomes a new task when
+/// the operator requests changes.
+pub fn milestone_set_status_with_notes(
+    root: impl AsRef<Path>,
+    id: &str,
+    status: &str,
+    by: &str,
+    reason: Option<&str>,
+    notes: &[String],
 ) -> Result<Milestone, LiteError> {
     require_non_empty("by", by)?;
     let status = status.trim().to_lowercase();
@@ -1240,6 +1266,9 @@ pub fn milestone_set_status(
             "status must be one of {}",
             MILESTONE_STATUSES.join(", ")
         )));
+    }
+    if notes.iter().any(|note| note.trim().is_empty()) {
+        return Err(LiteError::Invalid("review notes must contain text".into()));
     }
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
@@ -1261,9 +1290,15 @@ pub fn milestone_set_status(
             to: status,
         });
     }
-    if OPERATOR_ONLY_TARGETS.contains(&status.as_str()) && by.trim() != "operator" {
+    if (OPERATOR_ONLY_TARGETS.contains(&status.as_str())
+        || matches!(
+            (current.as_str(), status.as_str()),
+            ("review", "done") | ("review", "active")
+        ))
+        && by.trim() != "operator"
+    {
         return Err(LiteError::Authority(format!(
-            "only the operator can set a milestone to '{status}' (by='{by}')"
+            "only the operator can set a milestone from '{current}' to '{status}' (by='{by}')"
         )));
     }
     let reason = reason.map(single_line).filter(|r| !r.is_empty());
@@ -1272,7 +1307,78 @@ pub fn milestone_set_status(
             "a waiting milestone needs a reason".into(),
         ));
     }
+    let tasks = parse_tasks(&document.body);
+    if current == "active" && status == "review" {
+        if by.trim() != "lead" {
+            return Err(LiteError::Authority(
+                "only the lead can request a milestone review".into(),
+            ));
+        }
+        if tasks
+            .iter()
+            .any(|task| matches!(task.state, TaskState::Open | TaskState::Blocked))
+        {
+            return Err(LiteError::Invalid(
+                "all tasks must be done or dropped before review".into(),
+            ));
+        }
+    }
+    let gamedev = crate::profile::read_profile(root).profile == "gamedev";
+    if current == "active"
+        && status == "done"
+        && gamedev
+        && tasks.iter().any(|task| task.kind.is_some())
+    {
+        return Err(LiteError::Invalid(
+            "a gamedev milestone with sensory tasks needs operator review".into(),
+        ));
+    }
+    let approved_captures = if current == "review" && status == "done" && gamedev {
+        crate::look_review::approve_captures(root, id)?
+    } else {
+        Vec::new()
+    };
     let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
+    let mut review_tasks = Vec::new();
+    if current == "review" && status == "active" {
+        for note in notes {
+            let next = parse_tasks(&document.body)
+                .iter()
+                .filter_map(|task| parse_task_id(&task.id))
+                .max()
+                .unwrap_or(0)
+                + 1;
+            let task = Task {
+                id: format_task_id(next),
+                title: single_line(note),
+                kind: None,
+                state: TaskState::Open,
+                reason: None,
+                line: 0,
+            };
+            let line = render_task_line(&task);
+            let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
+            match parse_tasks(&document.body).last() {
+                Some(last) => lines.insert(last.line + 1, line),
+                None => {
+                    let heading = lines
+                        .iter()
+                        .position(|line| line.trim().eq_ignore_ascii_case("## Tasks"));
+                    match heading {
+                        Some(index) => lines.insert(index + 1, line),
+                        None => {
+                            lines.push(String::new());
+                            lines.push("## Tasks".into());
+                            lines.push(String::new());
+                            lines.push(line);
+                        }
+                    }
+                }
+            }
+            document.body = lines.join("\n") + "\n";
+            review_tasks.push(task);
+        }
+    }
     if status == "waiting" {
         document.set("waiting_reason", reason.as_deref().unwrap());
     } else if current == "waiting" {
@@ -1286,6 +1392,24 @@ pub fn milestone_set_status(
         None => format!("{current} -> {status}"),
     };
     append_log_line(root, by, Some(&milestone_id), "status", &message)?;
+    for task in &review_tasks {
+        append_log_line(
+            root,
+            by,
+            Some(&format!("{milestone_id}/{}", task.id)),
+            "task",
+            &format!("added from operator review: '{}'", task.title),
+        )?;
+    }
+    for capture in &approved_captures {
+        append_log_line(
+            root,
+            by,
+            Some(&milestone_id),
+            "look-review",
+            &format!("approved capture: {capture}"),
+        )?;
+    }
     render_roadmap_index(root)?;
 
     validate_milestone(root, &path)
@@ -2067,6 +2191,75 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn review_requires_finished_work_and_operator_verdict() {
+        let dir = workspace();
+        create(&dir, "Review work", &["One"]);
+        create(&dir, "Parallel work", &["Other"]);
+        for id in ["M-01", "M-02"] {
+            milestone_set_status(dir.path(), id, "approved", "operator", None).unwrap();
+            milestone_set_status(dir.path(), id, "active", "lead", None).unwrap();
+        }
+        assert!(
+            milestone_set_status(dir.path(), "M-01", "review", "lead", None)
+                .unwrap_err()
+                .to_string()
+                .contains("done or dropped")
+        );
+        task_set(dir.path(), "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
+        milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+        assert_eq!(build_digest(dir.path()).review_milestones.len(), 1);
+        assert_eq!(build_digest(dir.path()).active_milestones.len(), 1);
+        assert!(
+            milestone_set_status(dir.path(), "M-01", "done", "lead", None)
+                .unwrap_err()
+                .to_string()
+                .contains("operator")
+        );
+        assert!(
+            milestone_set_status(dir.path(), "M-01", "active", "lead", None)
+                .unwrap_err()
+                .to_string()
+                .contains("operator")
+        );
+        let reopened = milestone_set_status_with_notes(
+            dir.path(),
+            "M-01",
+            "active",
+            "operator",
+            None,
+            &[
+                "Fix the first view.".into(),
+                "Check the second view.".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(reopened.tasks.len(), 3);
+        assert_eq!(reopened.tasks[1].title, "Fix the first view.");
+        let log = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
+        assert!(log.matches("operator review").count() >= 2);
+    }
+
+    #[test]
+    fn gamedev_sensory_work_must_pass_review() {
+        let dir = workspace();
+        fs::write(
+            dir.path().join(KIT_DIR).join("PROFILE.json"),
+            r#"{"profile":"gamedev","engine":"custom"}"#,
+        )
+        .unwrap();
+        create(&dir, "Look", &["Ordinary"]);
+        task_add_with_kind(dir.path(), "M-01", "Picture", Some(TaskKind::Look), "lead").unwrap();
+        milestone_set_status(dir.path(), "M-01", "approved", "operator", None).unwrap();
+        milestone_set_status(dir.path(), "M-01", "active", "lead", None).unwrap();
+        assert!(
+            milestone_set_status(dir.path(), "M-01", "done", "lead", None)
+                .unwrap_err()
+                .to_string()
+                .contains("operator review")
+        );
     }
 
     #[test]

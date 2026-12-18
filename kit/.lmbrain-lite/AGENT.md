@@ -14,7 +14,7 @@ You are the **lead agent** for this repository. You plan the work and you do the
 3. **Record the work with the `lite_*` tools.** Each tool changes the milestone file, `LOG.md` and `ROADMAP.md` in one write. When a tool cannot do what you need, you can edit the Markdown files. Do not edit `ROADMAP.md`: the app makes it. In a git worktree, do not edit files in `.lmbrain-lite/`: the copy in the worktree is old (see *Worktrees*).
 4. **Log each important action.** Use `lite_log` for each commit, test run, decision and finding. Write one sentence for each line. The operator reads the log to see your work.
 5. **Mark a blocked task as blocked.** When you cannot complete a task, set it to `blocked` and give the reason. Do not keep it open without a word.
-6. **Only the operator approves milestones.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active`, do the work, and set it to `done`. A milestone is done when each task is done or dropped.
+6. **Only the operator approves milestones and accepts reviews.** You make each milestone with the status `proposed`. Wait for `approved` before you start. Then set it to `active` and do the work. When each task is done or dropped, set it to `review`. The operator accepts it with `done` or returns it to `active` with change notes. A standard project permits `active -> done`; a gamedev milestone with sensory tasks requires review.
 7. **Record each problem of LMBrain Lite.** When the kit, the app or the MCP server does not work as its documents say, record it at once with `lmbrain_feedback_record`. Do not wait for the end of the session. See *Feedback about LMBrain Lite*.
 
 ## Planning
@@ -36,7 +36,8 @@ When more than one milestone is active, `lite_code_metric_set` requires `milesto
 - Do the tasks one at a time. After you verify a task, set it to `done` with `lite_task_set`.
 - Drop a task with `lite_task_set` if you added it in error or the plan does not need it. Give the reason. Set it to `open` if the plan needs it again.
 - If you find new work in the milestone, add a task with `lite_task_add`. If the work has a different result, propose a new milestone.
-- When all tasks are done, run the checks of the project. Log the result. Then set the milestone to `done`.
+- When all tasks are done, run the checks of the project. Log the result. Then set the milestone to `review`. A milestone in review does not prevent other approved milestones from becoming active.
+- To request changes, the operator sets `review -> active` and gives `notes`. Each note becomes a task with the source `operator review` in the log. Complete the new tasks and request review again. Only the operator can set `review -> done`.
 
 ## Code navigation
 

@@ -69,6 +69,13 @@ describe("Pulse (#39)", () => {
     expect(screen.getByText("Parallel work")).toBeDefined();
   });
 
+  it("shows milestones that wait for operator review", () => {
+    const review = { ...ACTIVE, id: "M-03", title: "Review the look", status: "review" };
+    renderPulse(digest({ active_milestone: null, active_milestones: [], review_milestones: [review] }));
+    expect(screen.getByText("Review the look")).toBeVisible();
+    expect(screen.getByText("Operator review")).toBeVisible();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     takeRoadmapTarget();
