@@ -3,7 +3,7 @@ import { Card, Eyebrow } from "../Shared/Card";
 import { Icon } from "../Shared/Icon";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { migrateKit, previewKitMigration } from "../../lib/commands";
-import { buildMigrationPrompt } from "../../lib/migrationPrompt";
+import { buildGamedevConversionPrompt, buildMigrationPrompt } from "../../lib/migrationPrompt";
 import type { KitMigrationPreview } from "../../types";
 import "./kitMigration.css";
 
@@ -20,7 +20,13 @@ export function KitMigrationCard() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const workspace = state.currentWorkspace;
   const status = workspace?.kit_migration_status ?? "";
-  const relevant = Boolean(workspace) && NEEDS_ATTENTION.has(status);
+  const projectVersion = workspace?.project_kit_version || workspace?.kit_version;
+  const canConvert =
+    Boolean(workspace) &&
+    status === "up-to-date" &&
+    projectVersion === "1.2.0" &&
+    (workspace?.profile ?? "standard") === "standard";
+  const relevant = canConvert || (Boolean(workspace) && NEEDS_ATTENTION.has(status));
   const behind = status === "migration-available" || status === "migration-guidance-missing";
 
   const [preview, setPreview] = useState<KitMigrationPreview | null>(null);
@@ -60,17 +66,19 @@ export function KitMigrationCard() {
   const blocked = plan && !plan.can_migrate ? plan.blocker_reason : null;
 
   const copyPrompt = async () => {
-    const prompt = buildMigrationPrompt({
-      projectPath: workspace.path,
-      projectVersion: workspace.project_kit_version || workspace.kit_version,
-      bundledVersion: workspace.bundled_kit_version,
-      status,
-      bundledKitPath: workspace.bundled_kit_path,
-      preview: plan,
-    });
+    const prompt = canConvert
+      ? buildGamedevConversionPrompt(workspace.path)
+      : buildMigrationPrompt({
+          projectPath: workspace.path,
+          projectVersion: projectVersion || "",
+          bundledVersion: workspace.bundled_kit_version,
+          status,
+          bundledKitPath: workspace.bundled_kit_path,
+          preview: plan,
+        });
     try {
       await navigator.clipboard.writeText(prompt);
-      showToast("Migration prompt copied. Paste it into the agent in your terminal.");
+      showToast(`${canConvert ? "Conversion" : "Migration"} prompt copied. Paste it into the agent in your terminal.`);
     } catch {
       showToast("Could not copy to the clipboard.");
     }
@@ -94,13 +102,19 @@ export function KitMigrationCard() {
   return (
     <Card accent>
       <Eyebrow>Project kit</Eyebrow>
-      <div className="lt-kitmig-versions">
-        <span className="lt-mono">{workspace.project_kit_version || workspace.kit_version || "unknown"}</span>
-        <Icon name="arrow" size={12} />
-        <span className="lt-mono lt-kitmig-target">{workspace.bundled_kit_version || "unknown"}</span>
-      </div>
+      {!canConvert && (
+        <div className="lt-kitmig-versions">
+          <span className="lt-mono">{projectVersion || "unknown"}</span>
+          <Icon name="arrow" size={12} />
+          <span className="lt-mono lt-kitmig-target">{workspace.bundled_kit_version || "unknown"}</span>
+        </div>
+      )}
 
-      {behind && blocked ? (
+      {canConvert ? (
+        <p className="lt-kitmig-summary">
+          This standard project can use the gamedev kit. The agent converts the existing game material with you.
+        </p>
+      ) : behind && blocked ? (
         <p className="lt-kitmig-summary">
           <span className="lt-kitmig-warn">The kit cannot be migrated yet: {blocked}.</span>
         </p>
@@ -133,7 +147,7 @@ export function KitMigrationCard() {
       <div className="lt-kitmig-actions">
         <button type="button" className="lt-btn lt-btn--primary" onClick={() => void copyPrompt()}>
           <Icon name="content_copy" size={13} />
-          Copy migration prompt
+          {canConvert ? "Convert to the gamedev kit" : "Copy migration prompt"}
         </button>
         {lossless && !confirming && (
           <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setConfirming(true)}>
