@@ -2,6 +2,17 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.3.0 — unreleased
+
+- The kit version matches LMBrain Lite 1.3.0.
+- `GAMEDEV.md` describes the Look board, the format of `look/references/references.json` and obsolete references (#79).
+- `GAMEDEV.md` describes the `scenes.md` format, the Launch button and `lite_scene_mark` (#82).
+- `GAMEDEV.md`, `mcp/README.md` and the `perf-measure` skills describe `lite_perf_record`, `lite_perf_budget_set` and the budget history (#81).
+- `GAMEDEV.md`, `mcp/README.md`, `assets/README.md` and the `asset-intake` skills describe `lite_asset_set` and the operator verdict (#80).
+- The gamedev profile has Unreal Engine skills and git templates for `engine: unreal` (#83).
+- Each gamedev skill that the kit ships has `source: kit` in its front matter. `skills/README.md` and `UPGRADING.md` tell the difference between kit skills and project skills (#85).
+- The visual review skill gives the items of `lite_look_review` as a list.
+
 ## 1.2.0 — 2026-12-18
 
 - The kit version matches LMBrain Lite 1.2.0.
