@@ -1256,23 +1256,33 @@ pub fn code_metric_set(
         },
     )?;
 
-    // The current snapshot shows the metrics. The snapshot of a milestone
-    // that is the same snapshot gets them too.
+    // A current snapshot without a milestone shows the metrics. A milestone
+    // snapshot changes only while its milestone is active. Closed milestones
+    // are immutable; the next computed snapshot reads metrics.json instead.
     if let Some(mut current) =
         read_json::<CodeSnapshot>(root, CURRENT_SNAPSHOT_PATH).unwrap_or(None)
     {
-        current.metrics = metrics.clone();
-        write_json(root, CURRENT_SNAPSHOT_PATH, &current)?;
-        if let Some(id) = current
+        let milestone_id = current
             .milestone
             .as_deref()
             .filter(|id| check_milestone_id(id).is_ok())
-        {
-            let path = snapshot_path(id);
-            if let Some(mut snapshot) = read_json::<CodeSnapshot>(root, &path).unwrap_or(None) {
-                if snapshot.created == current.created {
-                    snapshot.metrics = metrics.clone();
-                    write_json(root, &path, &snapshot)?;
+            .map(str::to_string);
+        let active = milestone_id.as_deref().map_or(true, |id| {
+            read_roadmap(root)
+                .milestones
+                .iter()
+                .any(|entry| entry.id == id && entry.status == "active")
+        });
+        if active {
+            current.metrics = metrics.clone();
+            write_json(root, CURRENT_SNAPSHOT_PATH, &current)?;
+            if let Some(id) = milestone_id {
+                let path = snapshot_path(&id);
+                if let Some(mut snapshot) = read_json::<CodeSnapshot>(root, &path).unwrap_or(None) {
+                    if snapshot.created == current.created {
+                        snapshot.metrics = metrics.clone();
+                        write_json(root, &path, &snapshot)?;
+                    }
                 }
             }
         }
