@@ -759,7 +759,7 @@ carried: Array<FamilyCount>,
  */
 left_behind: Array<FamilyCount>, has_status: boolean, has_project: boolean, };
 
-export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus,
+export type WorkspaceInfo = { path: string, name: string, kit_version: string, health: KitHealth, diagnostics: Array<Diagnostic>, branch: string | null, is_clean: boolean | null, milestone_count: number, task_count: number, active_milestone: string | null, project_kit_version: string, bundled_kit_version: string, bundled_kit_path: string, kit_migration_status: KitMigrationStatus, profile?: string, engine?: string,
 /**
  * Present when the repository holds an LMBrain standard `.lmbrain/`
  * (#23). With no `.lmbrain-lite/` beside it, the picker offers the
