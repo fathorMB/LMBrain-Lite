@@ -18,4 +18,4 @@ Use every class in each visual review. Record the defects or `no defect found`.
 
 ## Project classes
 
-Add each new class of defect that this project learns.
+Add each new class of defect that this project learns. Write the source after the class, for example `- Thin tree crowns after a LOD pass. Source: M-12.`
