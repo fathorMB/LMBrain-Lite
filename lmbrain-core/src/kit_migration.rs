@@ -45,6 +45,7 @@ const KIT_OWNED_FILES: &[&str] = &[
     "README.md",
     "UPGRADING.md",
     "CHANGELOG.md",
+    ".gitignore",
 ];
 
 /// Directories whose README the kit owns. The pages beside them belong to the
@@ -260,8 +261,47 @@ fn kit_owned_paths(bundled: &Path) -> Vec<String> {
         templates.sort();
         paths.extend(templates);
     }
+    let mut profile_templates = Vec::new();
+    collect_tree(bundled, "profiles", &mut profile_templates);
+    paths.extend(profile_templates);
     paths.retain(|path| !is_protected(path));
     paths
+}
+
+fn collect_tree(root: &Path, relative: &str, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(root.join(relative)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = format!("{relative}/{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            collect_tree(root, &path, out);
+        } else if entry.path().is_file() {
+            out.push(path);
+        }
+    }
+    out.sort();
+}
+
+/// Source and destination pairs for the active profile. Profile templates stay
+/// available in every kit; their operational copies exist only in gamedev kits.
+fn profile_owned_paths(bundled: &Path, profile: &str) -> Vec<(String, String)> {
+    if profile != "gamedev" {
+        return Vec::new();
+    }
+    let mut pairs = vec![(
+        "profiles/gamedev/GAMEDEV.md".to_string(),
+        "GAMEDEV.md".to_string(),
+    )];
+    let mut overlay = Vec::new();
+    collect_tree(bundled, "profiles/gamedev/overlay", &mut overlay);
+    pairs.extend(overlay.into_iter().map(|source| {
+        let destination = source
+            .trim_start_matches("profiles/gamedev/overlay/")
+            .to_string();
+        (source, destination)
+    }));
+    pairs
 }
 
 pub fn is_protected(relative: &str) -> bool {
@@ -275,6 +315,15 @@ pub fn is_protected(relative: &str) -> bool {
         || (normalized.starts_with("reports/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("design/") && !normalized.ends_with("/README.md"))
         || (normalized.starts_with("memory/") && normalized != "memory/README.md")
+        // Profile selection and project-owned game material.
+        || normalized == "PROFILE.json"
+        || normalized == "scenes.md"
+        || normalized == "budgets.json"
+        || normalized.starts_with("assets/")
+        || normalized.starts_with("look/references/")
+        || normalized.starts_with("look/approved/")
+        || normalized.starts_with("look/captures/")
+        || normalized.starts_with("look/reviews/")
         // The area map, the snapshots, the notes and the metrics.
         || normalized.starts_with("codebase/")
 }
@@ -283,10 +332,16 @@ fn load_baseline(kit: &Path) -> Option<KitBaseline> {
     serde_json::from_slice(&fs::read(kit.join(BASELINE_FILE)).ok()?).ok()
 }
 
-fn build_baseline(bundled: &Path, version: &str) -> KitBaseline {
+fn build_baseline(bundled: &Path, version: &str, profile: &str) -> KitBaseline {
     let mut files = BTreeMap::new();
-    for relative in kit_owned_paths(bundled) {
-        if let Ok(bytes) = fs::read(bundled.join(&relative)) {
+    let base = kit_owned_paths(bundled)
+        .into_iter()
+        .map(|path| (path.clone(), path));
+    for (source, relative) in base.chain(profile_owned_paths(bundled, profile)) {
+        if is_protected(&relative) {
+            continue;
+        }
+        if let Ok(bytes) = fs::read(bundled.join(&source)) {
             files.insert(relative, digest(&bytes));
         }
     }
@@ -496,13 +551,21 @@ fn build_plan(
     let mut log = Vec::new();
     let mut locally_modified = Vec::new();
 
-    for relative in kit_owned_paths(&bundled) {
-        let bundled_file = bundled.join(&relative);
+    let profile = crate::profile::read_profile(guard.root());
+    let base = kit_owned_paths(&bundled)
+        .into_iter()
+        .map(|path| (path.clone(), path));
+    for (source, relative) in base.chain(profile_owned_paths(&bundled, &profile.profile)) {
+        let bundled_file = bundled.join(&source);
         let project_file = project_kit.join(&relative);
         let Ok(content) = fs::read(&bundled_file) else {
             continue;
         };
         let existing = fs::read(&project_file).ok();
+        // Project-owned profile templates fill missing files only.
+        if existing.is_some() && is_protected(&relative) {
+            continue;
+        }
         // Only the line endings differ: the file is already the bundled one.
         if existing.as_deref().map(normalized) == Some(normalized(&content)) {
             continue;
@@ -663,7 +726,11 @@ pub fn record_kit_baseline(
     let version = read_version(&bundled).ok_or_else(|| {
         KitMigrationError::Preflight("the bundled kit has no readable VERSION".into())
     })?;
-    let baseline = build_baseline(&bundled, &version);
+    let baseline = build_baseline(
+        &bundled,
+        &version,
+        &crate::profile::read_profile(guard.root()).profile,
+    );
     let content = serde_json::to_vec_pretty(&baseline)
         .map_err(|error| KitMigrationError::Preflight(error.to_string()))?;
     fs::write(project_kit.join(BASELINE_FILE), content)?;
@@ -734,9 +801,9 @@ pub fn kit_migrate(
             // Defence in depth: the planner never emits a protected path, and
             // the writer refuses one anyway.
             let target = stage.join(&write.relative);
-            // The one exception: the empty area map, when the project has none.
-            let new_area_map = relative == CODE_AREAS_FILE && !target.exists();
-            if is_protected(&relative) && !new_area_map {
+            // Project-owned templates and the empty area map can fill a missing
+            // file. The planner never emits a replacement of project content.
+            if is_protected(&relative) && target.exists() {
                 return Err(KitMigrationError::Preflight(format!(
                     "refusing to write the project-owned file {relative}"
                 )));
@@ -881,6 +948,68 @@ mod tests {
         assert!(
             is_protected("codebase/areas.json") && is_protected("codebase/snapshots/M-01.json")
         );
+    }
+
+    #[test]
+    fn gamedev_files_follow_the_profile_and_preserve_project_material() {
+        let bundled = bundled_kit("1.2.0", &[]);
+        let bundled = bundled.path().join(KIT_DIR);
+        write(&bundled.join("profiles/gamedev/GAMEDEV.md"), "# Gamedev\n");
+        write(
+            &bundled.join("profiles/gamedev/overlay/look/shots.json"),
+            "{\"shots\":[]}\n",
+        );
+        write(
+            &bundled.join("profiles/gamedev/overlay/scenes.md"),
+            "template scenes\n",
+        );
+        write(
+            &bundled.join("profiles/gamedev/overlay/budgets.json"),
+            "{}\n",
+        );
+
+        let standard = project("1.1.0");
+        let preview = kit_migration_preview(standard.path(), bundled.parent().unwrap()).unwrap();
+        assert!(!preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/GAMEDEV.md"));
+
+        let game = project("1.1.0");
+        write(
+            &game.path().join(KIT_DIR).join("PROFILE.json"),
+            "{\"profile\":\"gamedev\",\"engine\":\"unity\",\"focus\":[]}",
+        );
+        write(
+            &game.path().join(KIT_DIR).join("scenes.md"),
+            "project scenes\n",
+        );
+        let preview = kit_migration_preview(game.path(), bundled.parent().unwrap()).unwrap();
+        assert!(preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/GAMEDEV.md"));
+        assert!(preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/look/shots.json"));
+        assert!(!preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/scenes.md"));
+        kit_migrate(
+            game.path(),
+            bundled.parent().unwrap(),
+            &preview.digest,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(game.path().join(KIT_DIR).join("scenes.md")).unwrap(),
+            "project scenes\n"
+        );
+        assert!(game.path().join(KIT_DIR).join("GAMEDEV.md").is_file());
+        assert!(game.path().join(KIT_DIR).join("look/shots.json").is_file());
     }
 
     #[test]

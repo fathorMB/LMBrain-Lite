@@ -215,6 +215,12 @@ pub struct TaskRef {
 pub struct ProjectDigest {
     pub project: String,
     pub kit_version: String,
+    pub profile: String,
+    pub engine: String,
+    pub focus: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub profile_files: Vec<String>,
     pub milestones: Vec<MilestoneSummary>,
     pub active_milestone: Option<Milestone>,
     pub next_milestone: Option<MilestoneSummary>,
@@ -750,6 +756,7 @@ pub fn note_read(root: &Path) -> Option<Note> {
 
 /// Everything an agent needs to orient itself, in one read.
 pub fn build_digest(root: &Path) -> ProjectDigest {
+    let profile = crate::profile::read_profile(root);
     let roadmap = read_roadmap(root);
     let mut diagnostics = crate::diagnostics::build_diagnostics(root);
     diagnostics.dedup_by(|a, b| a.id == b.id);
@@ -799,6 +806,10 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         kit_version: fs::read_to_string(root.join(KIT_DIR).join("VERSION"))
             .map(|v| v.trim().to_string())
             .unwrap_or_default(),
+        profile_files: crate::profile::profile_files(&profile),
+        profile: profile.profile,
+        engine: profile.engine,
+        focus: profile.focus,
         milestones: roadmap
             .milestones
             .iter()

@@ -1,0 +1,21 @@
+# Gamedev profile
+
+Use this contract when `PROFILE.json` has `profile: gamedev`.
+
+## Sources of truth
+
+- `knowledge/game-design.md`: game decisions. Mark operator decisions with `(operator)` and agent proposals with `(proposed)`.
+- `look/ART-DIRECTION.md`: the visual target and its limits.
+- `look/references/`: reference pictures approved by the operator.
+- `look/shots.json`: the camera shots for visual checks.
+- `look/approved/`: accepted looks. Never change them without an operator decision.
+- `look/checklist.md`: visual defect classes for this project.
+- `scenes.md`: test scenes, their purpose and their launch commands.
+- `budgets.json`: the reference machine and the performance limits.
+- `assets/manifest.json`: source, licence, cost and status of each asset.
+
+Keep captures of a milestone in `look/captures/M-NN/`. Git ignores these captures. Track the accepted pictures and values in `look/approved/`.
+
+## Work rules
+
+Read the game design and art direction before a visual task. Use the shot list instead of choosing only convenient views. Record what you did not verify. Keep project-specific procedures in `skills/` and new visual defect classes in `look/checklist.md`.
