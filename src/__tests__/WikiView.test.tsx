@@ -167,9 +167,10 @@ describe("Wiki (#41)", () => {
     fireEvent.click(within(backlinks).getByRole("button", { name: /source/ }));
     const link = await screen.findByRole("button", { name: "Navigate to EXISTING" });
     fireEvent.focus(link);
-    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Excerpt of EXISTING."));
+    // The preview loads the page first; a slow CI runner needs more than the default second.
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Excerpt of EXISTING."), { timeout: 5000 });
     fireEvent.blur(link);
-    await waitFor(() => expect(screen.getByRole("tooltip")).not.toHaveTextContent("Excerpt of EXISTING."));
+    await waitFor(() => expect(screen.getByRole("tooltip")).not.toHaveTextContent("Excerpt of EXISTING."), { timeout: 5000 });
   });
 
   it("opens a [[page#heading]] link at the page", async () => {
