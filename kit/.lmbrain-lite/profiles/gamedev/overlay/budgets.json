@@ -1,0 +1,8 @@
+{
+  "reference_machine": "describe-the-reference-machine",
+  "frame_time_p95_ms": 16.67,
+  "triangles_by_asset_class": {
+    "example": 10000
+  },
+  "memory_mb": 4096
+}

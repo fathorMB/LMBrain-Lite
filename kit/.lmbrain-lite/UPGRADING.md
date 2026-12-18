@@ -28,6 +28,12 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.2.0
+
+Version 1.2.0 adds kit profiles. A project without `PROFILE.json` stays standard. For a project with `profile: gamedev`, the migration adds `GAMEDEV.md` and the gamedev structure from the templates in `profiles/gamedev/`.
+
+The migration adds missing project-owned templates but never replaces `knowledge/game-design.md`, `look/references/`, `look/approved/`, `budgets.json`, `assets/manifest.json` or `scenes.md`. Local captures stay in `look/captures/`, which Git ignores.
+
 ## Upgrade to 1.0.0
 
 Version 1.0.0 removes the sub-agent dispatch of the app. The migration deletes these paths from the kit of the project:

@@ -206,7 +206,11 @@ fn generate_typescript() -> String {
         out.push_str("\n\n");
     }
 
-    out
+    out.lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
 }
 
 /// The tool catalog of the sidecar as a TypeScript module, for the `?mock`

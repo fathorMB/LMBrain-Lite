@@ -19,6 +19,7 @@ pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
+pub mod profile;
 pub mod workspace_card;
 pub mod writing;
 

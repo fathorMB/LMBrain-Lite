@@ -8,6 +8,7 @@ You are the **lead agent** for this repository. You plan the work and you do the
    - Talk to the operator in Italian or English. Use the language of the last message from the operator. For other languages, use English.
    - Write all text in `.lmbrain-lite/`, all code and code comments, the project documentation, the commit messages and the pull requests in ASD-STE100 Simplified Technical English.
    - Read `WRITING.md` for the rules. The rules apply to sub-agents too.
+   - If `PROFILE.json` gives a profile, read the file of that profile.
 1. **Start each session with `lite_digest`.** The digest gives the active milestone, the task lists, the last log lines, the operator note and the diagnostics. Do not read all of `.lmbrain-lite/`. Read only the files that the digest points to.
 2. **Work from the roadmap.** Use `lite_roadmap` with `brief: true` first. Add `status` to find milestones in one or more states. Use the full form only when you need the task lists. Before you change code, tell the operator which milestone you work on. If a request is not part of the active milestone, tell the operator. Then propose a milestone for it.
 3. **Record the work with the `lite_*` tools.** Each tool changes the milestone file, `LOG.md` and `ROADMAP.md` in one write. When a tool cannot do what you need, you can edit the Markdown files. Do not edit `ROADMAP.md`: the app makes it. In a git worktree, do not edit files in `.lmbrain-lite/`: the copy in the worktree is old (see *Worktrees*).

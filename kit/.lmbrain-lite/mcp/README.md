@@ -47,6 +47,10 @@ A Windows Kimi Work desktop report found that placing these tables in its user-l
 
 A user-level configuration retains the copied workspace paths. When switching workspaces, open the new workspace in LMBrain Lite, copy its tables again, replace the previous entries, and restart the host. Check the tools and workspace again.
 
+## Kit profiles
+
+`PROFILE.json` selects `standard` or `gamedev` and the engine `unity`, `godot` or `custom`. A kit without the file is standard. The digest gives the profile, engine, focus and pointers to the active profile files. A gamedev project uses `GAMEDEV.md` and the files under `look/`. The migration does not add operational gamedev files to a standard project and never replaces project-owned game material.
+
 ## Tools of the `lmbrain-lite` server
 
 | Tool | Function |
