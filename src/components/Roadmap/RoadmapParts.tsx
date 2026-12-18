@@ -180,7 +180,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
           {props.onApproveLook && props.onRequestLookChanges && (
             <>
               <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} onClick={props.onRequestLookChanges}>Request changes</button>
-              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onApproveLook}>Approve the look</button>
+              <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onApproveLook}>Accept</button>
             </>
           )}
           {canReorder && (

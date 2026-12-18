@@ -48,6 +48,7 @@ describe("Visual review", () => {
     expect(screen.getByRole("option", { name: "harbor-front" })).toBeDefined();
     expect(screen.getByAltText("Reference for harbor-front")).toBeVisible();
     expect(screen.getByAltText("Previous capture harbor-front")).toBeVisible();
+    expect(screen.getByAltText("Approved look harbor-front")).toHaveAttribute("src", expect.stringContaining("approved/M-06/approved.svg"));
     fireEvent.click(screen.getByRole("button", { name: "Slider" }));
     expect(screen.getByRole("slider", { name: "Capture and reference split" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Native loupe" }));

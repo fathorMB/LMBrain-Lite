@@ -13,10 +13,26 @@ function Picture({ path, alt, className = "" }: { path: string; alt: string; cla
   return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} />;
 }
 
+function previousApprovedPath(data: VisualReviewData, milestoneId: string, shotId: string): string | null {
+  const current = data.milestones.find((item) => item.id === milestoneId);
+  if (!current) return null;
+  const candidate = Object.entries(data.approved)
+    .filter(([id, shots]) => {
+      const milestone = data.milestones.find((item) => item.id === id);
+      return shots?.[shotId] && milestone && (milestone.priority < current.priority || (milestone.priority === current.priority && id < milestoneId));
+    })
+    .sort(([leftId], [rightId]) => {
+      const left = data.milestones.find((item) => item.id === leftId)!;
+      const right = data.milestones.find((item) => item.id === rightId)!;
+      return right.priority - left.priority || rightId.localeCompare(leftId);
+    })[0];
+  return candidate?.[1]?.[shotId] ?? null;
+}
+
 export function VisualReviewView() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const [reviews, setReviews] = useState<LookReview[] | null>(null);
-  const [milestones, setMilestones] = useState<Array<{ id: string; title: string; status: string }>>([]);
+  const [milestones, setMilestones] = useState<VisualReviewData["milestones"]>([]);
   const [approved, setApproved] = useState<VisualReviewData["approved"]>({});
   const [milestoneId, setMilestoneId] = useState("");
   const [reviewId, setReviewId] = useState("");
@@ -74,7 +90,7 @@ export function VisualReviewView() {
   const previous = review && shot
     ? (reviews ?? []).find((item) => item.milestone_id === review.milestone_id && item.created < review.created && item.shots.some((candidate) => candidate.id === shot.id))?.shots.find((candidate) => candidate.id === shot.id)?.path ?? null
     : null;
-  const approvedPath = milestoneId && shot ? approved[milestoneId]?.[shot.id] ?? null : null;
+  const approvedPath = milestoneId && shot ? previousApprovedPath({ reviews: reviews ?? [], milestones, approved }, milestoneId, shot.id) : null;
   const annotations = review?.annotations.filter((item) => item.shot_id === shot?.id) ?? [];
 
   useEffect(() => {

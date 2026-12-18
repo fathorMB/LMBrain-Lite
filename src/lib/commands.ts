@@ -146,6 +146,10 @@ export async function requestLookChanges(milestoneId: string): Promise<Milestone
   return invoke("request_look_changes", { milestoneId });
 }
 
+export async function requestMilestoneChanges(milestoneId: string, notes: string[]): Promise<Milestone> {
+  return invoke("request_milestone_changes", { milestoneId, notes });
+}
+
 export async function reorderMilestones(milestoneIds: string[]): Promise<MilestoneSummary[]> {
   return invoke("reorder_milestones", { milestoneIds });
 }

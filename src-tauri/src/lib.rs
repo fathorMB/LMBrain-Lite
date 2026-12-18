@@ -444,6 +444,24 @@ fn request_look_changes(
 }
 
 #[tauri::command(async)]
+fn request_milestone_changes(
+    state: State<'_, AppState>,
+    milestone_id: String,
+    notes: Vec<String>,
+) -> Result<Milestone, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::milestone_set_status_with_notes(
+        &root,
+        &milestone_id,
+        "active",
+        "operator",
+        None,
+        &notes,
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 fn reorder_milestones(
     state: State<'_, AppState>,
     milestone_ids: Vec<String>,
@@ -1094,6 +1112,7 @@ pub fn run() {
             add_look_annotation,
             approve_look,
             request_look_changes,
+            request_milestone_changes,
             reorder_milestones,
             get_dreams,
             get_kit_feedback,

@@ -2,8 +2,16 @@ import type { VisualReviewData } from "../types";
 
 export function visualReviewFixture(empty = false): VisualReviewData {
   return {
-    milestones: empty ? [] : [{ id: "M-07", title: "Harbor look", status: "review", priority: 7, total: 2, done: 2, blocked: 0, progress: 1 }],
-    approved: empty ? {} : { "M-07": { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" } },
+    milestones: empty ? [] : [
+      { id: "M-07", title: "Harbor look", status: "review", priority: 7, total: 2, done: 2, blocked: 0, progress: 1 },
+      { id: "M-06", title: "Harbor structure", status: "done", priority: 6, total: 1, done: 1, blocked: 0, progress: 1 },
+      { id: "M-05", title: "Harbor palette", status: "done", priority: 5, total: 1, done: 1, blocked: 0, progress: 1 },
+    ],
+    approved: empty ? {} : {
+      "M-05": { "harbor-front": ".lmbrain-lite/look/approved/M-05/old-approved.svg" },
+      "M-06": { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" },
+      "M-07": { "harbor-front": ".lmbrain-lite/look/approved/M-07/not-approved.svg" },
+    },
     reviews: empty ? [] : [
       {
         review_id: "VR-20261218-120000", milestone_id: "M-07", task_id: "T-02",
