@@ -505,6 +505,196 @@ fn exclude_unity_messages(connection: &Connection, dead: &mut Vec<DeadRow>) -> R
     Ok(())
 }
 
+/// The file extensions of C and C++ source and header files.
+const CPP_EXTENSIONS: &[&str] = &["h", "hh", "hpp", "hxx", "inl", "c", "cc", "cpp", "cxx"];
+
+fn is_cpp(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            CPP_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+        })
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|part| part == word)
+}
+
+/// The C++ text with each comment and each string literal changed to spaces.
+/// The line breaks stay, thus the line numbers do not change.
+fn blank_comments_and_strings(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    let blank = |byte: u8| if byte == b'\n' { b'\n' } else { b' ' };
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let next = bytes.get(index + 1).copied();
+        if byte == b'/' && next == Some(b'/') {
+            while index < bytes.len() && bytes[index] != b'\n' {
+                out.push(b' ');
+                index += 1;
+            }
+        } else if byte == b'/' && next == Some(b'*') {
+            out.extend_from_slice(b"  ");
+            index += 2;
+            while index < bytes.len()
+                && !(bytes[index] == b'*' && bytes.get(index + 1) == Some(&b'/'))
+            {
+                out.push(blank(bytes[index]));
+                index += 1;
+            }
+            if index < bytes.len() {
+                out.extend_from_slice(b"  ");
+                index += 2;
+            }
+        } else if byte == b'"' || byte == b'\'' {
+            out.push(byte);
+            index += 1;
+            while index < bytes.len() && bytes[index] != byte && bytes[index] != b'\n' {
+                if bytes[index] == b'\\' && index + 1 < bytes.len() {
+                    out.push(b' ');
+                    index += 1;
+                }
+                out.push(blank(bytes[index]));
+                index += 1;
+            }
+            if index < bytes.len() && bytes[index] == byte {
+                out.push(byte);
+                index += 1;
+            }
+        } else {
+            out.push(byte);
+            index += 1;
+        }
+    }
+    // Only ASCII bytes changed, thus the text is still UTF-8.
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// The functions that a `UFUNCTION` macro marks in a C++ text: the line of
+/// the declaration, counted from 0, and the name of the function.
+fn reflected_functions(source: &str) -> Vec<(u32, String)> {
+    let text = blank_comments_and_strings(source);
+    let bytes = text.as_bytes();
+    let line_of = |offset: usize| bytes[..offset].iter().filter(|&&b| b == b'\n').count() as u32;
+    let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let mut found = Vec::new();
+    let mut search = 0;
+    while let Some(position) = text[search..].find("UFUNCTION") {
+        let start = search + position;
+        search = start + "UFUNCTION".len();
+        if (start > 0 && ident(bytes[start - 1])) || bytes.get(search).copied().is_some_and(ident) {
+            continue;
+        }
+        // Skip the arguments of the macro.
+        let mut index = search;
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if bytes.get(index) != Some(&b'(') {
+            continue;
+        }
+        let mut depth = 0usize;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        index += 1;
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let declaration = index;
+        // The name is the identifier before the parameter list.
+        let Some(open) = text[declaration..].find(['(', ';', '{']) else {
+            break;
+        };
+        let open = declaration + open;
+        search = search.max(declaration);
+        if bytes[open] != b'(' {
+            continue;
+        }
+        let end = text[..open].trim_end().len();
+        let begin = text[..end]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .map_or(0, |at| at + 1);
+        if begin < end && begin >= declaration {
+            found.push((line_of(declaration), text[begin..end].to_string()));
+        }
+    }
+    found
+}
+
+/// Unreal Engine calls the functions that `UFUNCTION` marks through its
+/// reflection: from Blueprints, delegates, replication and the console. The
+/// engine also calls the virtual functions that a class overrides. The
+/// index has no call edge for these calls, thus the snapshot removes them
+/// from the dead functions.
+fn exclude_unreal_entry_points(
+    root: &Path,
+    files: &HashMap<String, QualityFile<'_>>,
+    dead: &mut Vec<DeadRow>,
+) {
+    if !dead.iter().any(|row| is_cpp(&row.file)) {
+        return;
+    }
+    dead.retain(|row| {
+        !(is_cpp(&row.file)
+            && row
+                .signature
+                .as_deref()
+                .is_some_and(|signature| has_word(signature, "override")))
+    });
+    let mut lines: HashSet<(String, u32)> = HashSet::new();
+    let mut names: HashSet<String> = HashSet::new();
+    for path in files.keys().filter(|path| is_cpp(path)) {
+        let Ok(source) = std::fs::read_to_string(root.join(path)) else {
+            continue;
+        };
+        if !source.contains("UFUNCTION") {
+            continue;
+        }
+        for (line, name) in reflected_functions(&source) {
+            lines.insert((path.clone(), line));
+            // The C++ bodies of a Blueprint native event and of an RPC.
+            names.insert(format!("{name}_Implementation"));
+            names.insert(format!("{name}_Validate"));
+            names.insert(name);
+        }
+    }
+    dead.retain(|row| {
+        if !is_cpp(&row.file) {
+            return true;
+        }
+        if lines.contains(&(row.file.clone(), row.start_line)) {
+            return false;
+        }
+        // The definition `AClass::Name(` of a reflected function. A free
+        // function with the same name stays a dead candidate.
+        !(names.contains(&row.name)
+            && row
+                .signature
+                .as_deref()
+                .is_some_and(|signature| signature.contains(&format!("::{}(", row.name))))
+    });
+}
+
 const SERDE_FUNCTION_KEYS: &[&str] = &[
     "default",
     "with",
@@ -717,6 +907,7 @@ pub(super) fn analyze_database(
         .collect();
     exclude_serde_functions(root, files, &mut candidates);
     exclude_unity_messages(&connection, &mut candidates)?;
+    exclude_unreal_entry_points(root, files, &mut candidates);
     let redundancy = if total_functions > 0 {
         1.0 - candidates.len() as f64 / f64::from(total_functions)
     } else {
@@ -1159,6 +1350,168 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["Unused", "Awake", "Awake"]
         );
+    }
+
+    const UNREAL_HEADER: &str =
+        include_str!("../../tests/fixtures/unreal/Source/Fixture/FixtureActor.h");
+    const UNREAL_SOURCE: &str =
+        include_str!("../../tests/fixtures/unreal/Source/Fixture/FixtureActor.cpp");
+
+    #[test]
+    fn the_ufunction_macros_of_a_header_give_their_functions() {
+        let found = reflected_functions(UNREAL_HEADER);
+        let names: Vec<&str> = found.iter().map(|(_, name)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "OpenDoor",
+                "OnDoorOpened",
+                "ServerRing",
+                "HandleHit",
+                "GetDoorAngle",
+                "HandleOverlap",
+                "OnRep_Angle"
+            ]
+        );
+        // The line of the declaration, counted from 0, as the index gives it.
+        assert_eq!(found[0].0, 16);
+        assert!(reflected_functions("// UFUNCTION()\nvoid A();\n").is_empty());
+        assert!(reflected_functions("const char* T = \"UFUNCTION()\";\nvoid A();\n").is_empty());
+        assert_eq!(
+            reflected_functions(
+                "UFUNCTION(meta = (ToolTip = \"a // b\"))\nvirtual\nint32 Count(int32 A) const;\n"
+            ),
+            vec![(1, "Count".to_string())]
+        );
+    }
+
+    /// #83: the nodes and lines of the index of the Unreal fixture, from
+    /// tokensave 7.16.0. The definitions in the `.cpp` file are public in the
+    /// index, thus only the header declarations and `Helper` are candidates.
+    #[test]
+    fn unreal_reflected_functions_and_overrides_are_not_dead() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let header = "Source/Fixture/FixtureActor.h";
+        let source = "Source/Fixture/FixtureActor.cpp";
+        let other = "Source/Fixture/Other.cpp";
+        for (path, text) in [
+            (header, UNREAL_HEADER),
+            (source, UNREAL_SOURCE),
+            (other, ""),
+        ] {
+            let full = dir.path().join(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, text).unwrap();
+        }
+        let files = HashMap::from([
+            (header.into(), quality_file(true, "C Header")),
+            (source.into(), quality_file(true, "C++")),
+            (other.into(), quality_file(true, "C++")),
+        ]);
+        for (id, name, path, line, visibility, signature) in [
+            (
+                "begin_play",
+                "BeginPlay",
+                header,
+                34,
+                "pub_super",
+                "virtual void BeginPlay() override",
+            ),
+            (
+                "overlap",
+                "HandleOverlap",
+                header,
+                38,
+                "pub_super",
+                "void HandleOverlap(AActor* Other)",
+            ),
+            (
+                "rep",
+                "OnRep_Angle",
+                header,
+                46,
+                "private",
+                "void OnRep_Angle()",
+            ),
+            ("unused", "Unused", header, 50, "private", "void Unused()"),
+            (
+                "rep_body",
+                "OnRep_Angle",
+                source,
+                52,
+                "private",
+                "void AFixtureActor::OnRep_Angle()",
+            ),
+            (
+                "event",
+                "OnDoorOpened_Implementation",
+                source,
+                12,
+                "private",
+                "void AFixtureActor::OnDoorOpened_Implementation()",
+            ),
+            (
+                "helper",
+                "Helper",
+                source,
+                62,
+                "private",
+                "static int Helper()",
+            ),
+            (
+                "free",
+                "OnRep_Angle",
+                other,
+                1,
+                "private",
+                "static void OnRep_Angle()",
+            ),
+        ] {
+            function(&connection, id, path, line, line, visibility, 0, 0);
+            connection
+                .execute(
+                    "UPDATE nodes SET name = ?1, signature = ?2 WHERE id = ?3",
+                    [name, signature, id],
+                )
+                .unwrap();
+        }
+        let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+        let dead: Vec<(&str, &str)> = quality
+            .dead
+            .iter()
+            .map(|row| (row.file.as_str(), row.name.as_str()))
+            .collect();
+        assert_eq!(
+            dead,
+            vec![
+                (source, "Helper"),
+                (header, "Unused"),
+                (other, "OnRep_Angle")
+            ]
+        );
+    }
+
+    #[test]
+    #[ignore = "Requires LMBRAIN_UNREAL_FIXTURE_INDEX pointing to a tokensave-indexed fixture"]
+    fn unreal_real_index_when_available() {
+        let root = PathBuf::from(
+            std::env::var_os("LMBRAIN_UNREAL_FIXTURE_INDEX")
+                .expect("set LMBRAIN_UNREAL_FIXTURE_INDEX to the indexed fixture directory"),
+        );
+        let files = HashMap::from([
+            (
+                "Source/Fixture/FixtureActor.h".into(),
+                quality_file(true, "C Header"),
+            ),
+            (
+                "Source/Fixture/FixtureActor.cpp".into(),
+                quality_file(true, "C++"),
+            ),
+        ]);
+        let quality = analyze(&root, None, &files, &[]).unwrap().quality;
+        let names: Vec<_> = quality.dead.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, vec!["Helper", "Unused"]);
     }
 
     #[test]

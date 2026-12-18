@@ -32,6 +32,17 @@
 .lt-ca-quality-stale strong {
   color: var(--warn);
 }
+.lt-ca-not-analyzed {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--line-2);
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-ca-not-analyzed strong {
+  color: var(--text);
+}
 .lt-ca-metrics {
   display: flex;
   flex-wrap: wrap;

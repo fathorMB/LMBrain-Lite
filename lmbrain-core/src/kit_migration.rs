@@ -90,6 +90,10 @@ const RETIRED_FILES: &[&str] = &[
 /// flight: then the operator closes that request first.
 const RETIRED_REQUESTS_DIR: &str = "subagents";
 
+/// The front matter value of `source` that marks a skill that the kit ships.
+/// The kit owns these skills. The project owns each other skill.
+pub const KIT_SKILL_SOURCE: &str = "kit";
+
 /// The plan removes this path instead of writing it.
 pub const ACTION_DELETE: &str = "delete";
 
@@ -343,6 +347,44 @@ pub fn is_protected(relative: &str) -> bool {
         || normalized.starts_with("codebase/")
 }
 
+/// True when the text starts with front matter that has `source: kit`.
+pub fn has_kit_skill_marker(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let mut lines = text.lines();
+    if lines
+        .next()
+        .map(|line| line.trim_start_matches('\u{feff}').trim())
+        != Some("---")
+    {
+        return false;
+    }
+    for line in lines {
+        if line.trim_end() == "---" {
+            return false;
+        }
+        if front_matter_value(line, "source").as_deref() == Some(KIT_SKILL_SOURCE) {
+            return true;
+        }
+    }
+    false
+}
+
+/// True for a skill that the kit ships: a file in `skills/`, not the README,
+/// whose kit copy has the marker. A migration treats it as a kit-owned file.
+fn is_kit_skill(relative: &str, kit_copy: &[u8]) -> bool {
+    let normalized = relative.replace('\\', "/");
+    normalized.starts_with("skills/")
+        && !normalized.ends_with("/README.md")
+        && has_kit_skill_marker(kit_copy)
+}
+
+/// `is_protected`, except for a skill that the kit ships.
+fn is_project_owned(relative: &str, kit_copy: &[u8]) -> bool {
+    is_protected(relative) && !is_kit_skill(relative, kit_copy)
+}
+
 fn load_baseline(kit: &Path) -> Option<KitBaseline> {
     serde_json::from_slice(&fs::read(kit.join(BASELINE_FILE)).ok()?).ok()
 }
@@ -357,10 +399,10 @@ fn build_baseline(
         .into_iter()
         .map(|path| (path.clone(), path));
     for (source, relative) in base.chain(profile_owned_paths(bundled, profile)) {
-        if is_protected(&relative) {
+        let Ok(bytes) = fs::read(bundled.join(&source)) else {
             continue;
-        }
-        if let Ok(bytes) = fs::read(bundled.join(&source)) {
+        };
+        if !is_project_owned(&relative, &bytes) {
             files.insert(relative, digest(&bytes));
         }
     }
@@ -388,7 +430,15 @@ fn plan_digest(from: &str, to: &str, items: &[KitMigrationItem]) -> String {
 /// A file is a pristine kit copy when it matches the baseline of the project,
 /// or the copy of any released kit. The second test keeps the plan right
 /// after a manual or agent migration, which does not write the baseline.
-fn classify(project_file: &Path, relative: &str, baseline: Option<&KitBaseline>) -> &'static str {
+///
+/// `source` is the path of the file in the kit. For a profile file, the kit
+/// history has the file at this path, not at the path in the project.
+fn classify(
+    project_file: &Path,
+    relative: &str,
+    source: &str,
+    baseline: Option<&KitBaseline>,
+) -> &'static str {
     let Ok(bytes) = fs::read(project_file) else {
         return CLASS_KIT_OWNED_UNVERIFIED;
     };
@@ -397,7 +447,15 @@ fn classify(project_file: &Path, relative: &str, baseline: Option<&KitBaseline>)
     if baseline_digest == Some(&file_digest) {
         return CLASS_KIT_OWNED;
     }
-    match released_copy(relative, &file_digest) {
+    let released = match (
+        released_copy(relative, &file_digest),
+        released_copy(source, &file_digest),
+    ) {
+        (Some(true), _) | (_, Some(true)) => Some(true),
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (None, None) => None,
+    };
+    match released {
         Some(true) => CLASS_KIT_OWNED,
         Some(false) => CLASS_KIT_OWNED_MODIFIED,
         None if baseline_digest.is_some() => CLASS_KIT_OWNED_MODIFIED,
@@ -581,8 +639,10 @@ fn build_plan(
             continue;
         };
         let existing = fs::read(&project_file).ok();
-        // Project-owned profile templates fill missing files only.
-        if existing.is_some() && is_protected(&relative) {
+        // Project-owned profile templates fill missing files only. A skill
+        // that the kit ships is kit-owned, and the plan can replace it.
+        let kit_skill = is_kit_skill(&relative, &content);
+        if existing.is_some() && is_protected(&relative) && !kit_skill {
             continue;
         }
         // Only the line endings differ: the file is already the bundled one.
@@ -594,7 +654,7 @@ fn build_plan(
             None => ("add", CLASS_KIT_OWNED),
             Some(_) => (
                 "update",
-                classify(&project_file, &relative, baseline.as_ref()),
+                classify(&project_file, &relative, &source, baseline.as_ref()),
             ),
         };
         if classification == CLASS_KIT_OWNED_MODIFIED {
@@ -603,6 +663,9 @@ fn build_plan(
 
         let description = match (action, classification) {
             ("add", _) => format!("Add {relative}, which this kit does not have yet"),
+            (_, CLASS_KIT_OWNED_MODIFIED) if kit_skill => format!(
+                "Replace {relative} — the project changed this kit skill and the change would be lost. Merge it with the operator, or keep it as a project skill with a different name"
+            ),
             (_, CLASS_KIT_OWNED_MODIFIED) => {
                 format!("Replace {relative} — the local copy was edited and the edit would be lost")
             }
@@ -650,7 +713,7 @@ fn build_plan(
         if !project_file.is_file() || bundled.join(relative).exists() {
             continue;
         }
-        let classification = classify(&project_file, relative, baseline.as_ref());
+        let classification = classify(&project_file, relative, relative, baseline.as_ref());
         if classification == CLASS_KIT_OWNED_MODIFIED {
             locally_modified.push((*relative).to_string());
         }
@@ -750,10 +813,12 @@ pub(crate) fn record_profile_baseline(
             continue;
         };
         let relative = relative.to_string_lossy().replace('\\', "/");
-        if is_protected(&relative) {
+        // The profile selection copied the file from the kit just now, so a
+        // kit skill still has its marker.
+        let Ok(bytes) = fs::read(project_kit.join(&relative)) else {
             continue;
-        }
-        if let Ok(bytes) = fs::read(project_kit.join(&relative)) {
+        };
+        if !is_project_owned(&relative, &bytes) {
             baseline.files.insert(relative, digest(&bytes));
         }
     }
@@ -856,7 +921,8 @@ pub fn kit_migrate(
             let target = stage.join(&write.relative);
             // Project-owned templates and the empty area map can fill a missing
             // file. The planner never emits a replacement of project content.
-            if is_protected(&relative) && target.exists() {
+            // A skill that the kit ships is not project content.
+            if is_project_owned(&relative, &write.content) && target.exists() {
                 return Err(KitMigrationError::Preflight(format!(
                     "refusing to write the project-owned file {relative}"
                 )));
@@ -1092,6 +1158,264 @@ mod tests {
             .items
             .iter()
             .any(|item| item.path == ".lmbrain-lite/skills/capture-unity.md"));
+    }
+
+    /// A skill text with the kit marker, as the kit ships it.
+    fn kit_skill(body: &str) -> String {
+        format!("---\nid: SKILL-UNITY-CAPTURE\nsource: kit\n---\n{body}\n")
+    }
+
+    /// A gamedev kit at `version` that ships `skills/capture-unity.md` with
+    /// `body`, and a gamedev project on `from` with the skill copy `copy`.
+    fn gamedev_kit_and_project(version: &str, body: &str) -> (TempDir, PathBuf) {
+        let bundled = bundled_kit(version, &[]);
+        let kit = bundled.path().join(KIT_DIR);
+        write(&kit.join("profiles/gamedev/GAMEDEV.md"), "# Gamedev\n");
+        write(
+            &kit.join("profiles/gamedev/engines/unity/skills/capture-unity.md"),
+            &kit_skill(body),
+        );
+        (bundled, kit)
+    }
+
+    fn gamedev_project(from: &str, copy: &str) -> TempDir {
+        let game = project(from);
+        let kit = game.path().join(KIT_DIR);
+        write(
+            &kit.join("PROFILE.json"),
+            "{\"profile\":\"gamedev\",\"engine\":\"unity\",\"focus\":[]}",
+        );
+        write(&kit.join("GAMEDEV.md"), "# Gamedev\n");
+        write(&kit.join("skills/capture-unity.md"), copy);
+        game
+    }
+
+    fn item<'a>(preview: &'a KitMigrationPreview, path: &str) -> Option<&'a KitMigrationItem> {
+        preview.items.iter().find(|item| item.path == path)
+    }
+
+    #[test]
+    fn the_kit_skill_marker_is_read_from_the_front_matter_only() {
+        assert!(has_kit_skill_marker(
+            b"---\nid: X\nsource: kit\n---\nbody\n"
+        ));
+        assert!(has_kit_skill_marker(b"---\r\nsource: \"kit\"\r\n---\r\n"));
+        assert!(!has_kit_skill_marker(b"---\nid: X\n---\nsource: kit\n"));
+        assert!(!has_kit_skill_marker(b"source: kit\n"));
+        assert!(!has_kit_skill_marker(b"---\nsource: project\n---\n"));
+        assert!(is_kit_skill(
+            "skills/capture-unity.md",
+            b"---\nsource: kit\n---\n"
+        ));
+        assert!(!is_kit_skill(
+            "skills/README.md",
+            b"---\nsource: kit\n---\n"
+        ));
+        assert!(!is_kit_skill(
+            "knowledge/page.md",
+            b"---\nsource: kit\n---\n"
+        ));
+        assert!(!is_kit_skill("skills/deploy.md", b"runbook\n"));
+    }
+
+    /// #85: the baseline of the earlier kit records the kit skill, so an
+    /// unchanged copy is a lossless update.
+    #[test]
+    fn an_unchanged_kit_skill_gets_the_new_version() {
+        let (old, _) = gamedev_kit_and_project("1.3.0", "old procedure");
+        let game = gamedev_project("1.3.0", &kit_skill("old procedure"));
+        record_kit_baseline(game.path(), old.path()).unwrap();
+        let baseline = load_baseline(&game.path().join(KIT_DIR)).unwrap();
+        assert!(baseline.files.contains_key("skills/capture-unity.md"));
+        assert!(!baseline.files.contains_key("skills/deploy.md"));
+
+        let (new, _) = gamedev_kit_and_project("1.4.0", "new procedure");
+        let preview = preview_of(&game, &new);
+        let skill = item(&preview, ".lmbrain-lite/skills/capture-unity.md")
+            .expect("the kit skill is planned");
+        assert_eq!(skill.action, "update");
+        assert_eq!(skill.classification, CLASS_KIT_OWNED);
+        assert!(preview.locally_modified.is_empty());
+        assert!(item(&preview, ".lmbrain-lite/skills/deploy.md").is_none());
+
+        kit_migrate(game.path(), new.path(), &preview.digest, true).unwrap();
+        let kit = game.path().join(KIT_DIR);
+        assert_eq!(
+            fs::read_to_string(kit.join("skills/capture-unity.md")).unwrap(),
+            kit_skill("new procedure")
+        );
+        assert_eq!(
+            fs::read_to_string(kit.join("skills/deploy.md")).unwrap(),
+            "runbook\n"
+        );
+        let baseline = load_baseline(&kit).unwrap();
+        assert_eq!(
+            baseline.files.get("skills/capture-unity.md"),
+            Some(&digest(kit_skill("new procedure").as_bytes()))
+        );
+    }
+
+    #[test]
+    fn a_changed_kit_skill_is_a_local_change() {
+        let (old, _) = gamedev_kit_and_project("1.3.0", "old procedure");
+        let game = gamedev_project("1.3.0", &kit_skill("old procedure"));
+        record_kit_baseline(game.path(), old.path()).unwrap();
+        write(
+            &game.path().join(KIT_DIR).join("skills/capture-unity.md"),
+            &kit_skill("old procedure, with a project step"),
+        );
+
+        let (new, _) = gamedev_kit_and_project("1.4.0", "new procedure");
+        let preview = preview_of(&game, &new);
+        let skill = item(&preview, ".lmbrain-lite/skills/capture-unity.md")
+            .expect("the kit skill is planned");
+        assert_eq!(skill.classification, CLASS_KIT_OWNED_MODIFIED);
+        assert!(skill
+            .description
+            .contains("project skill with a different name"));
+        assert_eq!(preview.locally_modified, vec!["skills/capture-unity.md"]);
+    }
+
+    /// A skill without the marker in the kit copy stays a project skill, also
+    /// when the kit ships a file with the same name.
+    #[test]
+    fn a_project_skill_is_never_planned_or_recorded() {
+        let bundled = bundled_kit("1.4.0", &[]);
+        let kit = bundled.path().join(KIT_DIR);
+        write(&kit.join("profiles/gamedev/GAMEDEV.md"), "# Gamedev\n");
+        write(
+            &kit.join("profiles/gamedev/engines/unity/skills/deploy.md"),
+            "kit text without the marker\n",
+        );
+        let game = gamedev_project("1.3.0", &kit_skill("procedure"));
+        write(
+            &game.path().join(KIT_DIR).join("skills/notes.md"),
+            "---\nsource: kit\n---\nthe project wrote the marker\n",
+        );
+        let preview = preview_of(&game, &bundled);
+        assert!(
+            preview
+                .items
+                .iter()
+                .all(|item| !item.path.starts_with(".lmbrain-lite/skills/")),
+            "{:?}",
+            preview.items
+        );
+        kit_migrate(game.path(), bundled.path(), &preview.digest, true).unwrap();
+        let project_kit = game.path().join(KIT_DIR);
+        assert_eq!(
+            fs::read_to_string(project_kit.join("skills/deploy.md")).unwrap(),
+            "runbook\n"
+        );
+        let baseline = load_baseline(&project_kit).unwrap();
+        assert!(baseline
+            .files
+            .keys()
+            .all(|path| !path.starts_with("skills/")));
+    }
+
+    /// #85: a 1.2.0 project has no baseline digest for its kit skills. The kit
+    /// history of the skill path in the kit tells a release copy from a
+    /// change.
+    #[test]
+    fn a_120_project_adopts_unchanged_kit_skills_and_reports_changed_ones() {
+        let released = include_str!(
+            "../../kit/.lmbrain-lite/profiles/gamedev/engines/unity/skills/capture-unity.md"
+        );
+        let (bundled, _) = gamedev_kit_and_project("9.0.0", "a later procedure");
+
+        let unchanged = gamedev_project("1.2.0", &released.replace('\n', "\r\n"));
+        let preview = preview_of(&unchanged, &bundled);
+        let skill = item(&preview, ".lmbrain-lite/skills/capture-unity.md").unwrap();
+        assert_eq!(skill.classification, CLASS_KIT_OWNED);
+        assert!(!preview
+            .locally_modified
+            .contains(&"skills/capture-unity.md".to_string()));
+        kit_migrate(unchanged.path(), bundled.path(), &preview.digest, true).unwrap();
+        let baseline = load_baseline(&unchanged.path().join(KIT_DIR)).unwrap();
+        assert!(baseline.files.contains_key("skills/capture-unity.md"));
+
+        let changed = gamedev_project("1.2.0", &format!("{released}\nA project step.\n"));
+        let preview = preview_of(&changed, &bundled);
+        let skill = item(&preview, ".lmbrain-lite/skills/capture-unity.md").unwrap();
+        assert_eq!(skill.classification, CLASS_KIT_OWNED_MODIFIED);
+        assert!(preview
+            .locally_modified
+            .contains(&"skills/capture-unity.md".to_string()));
+    }
+
+    fn real_kit() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../kit/.lmbrain-lite")
+    }
+
+    fn gamedev(engine: &str) -> crate::profile::KitProfile {
+        crate::profile::KitProfile {
+            profile: "gamedev".into(),
+            engine: engine.into(),
+            focus: Vec::new(),
+        }
+    }
+
+    /// #83: the bundled kit has a full Unreal profile, and a project gets its
+    /// files only with `engine: unreal`.
+    #[test]
+    fn the_bundled_unreal_profile_is_complete_and_only_for_unreal() {
+        let destinations = |engine: &str| -> Vec<String> {
+            profile_owned_paths(&real_kit(), &gamedev(engine))
+                .into_iter()
+                .map(|(_, destination)| destination)
+                .collect()
+        };
+        let unreal = destinations("unreal");
+        for expected in [
+            "skills/capture-unreal.md",
+            "skills/game-harness.md",
+            "skills/engine-hygiene.md",
+            "skills/asset-intake.md",
+            "skills/perf-measure.md",
+            "skills/spatial-sanity.md",
+            "skills/visual-review.md",
+            "templates/unreal.gitignore",
+            "templates/unreal.gitattributes",
+        ] {
+            assert!(unreal.contains(&expected.to_string()), "{expected}");
+        }
+        assert!(!unreal.contains(&"skills/capture-unity.md".to_string()));
+        for engine in crate::profile::GAMEDEV_ENGINES {
+            if *engine != "unreal" {
+                let other = destinations(engine);
+                assert!(
+                    other.iter().all(|path| !path.contains("unreal")),
+                    "{engine}: {other:?}"
+                );
+            }
+        }
+        let ignore = fs::read_to_string(
+            real_kit().join("profiles/gamedev/engines/unreal/templates/unreal.gitignore"),
+        )
+        .unwrap();
+        for folder in ["Binaries/", "Intermediate/", "Saved/", "DerivedDataCache/"] {
+            assert!(ignore.lines().any(|line| line == folder), "{folder}");
+        }
+        let attributes = fs::read_to_string(
+            real_kit().join("profiles/gamedev/engines/unreal/templates/unreal.gitattributes"),
+        )
+        .unwrap();
+        assert!(attributes.contains("*.uasset filter=lfs"));
+        assert!(attributes.contains("*.umap filter=lfs"));
+    }
+
+    /// #85: each skill that the bundled gamedev profile copies has the marker.
+    #[test]
+    fn every_bundled_gamedev_skill_is_a_kit_skill() {
+        for engine in crate::profile::GAMEDEV_ENGINES {
+            for (source, destination) in profile_owned_paths(&real_kit(), &gamedev(engine)) {
+                if destination.starts_with("skills/") {
+                    let bytes = fs::read(real_kit().join(&source)).unwrap();
+                    assert!(is_kit_skill(&destination, &bytes), "{source}");
+                }
+            }
+        }
     }
 
     #[test]

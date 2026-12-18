@@ -1,5 +1,6 @@
 ---
 id: SKILL-UNITY-SPATIAL
+source: kit
 title: "Check Unity scene placement"
 status: active
 kind: verification

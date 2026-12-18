@@ -23,7 +23,7 @@ function milestone(id: string, title: string, tasks: Array<[string, string, "ope
 }
 
 const empty: Omit<WorkspaceCard, "path"> = {
-  exists: true, has_kit: true, branch: "main", is_clean: true, active_milestone: null, activity: Array(14).fill(0), recent_log: [], diagnostics: [], code: null, code_lines_added: null,
+  exists: true, has_kit: true, branch: "main", is_clean: true, active_milestone: null, activity: Array(14).fill(0), recent_log: [], diagnostics: [], code: null, code_lines_added: null, profile: "standard", engine: null,
 };
 
 function codeHead() {
@@ -50,7 +50,7 @@ const CARDS: Record<string, Omit<WorkspaceCard, "path">> = {
   // A kit with no active milestone and an empty log.
   "billing-worker": { ...empty, branch: "main", is_clean: true },
   "atlas-web": {
-    ...empty, branch: "release/2.1", is_clean: true,
+    ...empty, branch: "release/2.1", is_clean: true, profile: "gamedev", engine: "unreal",
     active_milestone: milestone("M-07", "Checkout redesign", [["T-01", "Cart drawer", "done"], ["T-02", "Address form", "open"], ["T-03", "Payment step", "open"], ["T-04", "Order summary", "open"]]),
     activity: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     recent_log: [entry(60 * 24 * 12, "lead", "M-07/T-01", "task", "done — Cart drawer")],

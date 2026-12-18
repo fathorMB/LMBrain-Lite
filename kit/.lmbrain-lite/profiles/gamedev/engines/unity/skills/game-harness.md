@@ -1,5 +1,6 @@
 ---
 id: SKILL-UNITY-HARNESS
+source: kit
 title: "Build the Unity game harness"
 status: active
 kind: procedure

@@ -4,5 +4,8 @@
   "triangles_by_asset_class": {
     "example": 10000
   },
-  "memory_mb": 4096
+  "memory_mb": 4096,
+  "views": {},
+  "code_metrics": {},
+  "history": []
 }

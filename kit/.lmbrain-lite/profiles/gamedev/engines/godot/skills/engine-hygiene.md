@@ -1,5 +1,6 @@
 ---
 id: SKILL-GODOT-HYGIENE
+source: kit
 title: "Keep the Godot environment clean"
 status: active
 kind: verification

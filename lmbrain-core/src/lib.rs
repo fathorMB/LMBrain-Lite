@@ -3,6 +3,7 @@
 //! Markdown under `.lmbrain-lite/` is the source of truth. Every function here
 //! reads or mutates those files directly; the desktop app and the MCP sidecar
 //! are thin callers.
+pub mod assets;
 pub mod code_index;
 pub mod codebase;
 pub mod diagnostics;
@@ -15,12 +16,15 @@ pub mod insights;
 pub mod kit_feedback;
 pub mod kit_migration;
 pub mod lite;
+pub mod look_board;
 pub mod look_review;
 pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
+pub mod perf;
 pub mod profile;
+pub mod scenes;
 pub mod workspace_card;
 pub mod writing;
 
@@ -40,6 +44,10 @@ pub struct MutationResult {
     pub forced: bool,
 }
 
+pub use assets::{
+    asset_preview_file, asset_review, asset_set, read_asset_board, AssetBoardData, AssetEntry,
+    AssetSetInput, ASSET_SOURCES, ASSET_STATUSES,
+};
 pub use codebase::{
     code_history_rebuild, code_metric_set, code_metric_set_for_milestone, code_note_set,
     code_snapshot, compute_snapshot, load_areas, read_code_history, read_code_note,
@@ -85,6 +93,11 @@ pub use lite::{
     TaskKind, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
     MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
 };
+pub use look_board::{
+    list_look_references, look_reference_set_obsolete, obsolete_reference_paths, read_look_board,
+    ApprovedShot, ApprovedVersion, ArtDirection, ChecklistClass, ChecklistGroup, LookBoardData,
+    LookChecklist, LookReference, LookSection, ObsoleteMark, PaletteSwatch,
+};
 pub use look_review::{
     add_look_annotation, list_visual_reviews, look_review, request_look_changes, LookAnnotation,
     LookDefect, LookReview, LookReviewInput, LookShot, VisualReviewData,
@@ -96,5 +109,13 @@ pub use memory::{
     MEMORY_DIR,
 };
 pub use path::{read_artifact, ArtifactReadError};
+pub use perf::{
+    perf_budget_key, perf_budget_set, perf_record, read_perf, PerfBudget, PerfBudgetChange,
+    PerfBudgetInput, PerfData, PerfMeasurement, PerfMeasurementInput, PerfRecordOutcome,
+};
 pub use profile::profile_set_gamedev;
+pub use scenes::{
+    list_scenes, scene_launch_command, scene_mark, SceneCapture, SceneEntry, SceneMarker,
+    SceneShot, ScenesData,
+};
 pub use workspace_card::{build_workspace_card, WorkspaceCard, CARD_ACTIVITY_DAYS, CARD_LOG_LINES};

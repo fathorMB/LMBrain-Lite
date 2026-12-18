@@ -58,6 +58,13 @@ describe("migration prompt", () => {
     expect(prompt).toContain("lite_log");
   });
 
+  it("treats the kit skills as kit-owned and the other skills as the project's (#85)", () => {
+    const prompt = buildMigrationPrompt({ ...base, status: "migration-available", preview });
+    expect(prompt).toContain("the kit skills in `skills/`: the skills with `source: kit`");
+    expect(prompt).toContain("the runbooks under `skills/` without `source: kit`");
+    expect(prompt).toContain("project skill with a different name");
+  });
+
   it("carries the preview into the prompt so the agent knows what is at stake", () => {
     const clean = buildMigrationPrompt({ ...base, status: "migration-available", preview });
     expect(clean).toContain("2 kit-owned files");

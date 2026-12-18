@@ -7,6 +7,11 @@ use lmbrain_core::insights::{
     Reliability, StalledReport,
 };
 use lmbrain_core::{
+    ApprovedShot, ApprovedVersion, ArtDirection, ChecklistClass, ChecklistGroup, LookBoardData,
+    LookChecklist, LookReference, LookSection, ObsoleteMark, PaletteSwatch, SceneCapture,
+    SceneEntry, SceneMarker, SceneShot, ScenesData,
+};
+use lmbrain_core::{
     CodeAreaDef, CodeAreaMatrix, CodeAreaRow, CodeAreasConfig, CodeCategoryPatterns,
     CodeDeadFunction, CodeDependencies, CodeFile, CodeFunction, CodeGit, CodeHealth,
     CodeHistoryRebuild, CodeHistorySkip, CodeLanguageRow, CodeLanguageShare, CodeMetric,
@@ -22,8 +27,13 @@ use lmbrain_core::{
     ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap, Task, TaskKind, TaskRef,
     TaskState, VisualReviewData, WorkspaceCard,
 };
+use lmbrain_lib::commands::scene_runner::{SceneLaunchResult, SceneRun};
 
 use lmbrain_core::code_index::{EntryOwnership, IndexFacts};
+use lmbrain_core::{
+    AssetBoardData, AssetEntry, AssetSetInput, PerfBudget, PerfBudgetChange, PerfBudgetInput,
+    PerfData, PerfMeasurement, PerfMeasurementInput, PerfRecordOutcome,
+};
 use lmbrain_lib::commands::code_index::{
     CodeIndexSettings, CodeIndexState, CodeIndexStatus, TokensaveProbe, TokensaveSource,
 };
@@ -94,6 +104,35 @@ fn generate_typescript() -> String {
         LookReviewInput::decl(),
         LookReview::decl(),
         VisualReviewData::decl(),
+        LookSection::decl(),
+        PaletteSwatch::decl(),
+        ArtDirection::decl(),
+        ObsoleteMark::decl(),
+        LookReference::decl(),
+        ApprovedVersion::decl(),
+        ApprovedShot::decl(),
+        ChecklistClass::decl(),
+        ChecklistGroup::decl(),
+        LookChecklist::decl(),
+        LookBoardData::decl(),
+        SceneMarker::decl(),
+        SceneShot::decl(),
+        SceneCapture::decl(),
+        SceneEntry::decl(),
+        ScenesData::decl(),
+        SceneRun::decl(),
+        SceneLaunchResult::decl(),
+        // Gamedev performance (#81) and assets (#80)
+        PerfBudget::decl(),
+        PerfBudgetChange::decl(),
+        PerfMeasurement::decl(),
+        PerfMeasurementInput::decl(),
+        PerfRecordOutcome::decl(),
+        PerfBudgetInput::decl(),
+        PerfData::decl(),
+        AssetEntry::decl(),
+        AssetBoardData::decl(),
+        AssetSetInput::decl(),
         Milestone::decl(),
         MilestoneSummary::decl(),
         Roadmap::decl(),

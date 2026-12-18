@@ -13,6 +13,9 @@ use crate::{
 
 pub const PROFILE_FILE: &str = "PROFILE.json";
 pub const GAMEDEV_PROFILE_DIR: &str = "profiles/gamedev";
+/// The engines of the gamedev profile. Each one has a folder in
+/// `profiles/gamedev/engines/`.
+pub const GAMEDEV_ENGINES: &[&str] = &["unity", "godot", "unreal", "custom"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KitProfile {
@@ -60,6 +63,7 @@ pub fn profile_files(profile: &KitProfile) -> Vec<String> {
         "look/checklist.md".to_string(),
         "scenes.md".to_string(),
         "budgets.json".to_string(),
+        "assets/manifest.json".to_string(),
     ];
     for skill in [
         format!("capture-{}", profile.engine),
@@ -110,9 +114,9 @@ pub fn profile_set_gamedev(
     if by.trim().is_empty() {
         return Err(LiteError::Invalid("by must contain text".into()));
     }
-    if !["unity", "godot", "custom"].contains(&engine) {
+    if !GAMEDEV_ENGINES.contains(&engine) {
         return Err(LiteError::Invalid(
-            "engine must be unity, godot or custom".into(),
+            "engine must be unity, godot, unreal or custom".into(),
         ));
     }
     let guard = PathGuard::new(root)?;
@@ -147,11 +151,12 @@ pub fn profile_set_gamedev(
         added.push(format!("{KIT_DIR}/GAMEDEV.md"));
     }
     copy_missing(&gamedev.join("overlay"), &kit, &mut added)?;
-    copy_missing(
-        &gamedev.join("engines").join(engine).join("skills"),
-        &kit.join("skills"),
-        &mut added,
-    )?;
+    // The engine folder mirrors the kit: `skills/` and, for some engines,
+    // `templates/`. The kit migration copies the same tree.
+    let engine_dir = gamedev.join("engines").join(engine);
+    if engine_dir.is_dir() {
+        copy_missing(&engine_dir, &kit, &mut added)?;
+    }
     let content = serde_json::to_string_pretty(&profile)
         .map_err(|error| LiteError::Invalid(format!("cannot encode profile: {error}")))?
         + "\n";
@@ -231,6 +236,46 @@ mod tests {
         assert!(baseline["files"]["GAMEDEV.md"].is_string());
         assert!(baseline["files"].get("skills/capture-unity.md").is_none());
         assert!(baseline["files"].get("LOG.md").is_none());
+    }
+
+    /// #85: the profile selection records the digests of the kit skills that
+    /// it copies, and never of a project skill.
+    #[test]
+    fn gamedev_selection_records_the_kit_skills_that_it_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let kit = dir.path().join(KIT_DIR);
+        let engine = kit.join(GAMEDEV_PROFILE_DIR).join("engines/unreal");
+        fs::create_dir_all(engine.join("skills")).unwrap();
+        fs::create_dir_all(engine.join("templates")).unwrap();
+        fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("overlay")).unwrap();
+        fs::create_dir_all(kit.join("skills")).unwrap();
+        fs::write(kit.join("VERSION"), "1.3.0\n").unwrap();
+        fs::write(
+            engine.join("skills/capture-unreal.md"),
+            "---\nid: SKILL-UNREAL-CAPTURE\nsource: kit\n---\ncapture\n",
+        )
+        .unwrap();
+        fs::write(engine.join("skills/game-harness.md"), "no marker\n").unwrap();
+        fs::write(engine.join("templates/unreal.gitignore"), "Binaries/\n").unwrap();
+        fs::write(kit.join("skills/deploy.md"), "---\nsource: kit\n---\n").unwrap();
+        let (profile, added) = profile_set_gamedev(dir.path(), "unreal", vec![], "lead").unwrap();
+        assert_eq!(profile.engine, "unreal");
+        assert!(added.iter().any(|path| path.ends_with("unreal.gitignore")));
+        assert!(kit.join("templates/unreal.gitignore").is_file());
+        let baseline: serde_json::Value =
+            serde_json::from_slice(&fs::read(kit.join(".kit-baseline.json")).unwrap()).unwrap();
+        assert!(baseline["files"]["skills/capture-unreal.md"].is_string());
+        assert!(baseline["files"]["templates/unreal.gitignore"].is_string());
+        assert!(baseline["files"].get("skills/game-harness.md").is_none());
+        assert!(baseline["files"].get("skills/deploy.md").is_none());
+    }
+
+    #[test]
+    fn the_engine_must_be_a_known_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(KIT_DIR)).unwrap();
+        let error = profile_set_gamedev(dir.path(), "cryengine", vec![], "lead").unwrap_err();
+        assert!(error.to_string().contains("unreal"), "{error}");
     }
 
     #[test]

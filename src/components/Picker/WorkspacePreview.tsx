@@ -144,7 +144,7 @@ export function WorkspacePreview({ appVersion }: { appVersion: string | null }) 
       <div className="lt-set-version" style={{ marginTop: 16 }}>
         <span className="lt-set-version-label">Project profile</span>
         <span className="lt-set-version-value">The agent decides</span>
-        <span className="lt-dim">Standard or gamedev during bootstrap</span>
+        <span className="lt-dim">Standard, or gamedev for Unity, Godot, Unreal or a custom engine, during bootstrap</span>
       </div>
       <div className="lt-steps">
         <div>
