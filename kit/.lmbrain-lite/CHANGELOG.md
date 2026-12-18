@@ -2,7 +2,7 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
-## 1.3.0 — unreleased
+## 1.3.0 — 2026-12-18
 
 - The kit version matches LMBrain Lite 1.3.0.
 - `GAMEDEV.md` describes the Look board, the format of `look/references/references.json` and obsolete references (#79).
