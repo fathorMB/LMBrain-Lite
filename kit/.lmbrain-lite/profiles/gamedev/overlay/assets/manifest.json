@@ -1,12 +1,3 @@
 {
-  "assets": [
-    {
-      "id": "example-asset",
-      "source": "replace-with-source",
-      "prompt": "",
-      "licence": "replace-with-licence",
-      "cost": 0,
-      "status": "generated"
-    }
-  ]
+  "assets": []
 }
