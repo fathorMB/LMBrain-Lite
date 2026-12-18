@@ -1,5 +1,6 @@
 ---
 id: SKILL-CUSTOM-SPATIAL
+source: kit
 title: "Check custom engine scene placement"
 status: active
 kind: verification

@@ -1,5 +1,6 @@
 ---
 id: SKILL-GODOT-HARNESS
+source: kit
 title: "Build the Godot game harness"
 status: active
 kind: procedure

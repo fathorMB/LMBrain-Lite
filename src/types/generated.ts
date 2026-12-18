@@ -114,6 +114,240 @@ export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<M
  */
 approved: { [key in string]?: { [key in string]?: string } }, };
 
+export type LookSection = { title: string,
+/**
+ * The Markdown text under the heading.
+ */
+body: string, };
+
+export type PaletteSwatch = { name: string,
+/**
+ * A `#rrggbb` colour.
+ */
+color: string, note: string, };
+
+export type ArtDirection = { path: string, title: string, intro: string, sections: Array<LookSection>, palette: Array<PaletteSwatch>,
+/**
+ * The file is still the bundled template.
+ */
+template: boolean, };
+
+export type ObsoleteMark = { reason: string, by: string, date: string, };
+
+export type LookReference = {
+/**
+ * The path relative to the workspace root.
+ */
+path: string,
+/**
+ * The path relative to `look/references/`, as in the record file.
+ */
+file: string, note: string | null, band: string | null, scene: string | null, source: string | null,
+/**
+ * Set when the operator marks the reference as not valid.
+ */
+obsolete: ObsoleteMark | null,
+/**
+ * The picture is on disk.
+ */
+exists: boolean,
+/**
+ * The record file has an entry for the picture.
+ */
+recorded: boolean, };
+
+export type ApprovedVersion = { path: string, milestone_id: string | null, milestone_title: string | null, review_id: string | null,
+/**
+ * The date of approval: the last update of the done milestone.
+ */
+approved: string | null, };
+
+export type ApprovedShot = { shot_id: string, scene: string | null, band: string | null,
+/**
+ * Oldest first. The last version is the current baseline.
+ */
+versions: Array<ApprovedVersion>, };
+
+export type ChecklistClass = { name: string, source: string | null, };
+
+export type ChecklistGroup = { title: string,
+/**
+ * The project learned these classes.
+ */
+learned: boolean, classes: Array<ChecklistClass>, };
+
+export type LookChecklist = { path: string, groups: Array<ChecklistGroup>, };
+
+export type LookBoardData = { art_direction: ArtDirection | null, references: Array<LookReference>, approved: Array<ApprovedShot>, checklist: LookChecklist | null, };
+
+export type SceneMarker = { scene: string, reason: string, milestone_id: string | null, by: string, date: string, };
+
+export type SceneShot = { id: string, band: string | null, camera_pose: string | null, };
+
+export type SceneCapture = { path: string, shot_id: string, review_id: string, milestone_id: string, created: string, };
+
+export type SceneEntry = { name: string, purpose: string,
+/**
+ * The launch command of `scenes.md`. `None` when the row has no command
+ * or still has the template text.
+ */
+command: string | null,
+/**
+ * The milestones that changed the scene: a review of its shots, or a
+ * title, outcome or task that names it. In roadmap order.
+ */
+milestones: Array<string>, last_capture: string | null, shots: Array<SceneShot>,
+/**
+ * Newest first.
+ */
+captures: Array<SceneCapture>, state_of_the_art: boolean, };
+
+export type ScenesData = {
+/**
+ * `scenes.md` is present.
+ */
+file_found: boolean, scenes: Array<SceneEntry>, marker: SceneMarker | null, };
+
+export type SceneRun = { id: number, scene: string, command: string, pid: number, started: string, running: boolean, exit_code: number | null,
+/**
+ * The newest output of the process, stdout and stderr together.
+ */
+output: string, };
+
+export type SceneLaunchResult = {
+/**
+ * The started run. `None` when the launch needs a confirmation.
+ */
+run: SceneRun | null,
+/**
+ * Why a confirmation is necessary: the editor or the game is open.
+ */
+warnings: Array<string>, };
+
+export type PerfBudget = {
+/**
+ * The budget key, for example `frame_time_p95_ms`.
+ */
+key: string,
+/**
+ * The scene or bench view of the limit. `None` for the default limit.
+ */
+view: string | null, limit: number,
+/**
+ * The unit from the suffix of the key, for example `ms`.
+ */
+unit: string,
+/**
+ * True when the value must not go below the limit (a key that ends in `fps`).
+ */
+minimum: boolean,
+/**
+ * The prefix of the code metrics that receive each measurement of this budget.
+ */
+code_metric: string | null, };
+
+export type PerfBudgetChange = { key: string,
+/**
+ * The view, or the asset class of a triangle budget.
+ */
+view: string | null,
+/**
+ * The limit before the change. `None` for a new budget.
+ */
+from: number | null,
+/**
+ * The limit after the change. `None` when the budget was removed.
+ */
+to: number | null, reason: string, by: string, changed: string,
+/**
+ * The milestone that was active at the change.
+ */
+milestone: string | null, };
+
+export type PerfMeasurement = { id: string, milestone: string, view: string, metric: string, percentile: string | null,
+/**
+ * The budget key that this measurement is compared with.
+ */
+key: string, value: number, build: string, machine: string, recorded: string, by: string, };
+
+export type PerfMeasurementInput = {
+/**
+ * Required when more than one milestone is active.
+ */
+milestone: string | null, view: string, metric: string, percentile: string | null, value: number, build: string, machine: string, by: string, };
+
+export type PerfRecordOutcome = { measurement: PerfMeasurement,
+/**
+ * The budget of the view, or the default budget of the key.
+ */
+budget: PerfBudget | null, over_budget: boolean,
+/**
+ * The code metric that also received the value.
+ */
+code_metric: string | null, code_metric_warning: string | null, };
+
+export type PerfBudgetInput = {
+/**
+ * The budget key. Use `triangles` with `asset_class`.
+ */
+key: string, view: string | null, asset_class: string | null,
+/**
+ * The new limit. `None` removes the budget.
+ */
+value: number | null, reason: string,
+/**
+ * The prefix of the code metrics that receive the measurements.
+ */
+code_metric: string | null, milestone: string | null, by: string, };
+
+export type PerfData = { budgets_found: boolean, reference_machine: string, budgets: Array<PerfBudget>, triangle_budgets: { [key in string]?: number }, history: Array<PerfBudgetChange>,
+/**
+ * All measurements, oldest first.
+ */
+measurements: Array<PerfMeasurement>, milestones: Array<MilestoneSummary>,
+/**
+ * Entries that the app cannot read.
+ */
+problems: Array<string>, };
+
+export type AssetEntry = { id: string, name: string,
+/**
+ * The asset class: a key of `triangles_by_asset_class` in `budgets.json`.
+ */
+class: string,
+/**
+ * `generator`, `store`, `procedural` or `operator`.
+ */
+source: string,
+/**
+ * The tool or store, for example `meshy`.
+ */
+generator: string | null, prompt: string,
+/**
+ * A picture of the asset, relative to the workspace root.
+ */
+preview: string | null,
+/**
+ * The asset file, relative to the workspace root.
+ */
+path: string | null, triangles: number | null, licence: string,
+/**
+ * Generator credits, or the price of a store asset.
+ */
+cost: number, status: string,
+/**
+ * The last note of the operator or the agent.
+ */
+note: string | null, updated: string, by: string, };
+
+export type AssetBoardData = { manifest_found: boolean, assets: Array<AssetEntry>, triangle_budgets: { [key in string]?: number },
+/**
+ * Entries that the app cannot read or that break a rule.
+ */
+problems: Array<string>, };
+
+export type AssetSetInput = { id: string, name: string | null, class: string | null, source: string | null, generator: string | null, prompt: string | null, preview: string | null, path: string | null, triangles: number | null, licence: string | null, cost: number | null, status: string | null, note: string | null, by: string, };
+
 export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number,
 /**
  * `done / total`, or `0.0` when there are no tasks.
@@ -152,7 +386,16 @@ writing_rules: string,
 /**
  * When to record kit feedback (#45).
  */
-kit_feedback_rule: string, dropped_tasks?: Array<TaskRef>, };
+kit_feedback_rule: string, dropped_tasks?: Array<TaskRef>,
+/**
+ * Gamedev: references that the operator marked obsolete on the Look
+ * board. They are not valid targets.
+ */
+obsolete_references?: Array<string>,
+/**
+ * Gamedev: the scene that shows the state of the art, set by the lead.
+ */
+state_of_the_art?: SceneMarker, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
@@ -275,7 +518,12 @@ areas_hash: string, unmapped_count: number,
 /**
  * Why the snapshot has no quality section.
  */
-quality_missing: string | null, quality_stale?: string, db_modified?: string, tree_modified?: string, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
+quality_missing: string | null, quality_stale?: string, db_modified?: string, tree_modified?: string,
+/**
+ * The parts of the project that the analysis does not read, for example
+ * the Blueprint assets of an Unreal project.
+ */
+not_analyzed?: Array<string>, totals: CodeTotals, languages: Array<CodeLanguageRow>, areas: Array<CodeAreaRow>, files: Array<CodeFile>, git: CodeGit | null, quality: CodeQuality | null, dependencies: Array<CodeDependencies>, milestones: CodeMilestones, metrics: Array<CodeMetric>, };
 
 export type CodeSnapshotHead = { detail: string, milestone: string | null, commit: string | null, created: string, areas_hash: string, unmapped_count: number, quality_missing: string | null, totals: CodeTotals, };
 
@@ -287,7 +535,11 @@ paths: Array<string>, milestone: string | null, commit: string | null, totals: C
 /**
  * The first files with no area.
  */
-unmapped: Array<string>, quality_missing: string | null, quality_stale?: string, };
+unmapped: Array<string>, quality_missing: string | null, quality_stale?: string,
+/**
+ * The parts of the project that the analysis does not read.
+ */
+not_analyzed?: Array<string>, };
 
 export type CodeHistorySkip = { milestone: string, reason: string, };
 
@@ -759,7 +1011,15 @@ code: CodeSnapshotHead | null,
 /**
  * The production lines that the newest snapshot added to the snapshot before it.
  */
-code_lines_added: number | null, };
+code_lines_added: number | null,
+/**
+ * The kit profile from `PROFILE.json`, for example `gamedev`. `None` without a kit.
+ */
+profile: string | null,
+/**
+ * The engine of a gamedev profile, for example `unreal`. `None` for other profiles.
+ */
+engine: string | null, };
 
 export type FamilyCount = { family: string, count: number,
 /**

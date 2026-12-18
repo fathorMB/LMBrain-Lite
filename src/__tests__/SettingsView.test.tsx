@@ -81,6 +81,12 @@ describe("Settings (#51)", () => {
     expect(screen.getByText("engine godot")).toBeVisible();
   });
 
+  it("shows the Unreal engine of a gamedev workspace (#83)", async () => {
+    renderWithWorkspace(<SettingsView />, { state: { currentWorkspace: workspace({ profile: "gamedev", engine: "unreal" }) } });
+    fireEvent.click(screen.getByRole("tab", { name: "About" }));
+    expect(await screen.findByText("engine unreal")).toBeVisible();
+  });
+
   it("confirms a change with a check mark that goes away", async () => {
     renderWithWorkspace(<SettingsView />);
     const claude = screen.getByRole("region", { name: "Claude Code" });

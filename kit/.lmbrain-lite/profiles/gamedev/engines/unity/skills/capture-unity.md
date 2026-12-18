@@ -1,5 +1,6 @@
 ---
 id: SKILL-UNITY-CAPTURE
+source: kit
 title: "Capture Unity game views"
 status: active
 kind: procedure

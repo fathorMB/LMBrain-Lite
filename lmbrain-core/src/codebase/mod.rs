@@ -291,6 +291,11 @@ pub struct CodeSnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tree_modified: Option<String>,
+    /// The parts of the project that the analysis does not read, for example
+    /// the Blueprint assets of an Unreal project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub not_analyzed: Option<Vec<String>>,
     pub totals: CodeTotals,
     pub languages: Vec<CodeLanguageRow>,
     pub areas: Vec<CodeAreaRow>,
@@ -331,6 +336,10 @@ pub struct CodeSnapshotOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub quality_stale: Option<String>,
+    /// The parts of the project that the analysis does not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub not_analyzed: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
@@ -879,6 +888,8 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
         )
     };
 
+    let not_analyzed = not_analyzed(&paths);
+
     // ── Dependencies ──
     let dependencies = deps::dependencies(&paths, &|path| {
         read(path).map(|bytes| String::from_utf8_lossy(&bytes).to_string())
@@ -896,6 +907,7 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
         quality_stale,
         db_modified: db_modified.map(|time| time.to_rfc3339()),
         tree_modified: tree_modified.map(|time| time.to_rfc3339()),
+        not_analyzed,
         totals: counted.totals,
         languages: counted.languages,
         areas,
@@ -906,6 +918,33 @@ pub fn compute_snapshot(root: &Path, config: &CodeAreasConfig) -> Result<CodeSna
         milestones: milestone_summary(root),
         metrics: read_metrics(root).unwrap_or_default(),
     })
+}
+
+/// The statements about the parts of the project that the analysis does not
+/// read. Blueprint logic is in binary `.uasset` and `.umap` files.
+fn not_analyzed(paths: &[String]) -> Option<Vec<String>> {
+    let extension = |path: &str| {
+        Path::new(path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(str::to_ascii_lowercase)
+    };
+    let mut unreal = false;
+    let mut assets = 0usize;
+    for path in paths {
+        match extension(path).as_deref() {
+            Some("uasset" | "umap") => assets += 1,
+            Some("uproject") => unreal = true,
+            _ => {}
+        }
+    }
+    if !unreal && assets == 0 {
+        return None;
+    }
+    let plural = if assets == 1 { "" } else { "s" };
+    Some(vec![format!(
+        "Blueprint assets: the analysis does not read the Blueprint logic in {assets} .uasset and .umap file{plural}. The dead functions do not include UFUNCTION functions, because Blueprints can call them."
+    )])
 }
 
 /// Count the tree of a past commit: lines, tests and areas only.
@@ -1016,6 +1055,7 @@ fn code_snapshot_with_sync(
             .collect(),
         quality_missing: snapshot.quality_missing,
         quality_stale: snapshot.quality_stale,
+        not_analyzed: snapshot.not_analyzed,
     })
 }
 
