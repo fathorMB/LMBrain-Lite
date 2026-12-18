@@ -53,6 +53,14 @@ import type {
   WorkspaceSummary,
   LookReview,
   VisualReviewData,
+  LookBoardData,
+  LookReference,
+  ScenesData,
+  SceneLaunchResult,
+  SceneRun,
+  PerfData,
+  AssetBoardData,
+  AssetEntry,
 } from "../types";
 
 // ─── Workspace ───────────────────────────────────────────────────
@@ -128,6 +136,21 @@ export async function getVisualReviews(): Promise<VisualReviewData> {
   return invoke("get_visual_reviews");
 }
 
+/** Gamedev: the budgets, their history and the measurements (#81). */
+export async function getPerfData(): Promise<PerfData> {
+  return invoke("get_perf_data");
+}
+
+/** Gamedev: the asset manifest and the triangle budgets (#80). */
+export async function getAssetBoard(): Promise<AssetBoardData> {
+  return invoke("get_asset_board");
+}
+
+/** The operator verdict on an asset in review. The note goes to the log. */
+export async function reviewAsset(assetId: string, approve: boolean, note: string): Promise<AssetEntry> {
+  return invoke("review_asset", { assetId, approve, note });
+}
+
 export async function addLookAnnotation(
   reviewId: string,
   shotId: string,
@@ -144,6 +167,32 @@ export async function approveLook(milestoneId: string): Promise<Milestone> {
 
 export async function requestLookChanges(milestoneId: string): Promise<Milestone> {
   return invoke("request_look_changes", { milestoneId });
+}
+
+export async function getLookBoard(): Promise<LookBoardData> {
+  return invoke("get_look_board");
+}
+
+/** The operator marks a reference as obsolete, or valid again. Only its record changes. */
+export async function setLookReferenceObsolete(file: string, obsolete: boolean, reason: string | null): Promise<LookReference> {
+  return invoke("set_look_reference_obsolete", { file, obsolete, reason });
+}
+
+export async function getScenes(): Promise<ScenesData> {
+  return invoke("get_scenes");
+}
+
+/** Run the launch command of `scenes.md` for the scene. The page sends the scene name only. */
+export async function launchScene(scene: string, confirmed: boolean): Promise<SceneLaunchResult> {
+  return invoke("launch_scene", { scene, confirmed });
+}
+
+export async function getSceneRuns(): Promise<SceneRun[]> {
+  return invoke("get_scene_runs");
+}
+
+export async function stopSceneRun(id: number): Promise<SceneRun> {
+  return invoke("stop_scene_run", { id });
 }
 
 export async function requestMilestoneChanges(milestoneId: string, notes: string[]): Promise<Milestone> {

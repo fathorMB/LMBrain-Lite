@@ -28,6 +28,10 @@ const EnvironmentView = lazy(() =>
 const SkillsView = lazy(() => import("../Skills/SkillsView").then((m) => ({ default: m.SkillsView })));
 const DesignView = lazy(() => import("../Design/DesignView").then((m) => ({ default: m.DesignView })));
 const VisualReviewView = lazy(() => import("../VisualReview/VisualReviewView").then((m) => ({ default: m.VisualReviewView })));
+const LookBoardView = lazy(() => import("../LookBoard/LookBoardView").then((m) => ({ default: m.LookBoardView })));
+const ScenesView = lazy(() => import("../Scenes/ScenesView").then((m) => ({ default: m.ScenesView })));
+const PerformanceView = lazy(() => import("../Performance/PerformanceView").then((m) => ({ default: m.PerformanceView })));
+const AssetsView = lazy(() => import("../Assets/AssetsView").then((m) => ({ default: m.AssetsView })));
 const InsightsView = lazy(() => import("../Insights/InsightsView").then((m) => ({ default: m.InsightsView })));
 const CodeAnalysisView = lazy(() =>
   import("../CodeAnalysis/CodeAnalysisView").then((m) => ({ default: m.CodeAnalysisView })),
@@ -39,7 +43,7 @@ const ArtifactDetailModal = lazy(() =>
 );
 
 /** Views that own their own scrolling and want the full content area. */
-const FULL_BLEED = new Set(["wiki", "memory", "repository", "environment", "settings", "harnesses", "design", "visual-review", "dreams", "feedback", "skills", "code-analysis"]);
+const FULL_BLEED = new Set(["wiki", "memory", "repository", "environment", "settings", "harnesses", "design", "visual-review", "look-board", "scenes", "performance", "assets", "dreams", "feedback", "skills", "code-analysis"]);
 
 export function AppShell() {
   const { state, setWorkspaceNotice } = useWorkspace();
@@ -101,6 +105,14 @@ export function AppShell() {
         return <DesignView />;
       case "visual-review":
         return <VisualReviewView />;
+      case "look-board":
+        return <LookBoardView />;
+      case "scenes":
+        return <ScenesView />;
+      case "performance":
+        return <PerformanceView />;
+      case "assets":
+        return <AssetsView />;
       case "harnesses":
         return <SettingsView initialTab="harnesses" />;
       case "settings":

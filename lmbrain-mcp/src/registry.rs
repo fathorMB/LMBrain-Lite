@@ -16,15 +16,20 @@ use lmbrain_core::harness_environment::{
 use lmbrain_core::writing::{check_text, TextKind, WritingWarning, PARAMETER_RULE};
 use lmbrain_core::{
     archive_memory, build_digest, canonical_manifest_digest, capture_dream, code_history_rebuild,
-    code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories,
+    code_metric_set_for_milestone, code_note_set, code_snapshot, list_memories, list_scenes,
     load_harness_manifest, log_append, log_correct, log_read, look_review, milestone_create,
     milestone_note_append, milestone_set_status_with_notes, milestone_update, milestones_reorder,
-    note_set, parse_harness_manifest, profile_set_gamedev, read_kit_feedback, read_memory,
-    read_roadmap, record_kit_feedback, record_kit_feedback_resolution, remember_project,
-    set_harness_manifest, task_add_with_kind, task_move, task_set_with_review, CodeNoteStep,
-    DreamCreateInput, HarnessManifestError, KitFeedbackInput, KitFeedbackResolutionInput,
-    LookReviewInput, MemoryEvidence, MemoryRelationship, MemoryRememberInput, MemoryTrigger,
-    MilestoneCreate, MilestoneUpdate, TaskKind, TaskRetitle, TaskState, MILESTONE_STATUSES,
+    note_set, parse_harness_manifest, profile_set_gamedev, read_kit_feedback, read_look_board,
+    read_memory, read_roadmap, record_kit_feedback, record_kit_feedback_resolution,
+    remember_project, scene_mark, set_harness_manifest, task_add_with_kind, task_move,
+    task_set_with_review, CodeNoteStep, DreamCreateInput, HarnessManifestError, KitFeedbackInput,
+    KitFeedbackResolutionInput, LookReviewInput, MemoryEvidence, MemoryRelationship,
+    MemoryRememberInput, MemoryTrigger, MilestoneCreate, MilestoneUpdate, TaskKind, TaskRetitle,
+    TaskState, MILESTONE_STATUSES,
+};
+use lmbrain_core::{
+    asset_set, perf_budget_set, perf_record, AssetSetInput, PerfBudgetInput, PerfMeasurementInput,
+    ASSET_SOURCES, ASSET_STATUSES,
 };
 
 pub struct ToolSpec {
@@ -210,10 +215,10 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_profile_set",
         category: "Lite",
-        description: "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+        description: "Enable the gamedev profile with engine unity, godot, unreal or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
         schema_fn: || json!({"type":"object","required":["profile","engine"],"properties":{
             "profile":{"enum":["gamedev"]},
-            "engine":{"enum":["unity","godot","custom"]},
+            "engine":{"enum":["unity","godot","unreal","custom"]},
             "focus":{"type":"array","items":{"type":"string"}},
             "by":by_property()
         },"additionalProperties":false}),
@@ -535,6 +540,146 @@ pub static TOOLS: &[ToolSpec] = &[
                 .map_err(|error| format!("review input is not valid: {error}"))?;
             look_review(root, input)
                 .map(|review| text(json!(review)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_look_board",
+        category: "Lite",
+        description: "Read the look board of a gamedev project: the art direction with its palette, the reference pictures with their records, the approved looks of each shot in order, and the defect checklist. A reference with `obsolete` is not valid: do not use it as a target or in lite_look_review. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            read_look_board(root)
+                .map(|board| text(json!(board)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_scenes",
+        category: "Lite",
+        description: "Read the test scenes and labs of scenes.md with their purpose, launch command, shots, last captures and the milestones that changed them. The result also gives the state-of-the-art marker. Read-only.",
+        schema_fn: empty_schema,
+        handler: |root, _args| {
+            list_scenes(root)
+                .map(|scenes| text(json!(scenes)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_scene_mark",
+        category: "Lite",
+        description: "Set the scene that shows the state of the art of the game. Only the lead sets it. The scene must be a row of scenes.md. The marker shows on the Scenes page and in lite_digest. A new marker replaces the old marker.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["scene","reason"],
+            "properties":{
+                "scene":{"type":"string","description":"The Scene cell of a scenes.md row, as written there"},
+                "reason":{"type":"string","description":"Why this scene shows the state of the art"},
+                "milestone_id":{"type":"string","description":"Optional M-NN that the scene shows"},
+                "by":by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            scene_mark(
+                root,
+                req_str(args, "scene")?,
+                req_str(args, "reason")?,
+                opt_str(args, "milestone_id"),
+                by(args),
+            )
+            .map(|marker| text(json!(marker)))
+            .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_perf_record",
+        category: "Lite",
+        description: "Record one performance measurement of a game: view or scene, metric, percentile, value, build and machine. The measurement goes to perf/M-NN.json of the active milestone only; a done milestone never changes. The result compares the value with the budget of budgets.json (the view budget first, then the default budget) and writes a log line.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["view","metric","value","build","machine"],
+            "properties":{
+                "milestone":{"type":"string","description":"M-NN. Required when more than one milestone is active. It must be active."},
+                "view":{"type":"string","description":"The scene or bench view: lower-case letters, digits, `_`, `.` and `-`. Example: harbor-dawn"},
+                "metric":{"type":"string","description":"The metric with its unit suffix. Examples: frame_time_ms, memory_mb, load_s, district_fps"},
+                "percentile":{"type":"string","description":"p50, p95, p99 (any p0 to p100), avg, min or max. The budget key puts it before the unit: frame_time_ms with p95 is frame_time_p95_ms."},
+                "value":{"type":"number","minimum":0},
+                "build":{"type":"string","description":"The build id or commit"},
+                "machine":{"type":"string","description":"The machine of the measurement"},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let input: PerfMeasurementInput = serde_json::from_value(args.clone())
+                .map_err(|error| format!("measurement input is not valid: {error}"))?;
+            perf_record(root, input)
+                .map(|outcome| text(json!(outcome)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_perf_budget_set",
+        category: "Lite",
+        description: "Set, change or remove a performance budget of budgets.json with a reason. The change goes to the budget history with the date, the actor and the active milestone, and to the log. Use key triangles with asset_class for a triangle budget. Set value to null to remove the budget.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["key","value","reason"],
+            "properties":{
+                "key":{"type":"string","description":"The budget key. Examples: frame_time_p95_ms, memory_mb, triangles"},
+                "view":{"type":"string","description":"Set the budget of this view only. Without a view, set the default budget."},
+                "asset_class":{"type":"string","description":"The asset class of a triangles budget"},
+                "value":{"type":["number","null"],"description":"The new limit. null removes the budget."},
+                "reason":{"type":"string","description":"Why the budget changes."},
+                "code_metric":{"type":"string","description":"Optional. A code metric prefix, for example perf.frame_p95. Each measurement of this default budget also sets the code metric <prefix>.<view> of the code analysis."},
+                "milestone":{"type":"string","description":"M-NN. By default the only active milestone."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            if args.get("value").is_none() {
+                return Err("value missing".into());
+            }
+            let input: PerfBudgetInput = serde_json::from_value(args.clone())
+                .map_err(|error| format!("budget input is not valid: {error}"))?;
+            perf_budget_set(root, input)
+                .map(|change| text(json!(change)))
+                .map_err(|error| error.to_string())
+        },
+    },
+    ToolSpec {
+        name: "lite_asset_set",
+        category: "Lite",
+        description: "Add or change one entry of assets/manifest.json and write a log line. Only the given fields change. A new asset needs source and class. Status: proposed, generated, imported, in-review, approved, rejected. Source: generator, store, procedural, operator. The class must have a triangle budget in budgets.json. Only the operator approves an asset, or rejects an asset in review, on the Assets page; the operator note comes back in the log.",
+        schema_fn: || json!({
+            "type":"object",
+            "required":["id"],
+            "properties":{
+                "id":{"type":"string","description":"The stable id: lower-case letters, digits, `_`, `.` and `-`."},
+                "name":{"type":"string"},
+                "class":{"type":"string","description":"An asset class of triangles_by_asset_class in budgets.json"},
+                "source":{"enum": ASSET_SOURCES},
+                "generator":{"type":"string","description":"The generator, store or script, for example meshy"},
+                "prompt":{"type":"string","description":"The generator prompt. The page has a button to copy it."},
+                "preview":{"type":"string","description":"A picture of the asset (png, jpg, gif, webp, svg), relative to the workspace root. The file must exist."},
+                "path":{"type":"string","description":"The asset file, relative to the workspace root"},
+                "triangles":{"type":"integer","minimum":0},
+                "licence":{"type":"string"},
+                "cost":{"type":"number","minimum":0,"description":"Generator credits, or the price of a store asset"},
+                "status":{"enum": ASSET_STATUSES},
+                "note":{"type":"string","description":"A note for the operator."},
+                "by": by_property()
+            },
+            "additionalProperties":false
+        }),
+        handler: |root, args| {
+            let mut input: AssetSetInput = serde_json::from_value(args.clone())
+                .map_err(|error| format!("asset input is not valid: {error}"))?;
+            input.by = by(args).to_string();
+            asset_set(root, input)
+                .map(|entry| text(json!(entry)))
                 .map_err(|error| error.to_string())
         },
     },
@@ -931,6 +1076,8 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
         &[("note", TextKind::Descriptive)],
     ),
     ("lite_code_metric_set", &[("label", TextKind::Descriptive)]),
+    ("lite_perf_budget_set", &[("reason", TextKind::Descriptive)]),
+    ("lite_asset_set", &[("note", TextKind::Descriptive)]),
     (
         "lite_code_note_set",
         &[
@@ -938,6 +1085,7 @@ pub static WRITING_FIELDS: &[(&str, &[(&str, TextKind)])] = &[
             ("steps[].body", TextKind::Descriptive),
         ],
     ),
+    ("lite_scene_mark", &[("reason", TextKind::Descriptive)]),
     ("lite_task_add", &[("title", TextKind::Procedural)]),
     ("lite_task_set", &[("reason", TextKind::Descriptive)]),
     ("lite_log", &[("message", TextKind::Descriptive)]),
@@ -1408,6 +1556,94 @@ mod tests {
             .unwrap(),
         );
         assert!(removed["metrics"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn gamedev_tools_record_measurements_budgets_and_assets() {
+        let dir = workspace();
+        let kit = dir.path().join(".lmbrain-lite");
+        std::fs::write(kit.join("LOG.md"), "# Log\n").unwrap();
+        std::fs::write(
+            kit.join("milestones/M-01.md"),
+            "---\nid: M-01\ntitle: Bench\nstatus: active\npriority: 1\ncreated: 2026-12-18\nupdated: 2026-12-18\n---\n\n# M-01 — Bench\n\n## Tasks\n\n",
+        )
+        .unwrap();
+        std::fs::write(
+            kit.join("budgets.json"),
+            r#"{"frame_time_p95_ms":16.67,"triangles_by_asset_class":{"prop":10000}}"#,
+        )
+        .unwrap();
+
+        let recorded = payload(
+            &call_tool(
+                dir.path(),
+                "lite_perf_record",
+                json!({"view":"harbor","metric":"frame_time_ms","percentile":"p95","value":18.2,"build":"a41c9e2","machine":"RTX 3060"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(recorded["measurement"]["milestone"], "M-01");
+        assert_eq!(recorded["over_budget"], true);
+        let refused = call_tool(
+            dir.path(),
+            "lite_perf_record",
+            json!({"milestone":"M-02","view":"harbor","metric":"frame_time_ms","value":1,"build":"b","machine":"m"}),
+        )
+        .unwrap_err();
+        assert!(refused.contains("not active"), "{refused}");
+
+        let missing_value = call_tool(
+            dir.path(),
+            "lite_perf_budget_set",
+            json!({"key":"memory_mb","reason":"Fit the console"}),
+        )
+        .unwrap_err();
+        assert!(missing_value.contains("value missing"));
+        let change = payload(
+            &call_tool(
+                dir.path(),
+                "lite_perf_budget_set",
+                json!({"key":"frame_time_p95_ms","value":33.3,"reason":"The target is 30 FPS","by":"operator"}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(change["from"], 16.67);
+        assert_eq!(change["milestone"], "M-01");
+
+        let asset = payload(
+            &call_tool(
+                dir.path(),
+                "lite_asset_set",
+                json!({"id":"crate","class":"prop","source":"generator","status":"generated","prompt":"A wooden crate","cost":20}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(asset["status"], "generated");
+        assert_eq!(asset["by"], "lead");
+        let bad_class = call_tool(
+            dir.path(),
+            "lite_asset_set",
+            json!({"id":"car","class":"vehicle","source":"store"}),
+        )
+        .unwrap_err();
+        assert!(bad_class.contains("no triangle budget"), "{bad_class}");
+        call_tool(
+            dir.path(),
+            "lite_asset_set",
+            json!({"id":"crate","status":"in-review"}),
+        )
+        .unwrap();
+        let approval = call_tool(
+            dir.path(),
+            "lite_asset_set",
+            json!({"id":"crate","status":"approved","by":"operator"}),
+        )
+        .unwrap_err();
+        assert!(approval.contains("only the operator"), "{approval}");
+        let log = std::fs::read_to_string(kit.join("LOG.md")).unwrap();
+        assert!(log.contains("| perf |"));
+        assert!(log.contains("| budget |"));
+        assert!(log.contains("| asset |"));
     }
 
     #[test]

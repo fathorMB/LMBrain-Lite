@@ -55,8 +55,13 @@ const PATHS: Record<string, string> = {
   hex: '<path d="M12 3 21 8v8l-9 5-9-5V8z"/>',
   insights: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   code_analysis: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h11M14 3v18M14 15h7"/>',
+  performance: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-6"/><circle cx="12" cy="17" r="1.5"/>',
+  assets: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.5-1.5-2-1-3.5.4-1 1.5-1.5 3-1.5h1.5A3.5 3.5 0 0 0 21 10.5C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>',
+  scenes: '<rect x="3" y="8" width="18" height="13" rx="1.5"/><path d="m3 8 2.5-5 16 3-1 2M8 3.5l-1.5 4M13.5 4.5 12 8M8 13h8"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
 };
 
 PATHS.hourglass_top = PATHS.hourglass_bottom!;

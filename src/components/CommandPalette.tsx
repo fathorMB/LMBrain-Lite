@@ -5,7 +5,7 @@ import { getWikiPage, searchContent } from "../lib/commands";
 import type { SearchResult } from "../lib/commands";
 import type { AppView } from "../types";
 import { Icon } from "./Shared/Icon";
-import { NAV_ITEMS } from "./Layout/navItems";
+import { visibleNavItems } from "./Layout/navItems";
 
 export function CommandPalette() {
   const { state, navigateTo, closeCmdk, goToPicker, setWikiPage } = useWorkspace();
@@ -89,7 +89,7 @@ export function CommandPalette() {
             <div className={["lt-eyebrow", "lt-command-palette-8"].filter(Boolean).join(" ")} >
               Navigate
             </div>
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems(state.currentWorkspace?.profile).map((item) => (
               <button type="button" key={item.key} className={["lt-nb", "lt-command-palette-9"].filter(Boolean).join(" ")}  onClick={() => go(item.key)}>
                 <Icon name={item.icon} size={15} className="lt-command-palette-10"  />
                 <span className="lt-command-palette-11">{item.label}</span>
