@@ -16,6 +16,7 @@ use commands::harnesses::HarnessManager;
 use commands::mcp_status::{
     register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord,
 };
+use commands::scene_runner::{SceneLaunchResult, SceneRun, SceneRunner};
 use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
 use commands::watcher::FileWatcherService;
@@ -44,6 +45,7 @@ pub struct AppState {
     pub updates: UpdateService,
     pub code_index: CodeIndexService,
     pub mcp_registration: McpRegistrationStore,
+    pub scenes: SceneRunner,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -441,6 +443,79 @@ fn request_look_changes(
 ) -> Result<Milestone, String> {
     let root = workspace_root(&state)?;
     lmbrain_core::request_look_changes(root, &milestone_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_look_board(state: State<'_, AppState>) -> Result<lmbrain_core::LookBoardData, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_look_board(root).map_err(|error| error.to_string())
+}
+
+/// The operator marks a reference as obsolete, or valid again.
+#[tauri::command(async)]
+fn set_look_reference_obsolete(
+    state: State<'_, AppState>,
+    file: String,
+    obsolete: bool,
+    reason: Option<String>,
+) -> Result<lmbrain_core::LookReference, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::look_reference_set_obsolete(root, &file, obsolete, reason.as_deref(), "operator")
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_scenes(state: State<'_, AppState>) -> Result<lmbrain_core::ScenesData, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::list_scenes(root).map_err(|error| error.to_string())
+}
+
+/// Run the launch command that `scenes.md` gives for the scene. The page
+/// sends only the scene name.
+#[tauri::command(async)]
+fn launch_scene(
+    state: State<'_, AppState>,
+    scene: String,
+    confirmed: bool,
+) -> Result<SceneLaunchResult, String> {
+    let root = workspace_root(&state)?;
+    state.scenes.launch(&root, &scene, confirmed)
+}
+
+#[tauri::command(async)]
+fn get_scene_runs(state: State<'_, AppState>) -> Result<Vec<SceneRun>, String> {
+    let root = workspace_root(&state)?;
+    state.scenes.runs(&root)
+}
+
+#[tauri::command(async)]
+fn stop_scene_run(state: State<'_, AppState>, id: u32) -> Result<SceneRun, String> {
+    let root = workspace_root(&state)?;
+    state.scenes.stop(&root, id)
+}
+
+#[tauri::command(async)]
+fn get_perf_data(state: State<'_, AppState>) -> Result<lmbrain_core::PerfData, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_perf(root).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn get_asset_board(state: State<'_, AppState>) -> Result<lmbrain_core::AssetBoardData, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::read_asset_board(root).map_err(|error| error.to_string())
+}
+
+/// The operator verdict on an asset in review. The note goes to the log.
+#[tauri::command(async)]
+fn review_asset(
+    state: State<'_, AppState>,
+    asset_id: String,
+    approve: bool,
+    note: String,
+) -> Result<lmbrain_core::AssetEntry, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::asset_review(root, &asset_id, approve, &note).map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -1011,6 +1086,63 @@ fn look_image_protocol<R: Runtime>(
     }
 }
 
+/// A preview picture of the asset manifest. Only a `preview` that the
+/// manifest lists, inside the workspace, is served.
+fn asset_image_protocol<R: Runtime>(
+    app: &AppHandle<R>,
+    request: http::Request<Vec<u8>>,
+) -> http::Response<Vec<u8>> {
+    let Some(state) = app.try_state::<AppState>() else {
+        return text_response(
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            "No application state",
+        );
+    };
+    let Some(root) = state.path_guard.get_root() else {
+        return text_response(http::StatusCode::SERVICE_UNAVAILABLE, "No workspace open");
+    };
+    let result = (|| -> Result<(Vec<u8>, &'static str), String> {
+        let decoded = percent_encoding::percent_decode_str(request.uri().path())
+            .decode_utf8()
+            .map_err(|error| error.to_string())?;
+        let resolved = lmbrain_core::asset_preview_file(&root, decoded.trim_start_matches('/'))
+            .map_err(|error| error.to_string())?;
+        let mime = match resolved
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "svg" => "image/svg+xml",
+            _ => return Err("The preview is not a supported image".into()),
+        };
+        Ok((
+            std::fs::read(resolved).map_err(|error| error.to_string())?,
+            mime,
+        ))
+    })();
+    match result {
+        Ok((content, mime)) => http::Response::builder()
+            .status(http::StatusCode::OK)
+            .header(http::header::CONTENT_TYPE, mime)
+            .header("X-Content-Type-Options", "nosniff")
+            .header(
+                http::header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'",
+            )
+            .body(content)
+            .unwrap_or_else(|_| {
+                text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+            }),
+        Err(error) => text_response(http::StatusCode::FORBIDDEN, &error),
+    }
+}
+
 fn text_response(status: http::StatusCode, body: &str) -> http::Response<Vec<u8>> {
     http::Response::builder()
         .status(status)
@@ -1033,6 +1165,9 @@ pub fn run() {
         })
         .register_uri_scheme_protocol("lmbrain-look", |ctx, request| {
             look_image_protocol(ctx.app_handle(), request)
+        })
+        .register_uri_scheme_protocol("lmbrain-asset", |ctx, request| {
+            asset_image_protocol(ctx.app_handle(), request)
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1073,6 +1208,7 @@ pub fn run() {
                 updates,
                 code_index,
                 mcp_registration: McpRegistrationStore::default(),
+                scenes: SceneRunner::new(),
             });
 
             Ok(())
@@ -1112,6 +1248,15 @@ pub fn run() {
             add_look_annotation,
             approve_look,
             request_look_changes,
+            get_perf_data,
+            get_asset_board,
+            review_asset,
+            get_look_board,
+            set_look_reference_obsolete,
+            get_scenes,
+            launch_scene,
+            get_scene_runs,
+            stop_scene_run,
             request_milestone_changes,
             reorder_milestones,
             get_dreams,

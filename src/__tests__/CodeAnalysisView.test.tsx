@@ -78,6 +78,17 @@ describe("Code analysis page", () => {
     expect(screen.getByText(reason)).toBeVisible();
   });
 
+  it("says what the snapshot does not analyse, such as Blueprint assets (#83)", async () => {
+    const note = "Blueprint assets: the analysis does not read the Blueprint logic in 2 .uasset and .umap files.";
+    mocked.getCodeSnapshot.mockImplementation(async (milestone) => {
+      const snapshot = codeSnapshotFixture(milestone ?? null);
+      return snapshot ? { ...snapshot, not_analyzed: [note] } : snapshot;
+    });
+    await renderPage();
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(screen.getByText("Not analysed.")).toBeVisible();
+  });
+
   it("shows the sync failure when the snapshot has no quality data", async () => {
     const reason = "The sidecar could not find tokensave.";
     mocked.getCodeHistory.mockResolvedValue([]);

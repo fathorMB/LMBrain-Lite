@@ -200,11 +200,11 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_profile_set",
     "category": "Lite",
-    "description": "Enable the gamedev profile with engine unity, godot or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
+    "description": "Enable the gamedev profile with engine unity, godot, unreal or custom. Add missing profile templates without replacing project files. This operation cannot remove a profile or files.",
     "parameters": [
       {
         "name": "engine",
-        "kind": "unity | godot | custom",
+        "kind": "unity | godot | unreal | custom",
         "required": true,
         "description": null
       },
@@ -549,6 +549,256 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_look_board",
+    "category": "Lite",
+    "description": "Read the look board of a gamedev project: the art direction with its palette, the reference pictures with their records, the approved looks of each shot in order, and the defect checklist. A reference with `obsolete` is not valid: do not use it as a target or in lite_look_review. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "lite_scenes",
+    "category": "Lite",
+    "description": "Read the test scenes and labs of scenes.md with their purpose, launch command, shots, last captures and the milestones that changed them. The result also gives the state-of-the-art marker. Read-only.",
+    "parameters": [],
+    "writes": false
+  },
+  {
+    "name": "lite_scene_mark",
+    "category": "Lite",
+    "description": "Set the scene that shows the state of the art of the game. Only the lead sets it. The scene must be a row of scenes.md. The marker shows on the Scenes page and in lite_digest. A new marker replaces the old marker.",
+    "parameters": [
+      {
+        "name": "reason",
+        "kind": "string",
+        "required": true,
+        "description": "Why this scene shows the state of the art"
+      },
+      {
+        "name": "scene",
+        "kind": "string",
+        "required": true,
+        "description": "The Scene cell of a scenes.md row, as written there"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "milestone_id",
+        "kind": "string",
+        "required": false,
+        "description": "Optional M-NN that the scene shows"
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_perf_record",
+    "category": "Lite",
+    "description": "Record one performance measurement of a game: view or scene, metric, percentile, value, build and machine. The measurement goes to perf/M-NN.json of the active milestone only; a done milestone never changes. The result compares the value with the budget of budgets.json (the view budget first, then the default budget) and writes a log line.",
+    "parameters": [
+      {
+        "name": "build",
+        "kind": "string",
+        "required": true,
+        "description": "The build id or commit"
+      },
+      {
+        "name": "machine",
+        "kind": "string",
+        "required": true,
+        "description": "The machine of the measurement"
+      },
+      {
+        "name": "metric",
+        "kind": "string",
+        "required": true,
+        "description": "The metric with its unit suffix. Examples: frame_time_ms, memory_mb, load_s, district_fps"
+      },
+      {
+        "name": "value",
+        "kind": "number ≥ 0",
+        "required": true,
+        "description": null
+      },
+      {
+        "name": "view",
+        "kind": "string",
+        "required": true,
+        "description": "The scene or bench view: lower-case letters, digits, `_`, `.` and `-`. Example: harbor-dawn"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "milestone",
+        "kind": "string",
+        "required": false,
+        "description": "M-NN. Required when more than one milestone is active. It must be active."
+      },
+      {
+        "name": "percentile",
+        "kind": "string",
+        "required": false,
+        "description": "p50, p95, p99 (any p0 to p100), avg, min or max. The budget key puts it before the unit: frame_time_ms with p95 is frame_time_p95_ms."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_perf_budget_set",
+    "category": "Lite",
+    "description": "Set, change or remove a performance budget of budgets.json with a reason. The change goes to the budget history with the date, the actor and the active milestone, and to the log. Use key triangles with asset_class for a triangle budget. Set value to null to remove the budget.",
+    "parameters": [
+      {
+        "name": "key",
+        "kind": "string",
+        "required": true,
+        "description": "The budget key. Examples: frame_time_p95_ms, memory_mb, triangles"
+      },
+      {
+        "name": "reason",
+        "kind": "string",
+        "required": true,
+        "description": "Why the budget changes."
+      },
+      {
+        "name": "value",
+        "kind": "number | null",
+        "required": true,
+        "description": "The new limit. null removes the budget."
+      },
+      {
+        "name": "asset_class",
+        "kind": "string",
+        "required": false,
+        "description": "The asset class of a triangles budget"
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "code_metric",
+        "kind": "string",
+        "required": false,
+        "description": "Optional. A code metric prefix, for example perf.frame_p95. Each measurement of this default budget also sets the code metric <prefix>.<view> of the code analysis."
+      },
+      {
+        "name": "milestone",
+        "kind": "string",
+        "required": false,
+        "description": "M-NN. By default the only active milestone."
+      },
+      {
+        "name": "view",
+        "kind": "string",
+        "required": false,
+        "description": "Set the budget of this view only. Without a view, set the default budget."
+      }
+    ],
+    "writes": true
+  },
+  {
+    "name": "lite_asset_set",
+    "category": "Lite",
+    "description": "Add or change one entry of assets/manifest.json and write a log line. Only the given fields change. A new asset needs source and class. Status: proposed, generated, imported, in-review, approved, rejected. Source: generator, store, procedural, operator. The class must have a triangle budget in budgets.json. Only the operator approves an asset, or rejects an asset in review, on the Assets page; the operator note comes back in the log.",
+    "parameters": [
+      {
+        "name": "id",
+        "kind": "string",
+        "required": true,
+        "description": "The stable id: lower-case letters, digits, `_`, `.` and `-`."
+      },
+      {
+        "name": "by",
+        "kind": "string",
+        "required": false,
+        "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "class",
+        "kind": "string",
+        "required": false,
+        "description": "An asset class of triangles_by_asset_class in budgets.json"
+      },
+      {
+        "name": "cost",
+        "kind": "number ≥ 0",
+        "required": false,
+        "description": "Generator credits, or the price of a store asset"
+      },
+      {
+        "name": "generator",
+        "kind": "string",
+        "required": false,
+        "description": "The generator, store or script, for example meshy"
+      },
+      {
+        "name": "licence",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "name",
+        "kind": "string",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "note",
+        "kind": "string",
+        "required": false,
+        "description": "A note for the operator."
+      },
+      {
+        "name": "path",
+        "kind": "string",
+        "required": false,
+        "description": "The asset file, relative to the workspace root"
+      },
+      {
+        "name": "preview",
+        "kind": "string",
+        "required": false,
+        "description": "A picture of the asset (png, jpg, gif, webp, svg), relative to the workspace root. The file must exist."
+      },
+      {
+        "name": "prompt",
+        "kind": "string",
+        "required": false,
+        "description": "The generator prompt. The page has a button to copy it."
+      },
+      {
+        "name": "source",
+        "kind": "generator | store | procedural | operator",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "status",
+        "kind": "proposed | generated | imported | in-review | approved | rejected",
+        "required": false,
+        "description": null
+      },
+      {
+        "name": "triangles",
+        "kind": "integer ≥ 0",
+        "required": false,
+        "description": null
       }
     ],
     "writes": true

@@ -1,5 +1,6 @@
 ---
 id: SKILL-CUSTOM-HYGIENE
+source: kit
 title: "Keep the custom engine environment clean"
 status: active
 kind: verification

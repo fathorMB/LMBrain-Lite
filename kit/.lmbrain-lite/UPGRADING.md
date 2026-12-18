@@ -28,6 +28,20 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.3.0
+
+Version 1.3.0 separates the kit skills from the project skills. A kit skill has `source: kit` in its frontmatter. The gamedev profile copies kit skills into `skills/`: the skills of the engine and `visual-review.md`.
+
+- The migration replaces a kit skill that the project did not change. The baseline records its digest.
+- The preview shows a changed kit skill as a local change. Then use the migration prompt. The agent merges the change with you.
+- The migration never changes a skill without `source: kit`.
+
+A 1.2.0 gamedev project has kit skills without the marker. The migration compares each copy with the skill of the released kits. If the copy is equal to a released skill, the migration replaces it with the new kit skill. If the copy is different, the preview shows a local change.
+
+Do not edit a kit skill to adapt it for the project. Make a project skill with a different name.
+
+Version 1.3.0 also adds the engine `unreal` to the gamedev profile.
+
 ## Upgrade to 1.2.0
 
 Version 1.2.0 adds kit profiles. A project without `PROFILE.json` stays standard. For a project with `profile: gamedev`, the migration adds `GAMEDEV.md` and the gamedev structure from the templates in `profiles/gamedev/`.
@@ -69,7 +83,9 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 
    The kit owns `memory/README.md`. The project owns each memory record in `memory/projects/`. Keep these records without changes.
 
-3. Do not replace these files: `PROJECT.md`, `milestones/M-*.md`, `LOG.md`, `NOTE.md`, the pages in `knowledge/`, the procedures in `skills/`, `reports/lmbrain-kit-feedback.md`, `HARNESSES.json`.
+   For a gamedev project, also copy each kit skill that you did not change. A kit skill has `source: kit` in its frontmatter. Copy it from `profiles/gamedev/engines/<engine>/skills/` or `profiles/gamedev/overlay/skills/`.
+
+3. Do not replace these files: `PROJECT.md`, `milestones/M-*.md`, `LOG.md`, `NOTE.md`, the pages in `knowledge/`, the procedures in `skills/` without `source: kit`, `reports/lmbrain-kit-feedback.md`, `HARNESSES.json`.
 4. For 1.0.0 or later, delete `subagents/`, `templates/subagent-brief.md` and `templates/carve-out-prompt.md`. First read *Upgrade to 1.0.0*.
 5. Set `VERSION` to the version of the kit in the app.
 6. Open the workspace in the app. If a file is missing, Pulse shows a diagnostic.

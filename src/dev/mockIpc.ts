@@ -7,6 +7,10 @@ import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
 import { visualReviewFixture } from "./visualReviewFixture";
+import { lookBoardFixture } from "./lookBoardFixture";
+import { sceneRunFixture, scenesFixture } from "./scenesFixture";
+import { perfFixture } from "./perfFixture";
+import { assetsFixture } from "./assetsFixture";
 import { skillsFixture, skillsLogFixture } from "./skillsFixture";
 import { harnessUpdateFixture, kitChangelogFixture, kitVersionsFixture, updateStatusFixture } from "./settingsFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
@@ -137,7 +141,7 @@ function digest(): ProjectDigest {
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
-    profile: new URLSearchParams(window.location.search).has("visual-review") ? "gamedev" : "standard",
+    profile: gamedevMock() ? "gamedev" : "standard",
     engine: "custom",
     focus: [],
     milestones: milestones.map(summary),
@@ -241,20 +245,34 @@ const recent: WorkspaceSummary[] = [
   { path: "D:\\Projects\\docs-site", name: "docs-site", health: "ok", last_opened: "2 weeks ago", branch: null, is_clean: null },
 ];
 
+/** `?mock&visual-review`, `?mock&look`, `?mock&scenes`, `?mock&performance` or `?mock&assets` opens a gamedev workspace. */
+function gamedevMock(): boolean {
+  const query = new URLSearchParams(window.location.search);
+  return ["visual-review", "look", "scenes", "performance", "assets"].some((page) => query.has(page));
+}
+
 export function installMockIpc() {
   mockWindows("main");
   // The sample mockups come from the Vite dev server, not from the preview protocol.
   window.__LMBRAIN_DESIGN_BASE__ = "/__mock-design/";
   window.__LMBRAIN_LOOK_BASE__ = "/__mock-look/";
+  window.__LMBRAIN_ASSET_BASE__ = "/__mock-asset/";
   const visualQuery = new URLSearchParams(window.location.search);
-  if (visualQuery.has("visual-review")) {
+  if (gamedevMock()) {
     workspace.profile = "gamedev";
     workspace.engine = "custom";
+  }
+  if (visualQuery.has("visual-review")) {
     if (!milestones.some((item) => item.id === "M-07")) {
       milestones.push(milestone("M-07", "Harbor look", "review", 7, "The harbor matches the approved visual target.", [["T-01", "Capture the harbor", "done"], ["T-02", "Review the harbor look", "done"]]));
     }
   }
   const visualData = visualReviewFixture(visualQuery.get("visual-review") === "empty");
+  const lookData = lookBoardFixture(visualQuery.get("look") === "empty");
+  const scenesData = scenesFixture(visualQuery.get("scenes") === "empty");
+  let sceneRuns = visualQuery.get("scenes") === "run" ? [sceneRunFixture(1, "Scenes/TestLot", scenesData.scenes[0]?.command ?? "", false)] : [];
+  const perfData = perfFixture(visualQuery.get("performance") === "empty");
+  const assetData = assetsFixture(visualQuery.get("assets") === "empty");
   let callbackId = 0;
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -292,6 +310,27 @@ export function installMockIpc() {
       case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture, ...skillsLogFixture];
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
       case "get_visual_reviews": return visualData;
+      case "get_look_board": return lookData;
+      case "set_look_reference_obsolete": {
+        const reference = lookData.references.find((item) => item.file === a.file)!;
+        reference.obsolete = a.obsolete ? { reason: String(a.reason), by: "operator", date: new Date().toISOString().slice(0, 10) } : null;
+        return reference;
+      }
+      case "get_scenes": return scenesData;
+      case "get_scene_runs": return sceneRuns;
+      case "launch_scene": {
+        const scene = scenesData.scenes.find((item) => item.name === a.scene);
+        if (!scene?.command) throw new Error(`scene ${String(a.scene)} has no launch command in .lmbrain-lite/scenes.md`);
+        const open = sceneRuns.filter((run) => run.running);
+        if (open.length > 0 && !a.confirmed) return { run: null, warnings: open.map((run) => `${run.scene} is still running from the app (process ${run.pid}).`) };
+        const run = sceneRunFixture(sceneRuns.length + 1, scene.name, scene.command, true);
+        sceneRuns = [...sceneRuns.filter((item) => item.running || item.scene !== scene.name), run];
+        return { run, warnings: [] };
+      }
+      case "stop_scene_run": {
+        sceneRuns = sceneRuns.map((run) => run.id === a.id ? { ...run, running: false, exit_code: null, output: `${run.output}Stopped by the operator.\n` } : run);
+        return sceneRuns.find((run) => run.id === a.id);
+      }
       case "add_look_annotation": {
         const review = visualData.reviews.find((item) => item.review_id === a.reviewId)!;
         review.annotations.push({ id: `A-${String(review.annotations.length + 1).padStart(2, "0")}`, shot_id: String(a.shotId), x: Number(a.x), y: Number(a.y), note: String(a.note), created: new Date().toISOString(), task_id: null });
@@ -308,6 +347,18 @@ export function installMockIpc() {
         visualData.milestones = visualData.milestones.map((item) => item.id === m.id ? { ...item, status: m.status } : item);
         if (cmd === "approve_look") visualData.approved[m.id] = { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" };
         return m;
+      }
+      case "get_perf_data": return perfData;
+      case "get_asset_board": return assetData;
+      case "review_asset": {
+        const entry = assetData.assets.find((item) => item.id === a.assetId);
+        if (!entry || entry.status !== "in-review") throw new Error(`asset ${String(a.assetId)} is not in review`);
+        if (!a.approve && !String(a.note ?? "").trim()) throw new Error("a rejection needs a note");
+        entry.status = a.approve ? "approved" : "rejected";
+        entry.note = String(a.note ?? "").trim() || entry.note;
+        entry.by = "operator";
+        entry.updated = new Date().toISOString();
+        return entry;
       }
       case "request_milestone_changes": {
         const m = milestones.find((item) => item.id === a.milestoneId)!;

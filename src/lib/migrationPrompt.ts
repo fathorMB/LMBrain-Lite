@@ -22,6 +22,7 @@ const KIT_OWNED = [
   "`AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`",
   "every file under `templates/`",
   "the `README.md` in `mcp/`, `milestones/`, `knowledge/`, `skills/`, `design/`, `reports/` and `memory/`",
+  "in a gamedev project, the kit skills in `skills/`: the skills with `source: kit` in their frontmatter",
 ].join("; ");
 
 const PROTECTED = [
@@ -31,7 +32,7 @@ const PROTECTED = [
   "`NOTE.md`",
   "`HARNESSES.json`",
   "the pages under `knowledge/`",
-  "the runbooks under `skills/`",
+  "the runbooks under `skills/` without `source: kit` in their frontmatter",
   "`reports/lmbrain-kit-feedback.md`",
   "`ROADMAP.md`, which is generated from the milestones",
 ].join(", ");
@@ -140,7 +141,7 @@ Work in this order:
 3. Check the git state. Work on a clean tree or on a dedicated branch, so the migration can be reverted as a unit.
 4. Realign only the files the kit owns: ${KIT_OWNED}.
 5. Never write to ${PROTECTED}. These are the project's, not the kit's.
-6. Where a kit-owned file was edited locally, do not silently overwrite it: show the operator what would be lost and let them decide.
+6. Where a kit-owned file was edited locally, do not silently overwrite it: show the operator what would be lost and let them decide. For a changed kit skill, merge the change with the operator, or move the project steps to a project skill with a different name.
 7. Present the full plan and wait for the operator's confirmation before writing anything.
 8. After the writes succeed, set \`.lmbrain-lite/VERSION\` to ${bundledVersion || "the bundled version"} — last, so a partially migrated kit never claims to be the new one.
 9. Record what you migrated with \`lite_log\`, so the next session can see it happened.

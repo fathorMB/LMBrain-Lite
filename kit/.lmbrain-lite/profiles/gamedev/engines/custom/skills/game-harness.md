@@ -1,5 +1,6 @@
 ---
 id: SKILL-CUSTOM-HARNESS
+source: kit
 title: "Build the custom engine harness"
 status: active
 kind: procedure

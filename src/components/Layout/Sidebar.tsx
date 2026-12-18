@@ -1,7 +1,7 @@
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { isUnreadPage, navItemAccessibleName } from "../../lib/unreadState";
 import { Icon } from "../Shared/Icon";
-import { NAV_ITEMS, type NavItem } from "./navItems";
+import { visibleNavItems, type NavItem } from "./navItems";
 import "./shell.css";
 
 function Brand() {
@@ -49,7 +49,7 @@ export function Sidebar() {
       <Brand />
       <div className="lt-nav-label">Workspace</div>
       <nav className="lt-nav" aria-label="Workspace">
-        {NAV_ITEMS.filter((item) => item.key !== "visual-review" || ws?.profile === "gamedev").map(renderItem)}
+        {visibleNavItems(ws?.profile).map(renderItem)}
       </nav>
       <nav className="lt-nav lt-nav--bottom" aria-label="Application">
         {renderItem({ key: "settings", icon: "settings", label: "Settings" })}

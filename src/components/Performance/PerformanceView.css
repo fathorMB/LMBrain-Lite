@@ -1,0 +1,253 @@
+/* ─── Performance (#81): budgets, trends and budget changes ─── */
+
+.lt-perf {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 26px 40px;
+}
+.lt-perf code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.lt-perf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lt-perf-notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 380px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lt-perf-notice b {
+  color: var(--text);
+  font-weight: 600;
+}
+.lt-perf-problems {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--warn-text);
+}
+.lt-perf-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.lt-perf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.lt-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 14px;
+}
+.lt-perf-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+}
+.lt-perf-card--over {
+  border-color: color-mix(in srgb, var(--crit) 40%, transparent);
+}
+.lt-perf-card .lt-chart {
+  margin: 0;
+}
+
+/* Trend chart */
+.lt-perf-svg {
+  display: block;
+  overflow: visible;
+}
+.lt-perf-gridline {
+  stroke: var(--line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.lt-perf-tick {
+  fill: var(--dim);
+  font-size: var(--text-2xs);
+  font-family: var(--font-mono);
+}
+.lt-perf-budget {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.lt-perf-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: lt-draw var(--dur) var(--ease) both;
+}
+.lt-perf-point {
+  stroke: var(--surface-solid);
+  stroke-width: 1.5;
+  transition: r var(--dur-1) var(--ease);
+}
+.lt-perf-point:hover {
+  r: 5;
+}
+.lt-perf-point--over {
+  fill: var(--crit);
+}
+.lt-perf-halo {
+  fill: color-mix(in srgb, var(--crit) 22%, transparent);
+  stroke: none;
+}
+.lt-perf-change line {
+  stroke: var(--violet);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.lt-perf-change rect {
+  fill: var(--violet);
+}
+
+/* Latest values */
+.lt-perf-latest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.lt-perf-latest li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.lt-perf-latest i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.lt-perf-latest b {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.lt-perf-latest small {
+  color: var(--dim);
+  font-family: var(--font-mono);
+}
+.lt-perf-latest--over b {
+  color: var(--crit);
+}
+.lt-perf-over {
+  gap: 4px;
+  color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 35%, transparent);
+  background: color-mix(in srgb, var(--crit) 10%, transparent);
+}
+
+/* History and asset classes */
+.lt-perf-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.lt-perf-panel {
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+}
+.lt-perf-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.lt-perf-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-perf-history li {
+  padding: 8px 0 8px 12px;
+  border-left: 2px solid var(--violet);
+}
+.lt-perf-history-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-sm);
+}
+.lt-perf-history-head b {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.lt-perf-history p {
+  margin: 4px 0;
+  font-size: var(--text-md);
+  color: var(--soft);
+}
+.lt-perf-history small {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+.lt-perf-classes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.lt-perf-classes div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+  background: var(--bg-sunken);
+  font-size: var(--text-sm);
+}
+.lt-perf-classes dt {
+  color: var(--muted);
+}
+.lt-perf-classes dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 1100px) {
+  .lt-perf-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-perf-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

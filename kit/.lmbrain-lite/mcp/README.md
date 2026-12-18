@@ -49,7 +49,12 @@ A user-level configuration retains the copied workspace paths. When switching wo
 
 ## Kit profiles
 
-`PROFILE.json` selects `standard` or `gamedev` and the engine `unity`, `godot` or `custom`. A kit without the file is standard. The digest gives the profile, engine, focus and pointers to the active profile files. A gamedev project uses `GAMEDEV.md` and the files under `look/`. The migration does not add operational gamedev files to a standard project and never replaces project-owned game material.
+`PROFILE.json` selects `standard` or `gamedev` and the engine `unity`, `godot`, `unreal` or `custom`. A kit without the file is standard. The digest gives the profile, engine, focus and pointers to the active profile files. A gamedev project uses `GAMEDEV.md` and the files under `look/`. The migration does not add operational gamedev files to a standard project and never replaces project-owned game material.
+
+In a gamedev project, the digest also gives two pointers:
+
+- `obsolete_references`: the reference pictures that the operator marked obsolete on the Look board. Do not use them as a target.
+- `state_of_the_art`: the scene that shows the current state of the game, as the lead set it with `lite_scene_mark`.
 
 ## Tools of the `lmbrain-lite` server
 
@@ -66,6 +71,9 @@ A user-level configuration retains the copied workspace paths. When switching wo
 | `lite_milestone_note_append` | Append a note to a milestone in `proposed`, `approved` or `active`. Creates the Notes section if needed and records the change in the log. |
 | `lite_milestone_status` | Change the status of a milestone. Park `active` work with `waiting` and a reason; resume with `active` when no other milestone is active. Only the operator can set `approved`. |
 | `lite_milestones_reorder` | Set the priorities. |
+| `lite_look_board` | Read the look board of a gamedev project: the art direction, the references, the approved looks of each shot and the checklist. A reference with `obsolete` is not valid. |
+| `lite_scenes` | Read the scenes of `scenes.md` with their shots, last captures and milestones, and the state-of-the-art marker. |
+| `lite_scene_mark` | Set the scene that shows the state of the art. Only for the lead. The scene must be a row of `scenes.md`. |
 | `lite_task_add` | Add a task to a milestone. |
 | `lite_task_move` | Move unfinished work between milestones, keeping a link and blocked reason. |
 | `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. |
@@ -74,6 +82,10 @@ A user-level configuration retains the copied workspace paths. When switching wo
 | `lite_code_snapshot` | Compute the code analysis snapshot. With `milestone`, keep it as the record of that milestone. With `rebuild_history`, recreate the history from the log. |
 | `lite_code_metric_set` | Set or remove a custom metric of the code analysis. |
 | `lite_code_note_set` | Write the notes of the lead for a snapshot, as a list of steps. |
+| `lite_look_review` | Gamedev. Record the independent review of a `look`, `feel` or `audio` task. |
+| `lite_perf_record` | Gamedev. Record a performance measurement for the active milestone. |
+| `lite_perf_budget_set` | Gamedev. Set, change or remove a budget of `budgets.json`, with a reason. |
+| `lite_asset_set` | Gamedev. Add or change an entry of `assets/manifest.json`. |
 | `dream_capture` | Record a dream during a session that the operator started for dreams. |
 | `lmbrain_feedback_record` / `_report` / `_resolve` | The kit feedback report: record a problem of LMBrain Lite, read the report, close or reconfirm a note. |
 | `harness_*` | The harness manifest: intent, approval, plan, apply, drift. |
@@ -99,6 +111,18 @@ To correct the text of a line, call `lite_log` with `corrects: <seq>` and the fu
 - A correction keeps the kind and the target of the line. Do not set `kind` or `target` with `corrects`.
 - The correction of a `commit` line must keep its commit hash.
 - To correct a line again, give the `seq` of the first line, not of the correction.
+
+### Performance and assets of a game
+
+These tools are for a workspace with the gamedev profile.
+
+`lite_perf_record` records one value: `view`, `metric`, `percentile`, `value`, `build` and `machine`. It writes the value to `perf/M-NN.json` of the active milestone only. When more than one milestone is active, give `milestone`. The tool refuses a milestone that is not active, thus the record of a done milestone never changes. The result has the budget and `over_budget`, and the tool writes a `perf` log line.
+
+The budget key puts the percentile before the unit: `frame_time_ms` with `p95` is `frame_time_p95_ms`. The tool uses the budget of the view in `views` first, then the default budget. A key that ends in `fps` is a minimum. Each other key is a maximum.
+
+`lite_perf_budget_set` changes `budgets.json`. Give `reason`. The tool appends the change to `history` with the date, the actor and the active milestone, and writes a `budget` log line. Use the key `triangles` with `asset_class` for a triangle budget. With `code_metric`, each later measurement of the default budget also sets the code metric `<code_metric>.<view>`.
+
+`lite_asset_set` adds or changes one asset. Only the given fields change. A new asset needs `source` and `class`, and the class needs a triangle budget. The tool refuses `approved`, and it refuses `rejected` for an asset in review. The operator gives these verdicts on the Assets page, with a note. The note goes to the log as an `asset-review` line.
 
 ### The code analysis
 

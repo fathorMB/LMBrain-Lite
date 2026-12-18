@@ -12,7 +12,7 @@ Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and `.lmbrain-lite/GAM
 2. Call `lite_digest` and read `PROFILE.json`. Stop if the profile is not `standard`.
 3. Read the game material in `knowledge/`, `docs/`, `Artifacts/`, capture scripts, test scenes and custom metrics.
 4. Ask the operator which engine the project uses if the repository does not show it.
-5. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot` or `custom`.
+5. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot`, `unreal` or `custom`.
 6. Move or summarize game design material in `.lmbrain-lite/knowledge/game-design.md`. Keep links to the source pages.
 7. Move or summarize art material in `.lmbrain-lite/look/ART-DIRECTION.md`. Keep links to the source pages.
 8. Propose reference pictures for `.lmbrain-lite/look/references/`. Ask the operator to confirm each reference before you copy it.

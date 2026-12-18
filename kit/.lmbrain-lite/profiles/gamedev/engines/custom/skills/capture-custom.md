@@ -1,5 +1,6 @@
 ---
 id: SKILL-CUSTOM-CAPTURE
+source: kit
 title: "Capture custom engine views"
 status: active
 kind: procedure

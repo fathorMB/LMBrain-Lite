@@ -234,6 +234,11 @@ function Explorer({ points }: { points: CodePoint[] }) {
           <strong>The quality data can be old.</strong> {qualityStale}
         </p>
       )}
+      {detail?.not_analyzed?.map((note) => (
+        <p key={note} className="lt-ca-not-analyzed" role="note">
+          <strong>Not analysed.</strong> {note}
+        </p>
+      ))}
       {point.snapshot.metrics.length > 0 && (
         <div className="lt-ca-metrics" aria-label="Project metrics">
           {point.snapshot.metrics.map((metric) => (

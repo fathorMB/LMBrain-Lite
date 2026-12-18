@@ -2,6 +2,16 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.3.0 — 2026-12-18
+
+- The app, the sidecar, and the kit use version 1.3.0.
+- **Look board.** Gamedev operators see the art direction with its palette, the reference pictures, the history of the approved looks of each shot and the defect classes. A reference can be marked obsolete, and a look review refuses an obsolete reference (#79).
+- **Scenes.** The Scenes page lists the test scenes of `scenes.md` with their shots and last captures. The Launch button runs only the command of that row and asks before a second instance. The lead marks the scene that shows the state of the art with `lite_scene_mark` (#82).
+- **Performance.** `lite_perf_record` records measurements for the active milestone only. `lite_perf_budget_set` keeps the history of each budget change with a reason. The Performance page shows the budgets, the trends and the values over budget (#81).
+- **Assets.** `lite_asset_set` keeps the asset manifest. The Assets page shows a board by status with prompts, triangle budgets, licences and costs. Only the operator approves or rejects an asset (#80).
+- **Unreal Engine.** The gamedev profile accepts `engine: unreal`, with Unreal skills and git templates. The code analysis keeps reflected `UFUNCTION` functions and `override` methods out of the dead-code list and tells that Blueprint assets are not analysed (#83).
+- **Kit skills.** A gamedev skill that the kit ships has `source: kit`. A kit migration updates an unchanged copy and reports a changed copy as a local change. Unchanged copies of 1.2.0 projects become kit-owned (#85).
+
 ## 1.2.0 — 2026-12-18
 
 - The app, the sidecar, and the kit use version 1.2.0.
