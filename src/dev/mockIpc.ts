@@ -120,11 +120,12 @@ const log = ([
 function digest(): ProjectDigest {
   if (emptyPulse()) {
     return {
-      project: "Atlas API", kit_version: "0.1.0", milestones: [], active_milestone: null, next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
+      project: "Atlas API", kit_version: "0.1.0", profile: "standard", engine: "custom", focus: [], milestones: [], active_milestone: null, active_milestones: [], next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
       memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "", kit_feedback_rule: "",
     };
   }
-  const active = milestones.find((m) => m.status === "active") ?? null;
+  const activeList = milestones.filter((m) => m.status === "active");
+  const active = activeList[0] ?? null;
   const next = milestones.find((m) => m.status === "approved") ?? milestones.find((m) => m.status === "proposed") ?? null;
   const counted = milestones.filter((m) => m.status !== "dropped");
   const total = counted.reduce((a, m) => a + m.total, 0);
@@ -135,8 +136,12 @@ function digest(): ProjectDigest {
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
+    profile: "standard",
+    engine: "custom",
+    focus: [],
     milestones: milestones.map(summary),
     active_milestone: active,
+    active_milestones: activeList,
     next_milestone: next ? summary(next) : null,
     open_tasks: active ? taskRefs(active, "open") : [],
     blocked_tasks: counted.flatMap((m) => taskRefs(m, "blocked")),
@@ -145,7 +150,7 @@ function digest(): ProjectDigest {
     note: { text: "Deploy to staging needs the ATLAS_STAGING_KEY secret. I cannot run T-06 until it is set.", by: "lead", updated: ago(13) },
     memory: { total: 0, active: 0, recent: [] },
     diagnostics: [
-      { schema_version: "1", id: "DIAG-demo", code: "milestone-multiple-active", severity: "warning", artifact_id: null, path: ".lmbrain-lite/milestones", message: "Two milestones are active (demo)", next_action: "Keep one milestone active; move the other back to approved.", fixability: "governed-mutation" },
+      { schema_version: "1", id: "DIAG-demo", code: "knowledge-stale", severity: "warning", artifact_id: null, path: ".lmbrain-lite/knowledge", message: "A knowledge page is old (demo)", next_action: "Ask the lead to review it.", fixability: "manual" },
       { schema_version: "1", id: "DIAG-demo-2", code: "version-missing", severity: "error", artifact_id: null, path: ".lmbrain-lite/VERSION", message: "The kit VERSION file is missing (demo)", next_action: "Restore the kit VERSION file.", fixability: "manual" },
       { schema_version: "1", id: "DIAG-demo-3", code: "knowledge-stale", severity: "info", artifact_id: null, path: ".lmbrain-lite/knowledge", message: "Two knowledge pages are older than 30 days (demo)", next_action: "Ask the lead to review them.", fixability: "manual" },
     ],

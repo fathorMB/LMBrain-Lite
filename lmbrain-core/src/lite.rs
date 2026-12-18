@@ -253,6 +253,7 @@ pub struct ProjectDigest {
     pub profile_files: Vec<String>,
     pub milestones: Vec<MilestoneSummary>,
     pub active_milestone: Option<Milestone>,
+    pub active_milestones: Vec<Milestone>,
     pub next_milestone: Option<MilestoneSummary>,
     pub open_tasks: Vec<TaskRef>,
     pub blocked_tasks: Vec<TaskRef>,
@@ -657,23 +658,6 @@ pub fn read_roadmap(root: &Path) -> Roadmap {
         .collect();
     milestones.sort_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)));
 
-    let active = milestones
-        .iter()
-        .filter(|m| m.status == "active")
-        .map(|m| m.id.clone())
-        .collect::<Vec<_>>();
-    if active.len() > 1 {
-        diagnostics.push(diagnostic(
-            "milestone-multiple-active",
-            DiagnosticSeverity::Warning,
-            None,
-            Some(MILESTONES_DIR.into()),
-            format!("More than one active milestone: {}", active.join(", ")),
-            "Keep one milestone active; move the others back to approved.",
-            DiagnosticFixability::GovernedMutation,
-        ));
-    }
-
     let title = fs::read_to_string(root.join(ROADMAP_PATH))
         .ok()
         .and_then(|source| Document::parse(&source).ok())
@@ -816,11 +800,13 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
     let mut diagnostics = crate::diagnostics::build_diagnostics(root);
     diagnostics.dedup_by(|a, b| a.id == b.id);
 
-    let active_milestone = roadmap
+    let active_milestones: Vec<Milestone> = roadmap
         .milestones
         .iter()
-        .find(|m| m.status == "active")
-        .cloned();
+        .filter(|milestone| milestone.status == "active")
+        .cloned()
+        .collect();
+    let active_milestone = active_milestones.first().cloned();
     let next_milestone = roadmap
         .milestones
         .iter()
@@ -871,6 +857,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
             .map(MilestoneSummary::from)
             .collect(),
         active_milestone,
+        active_milestones,
         next_milestone,
         open_tasks,
         blocked_tasks,
@@ -1284,18 +1271,6 @@ pub fn milestone_set_status(
         return Err(LiteError::Invalid(
             "a waiting milestone needs a reason".into(),
         ));
-    }
-    if status == "active" {
-        if let Some(other) = read_roadmap(root)
-            .milestones
-            .iter()
-            .find(|m| m.status == "active" && m.id != id)
-        {
-            return Err(LiteError::Invalid(format!(
-                "milestone {} is already active; park or complete it first",
-                other.id
-            )));
-        }
     }
     let milestone_id = document.value("id").unwrap_or_else(|| id.to_string());
     if status == "waiting" {
@@ -2355,7 +2330,7 @@ mod tests {
     }
 
     #[test]
-    fn parking_preserves_work_and_requires_one_active_milestone() {
+    fn parking_preserves_work_and_allows_parallel_active_milestones() {
         let dir = workspace();
         let root = dir.path();
         create(&dir, "First", &["One", "Two"]);
@@ -2364,7 +2339,11 @@ mod tests {
         milestone_set_status(root, "M-02", "approved", "operator", None).unwrap();
         milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
         task_set(root, "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
-        assert!(milestone_set_status(root, "M-02", "active", "lead", None).is_err());
+        milestone_set_status(root, "M-02", "active", "lead", None).unwrap();
+        let digest = build_digest(root);
+        assert_eq!(digest.active_milestones.len(), 2);
+        assert!(read_roadmap(root).diagnostics.is_empty());
+        milestone_set_status(root, "M-02", "waiting", "lead", Some("Other wait")).unwrap();
         assert!(milestone_set_status(root, "M-01", "waiting", "lead", Some(" ")).is_err());
         let parked = milestone_set_status(
             root,
@@ -2390,7 +2369,7 @@ mod tests {
             .unwrap()
             .contains("Market opens tomorrow"));
         milestone_set_status(root, "M-02", "active", "lead", None).unwrap();
-        assert!(milestone_set_status(root, "M-01", "active", "lead", None).is_err());
+        milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
         milestone_set_status(root, "M-02", "waiting", "lead", Some("Other wait")).unwrap();
         let resumed = milestone_set_status(root, "M-01", "active", "lead", None).unwrap();
         assert_eq!(resumed.waiting_reason, None);
@@ -2708,7 +2687,7 @@ mod tests {
         assert!(codes.contains(&"milestone-status-invalid"));
         assert!(codes.contains(&"milestone-priority-invalid"));
         assert!(codes.contains(&"task-id-duplicate"));
-        assert!(codes.contains(&"milestone-multiple-active"));
+        assert!(!codes.contains(&"milestone-multiple-active"));
         assert!(roadmap.milestones.iter().any(|m| m.malformed));
     }
 

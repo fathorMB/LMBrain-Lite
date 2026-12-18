@@ -26,7 +26,9 @@ When the operator asks for a new thing:
 3. Tell the operator the milestone ID. Ask the operator to approve it in the app.
 4. Do not start before the status is `approved`.
 
-Keep only one milestone `active` at a time. Complete it or park it with `lite_milestone_status`, status `waiting`, and a reason before you start another. The lead can resume it with status `active` after completing or parking the other active milestone. Parking keeps the tasks and progress. Only the operator can set `approved`.
+Parallel sessions can work on different approved milestones. Each session activates only its own milestone. Do not park or complete a milestone of another session. Always give the milestone id and task id in state changes.
+
+When more than one milestone is active, `lite_code_metric_set` requires `milestone`. `lite_code_snapshot` without `milestone` makes a generic snapshot. Give `milestone` to record the work of one milestone. Only the operator can set `approved`.
 
 ## Working
 
@@ -90,6 +92,8 @@ For a gamedev sensory task, the visual critic is an exception to the model rule.
 The operator can make a linked git worktree on the Repository page. You or a sub-agent can work in it. With worktrees, parallel agents do not edit the same working tree.
 
 The project state has one source: the main tree. The app writes a `.mcp.json` and a `.codex/config.toml` in each worktree that it makes. In the two files, the `--root` of the `lmbrain-lite` entry points to the main tree. Thus each `lite_*` call writes to the one `.lmbrain-lite/` that the operator monitors, and Pulse stays current.
+
+A second session uses this procedure on the main tree and in a worktree. It activates its own approved milestone and uses explicit ids. It does not change the state of another session.
 
 The `.lmbrain-lite/` directory in the worktree is an **old copy**. The tools give correct data, but the files are not correct. In a worktree, read and change the project state only with the `lite_*` tools. Do not read or edit those files. Commit on the branch of the worktree. The operator decides when to merge the branch and when to remove the worktree.
 

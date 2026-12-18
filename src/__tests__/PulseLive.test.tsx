@@ -49,7 +49,7 @@ function digest(overrides: Partial<ProjectDigest> = {}): ProjectDigest {
   return {
     project: "Atlas", kit_version: "1.0.0",
     milestones: [summary("M-01", "done", 1), { ...summary("M-02", "active", 2), total: 3, done: 1, blocked: 1 }, summary("M-05", "approved", 5), summary("M-03", "approved", 3), summary("M-04", "proposed", 4)],
-    active_milestone: ACTIVE, next_milestone: summary("M-03", "approved", 3), open_tasks: [],
+    active_milestone: ACTIVE, active_milestones: [ACTIVE], next_milestone: summary("M-03", "approved", 3), open_tasks: [],
     blocked_tasks: [{ milestone_id: "M-02", task_id: "T-03", title: "Deploy", state: "blocked", reason: "needs a secret" }],
     recent_log: LOG, note: null, diagnostics: [diagnostic("D-1", "error"), diagnostic("D-2", "warning"), diagnostic("D-3", "warning")],
     total_tasks: 7, done_tasks: 1, progress: 1 / 7, memory: { total: 0, active: 0, recent: [] }, writing_rules: "", kit_feedback_rule: "",
@@ -62,6 +62,13 @@ function renderPulse(pulse: ProjectDigest = digest()) {
 }
 
 describe("Pulse (#39)", () => {
+  it("shows every active milestone", () => {
+    const second = { ...ACTIVE, id: "M-04", title: "Parallel work" };
+    renderPulse(digest({ active_milestones: [ACTIVE, second] }));
+    expect(screen.getByText("Login")).toBeDefined();
+    expect(screen.getByText("Parallel work")).toBeDefined();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     takeRoadmapTarget();
@@ -96,14 +103,16 @@ describe("Pulse (#39)", () => {
   });
 
   it("shows a dropped task outside the progress ring and opens it on the Roadmap", async () => {
+    const active = {
+      ...ACTIVE,
+      tasks: [
+        ...ACTIVE.tasks,
+        { id: "T-04", title: "Old adapter", state: "dropped" as const, reason: "The new adapter replaces it.", line: 3 },
+      ],
+    };
     const { context } = renderPulse(digest({
-      active_milestone: {
-        ...ACTIVE,
-        tasks: [
-          ...ACTIVE.tasks,
-          { id: "T-04", title: "Old adapter", state: "dropped", reason: "The new adapter replaces it.", line: 3 },
-        ],
-      },
+      active_milestone: active,
+      active_milestones: [active],
     }));
     const ring = screen.getByRole("group", { name: "Tasks of M-02: 1 done, 1 open, 1 blocked" });
     expect(within(ring).getAllByRole("button")).toHaveLength(3);
@@ -142,7 +151,7 @@ describe("Pulse (#39)", () => {
   });
 
   it("says all clear without diagnostics, and shows the empty states of a new project", () => {
-    renderPulse(digest({ active_milestone: null, milestones: [], recent_log: [], diagnostics: [], blocked_tasks: [], next_milestone: null }));
+    renderPulse(digest({ active_milestone: null, active_milestones: [], milestones: [], recent_log: [], diagnostics: [], blocked_tasks: [], next_milestone: null }));
     expect(screen.getByText("All clear")).toBeDefined();
     expect(screen.getByText("Nothing is active")).toBeDefined();
     expect(screen.getByText("No log lines yet")).toBeDefined();

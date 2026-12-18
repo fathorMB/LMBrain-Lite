@@ -1202,10 +1202,44 @@ pub fn code_metric_set(
     unit: Option<&str>,
     by: &str,
 ) -> Result<Vec<CodeMetric>, LiteError> {
+    code_metric_set_for_milestone(root, None, key, label, value, unit, by)
+}
+
+/// Set a metric for a selected active milestone, or for the generic snapshot.
+pub fn code_metric_set_for_milestone(
+    root: &Path,
+    milestone: Option<&str>,
+    key: &str,
+    label: &str,
+    value: Option<f64>,
+    unit: Option<&str>,
+    by: &str,
+) -> Result<Vec<CodeMetric>, LiteError> {
     static KEY: OnceLock<Regex> = OnceLock::new();
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
     let root = guard.root();
+    let roadmap = read_roadmap(root);
+    let active_count = roadmap
+        .milestones
+        .iter()
+        .filter(|entry| entry.status == "active")
+        .count();
+    if milestone.is_none() && active_count > 1 {
+        return Err(invalid(
+            "more than one milestone is active; give milestone explicitly",
+        ));
+    }
+    if let Some(id) = milestone {
+        check_milestone_id(id)?;
+        if !roadmap
+            .milestones
+            .iter()
+            .any(|entry| entry.id == id && entry.status == "active")
+        {
+            return Err(invalid("milestone must be active"));
+        }
+    }
     let key = key.trim();
     if !static_regex(&KEY, r"^[a-z0-9][a-z0-9_.-]*$").is_match(key) {
         return Err(invalid(
@@ -1256,12 +1290,12 @@ pub fn code_metric_set(
         },
     )?;
 
-    // A current snapshot without a milestone shows the metrics. A milestone
-    // snapshot changes only while its milestone is active. Closed milestones
-    // are immutable; the next computed snapshot reads metrics.json instead.
-    if let Some(mut current) =
-        read_json::<CodeSnapshot>(root, CURRENT_SNAPSHOT_PATH).unwrap_or(None)
-    {
+    // A selected active snapshot receives the metric. A generic current
+    // snapshot receives it only when no milestone selection is necessary.
+    let selected_path = milestone
+        .map(snapshot_path)
+        .unwrap_or_else(|| CURRENT_SNAPSHOT_PATH.into());
+    if let Some(mut current) = read_json::<CodeSnapshot>(root, &selected_path).unwrap_or(None) {
         let milestone_id = current
             .milestone
             .as_deref()
@@ -1275,8 +1309,17 @@ pub fn code_metric_set(
         });
         if active {
             current.metrics = metrics.clone();
-            write_json(root, CURRENT_SNAPSHOT_PATH, &current)?;
-            if let Some(id) = milestone_id {
+            write_json(root, &selected_path, &current)?;
+            if milestone.is_some() {
+                if let Some(mut generic) =
+                    read_json::<CodeSnapshot>(root, CURRENT_SNAPSHOT_PATH).unwrap_or(None)
+                {
+                    if generic.created == current.created {
+                        generic.metrics = metrics.clone();
+                        write_json(root, CURRENT_SNAPSHOT_PATH, &generic)?;
+                    }
+                }
+            } else if let Some(id) = milestone_id {
                 let path = snapshot_path(&id);
                 if let Some(mut snapshot) = read_json::<CodeSnapshot>(root, &path).unwrap_or(None) {
                     if snapshot.created == current.created {
@@ -1291,7 +1334,7 @@ pub fn code_metric_set(
         Some(value) => format!("Set the code metric {key} to {value}."),
         None => format!("Removed the code metric {key}."),
     };
-    append_log_line(root, by, None, "code-metric", &action)?;
+    append_log_line(root, by, milestone, "code-metric", &action)?;
     Ok(metrics)
 }
 

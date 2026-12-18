@@ -120,7 +120,7 @@ export type Note = { text: string, by: string | null, updated: string | null, };
 
 export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
 
-export type ProjectDigest = { project: string, kit_version: string, profile: string, engine: string, focus: Array<string>, profile_files?: Array<string>, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest,
+export type ProjectDigest = { project: string, kit_version: string, profile: string, engine: string, focus: Array<string>, profile_files?: Array<string>, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, active_milestones: Array<Milestone>, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest,
 /**
  * The language contract (0.2.3). Every session reads it first.
  */
