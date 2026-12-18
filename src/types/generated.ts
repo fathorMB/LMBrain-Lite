@@ -70,7 +70,11 @@ export type Task = { id: string, title: string, kind?: TaskKind, state: TaskStat
  */
 line: number, };
 
-export type LookShot = { id: string, path: string, };
+export type LookShot = { id: string, path: string,
+/**
+ * The reference that belongs to this shot, not to a list position.
+ */
+reference: string | null, };
 
 export type LookDefect = { description: string,
 /**
@@ -86,7 +90,11 @@ x: number,
 /**
  * Vertical position in thousandths of the picture height.
  */
-y: number, note: string, created: string, };
+y: number, note: string, created: string,
+/**
+ * The task made from this note. A used note never makes a second task.
+ */
+task_id: string | null, };
 
 export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
 /**
@@ -102,9 +110,9 @@ export type LookReview = { review_id: string, milestone_id: string, task_id: str
 
 export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<MilestoneSummary>,
 /**
- * Approved capture paths by milestone.
+ * Approved capture paths by milestone and shot id.
  */
-approved: { [key in string]?: Array<string> }, };
+approved: { [key in string]?: { [key in string]?: string } }, };
 
 export type Milestone = { id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<Task>, path: string, created: string, updated: string, total: number, done: number, blocked: number,
 /**

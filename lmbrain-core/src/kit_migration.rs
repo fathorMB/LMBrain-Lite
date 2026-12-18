@@ -70,6 +70,9 @@ const PROTECTED: &[&str] = &[
     "NOTE.md",
     "HARNESSES.json",
     "reports/lmbrain-kit-feedback.md",
+    "look/shots.json",
+    "look/checklist.md",
+    "look/ART-DIRECTION.md",
 ];
 
 const BASELINE_FILE: &str = ".kit-baseline.json";

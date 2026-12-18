@@ -156,6 +156,9 @@ pub fn profile_set_gamedev(
         .map_err(|error| LiteError::Invalid(format!("cannot encode profile: {error}")))?
         + "\n";
     atomic_write(&kit.join(PROFILE_FILE), &content)?;
+    crate::kit_migration::record_kit_baseline(root, &kit).map_err(|error| {
+        LiteError::Invalid(format!("cannot record the profile baseline: {error}"))
+    })?;
     append_log_line(
         root,
         by,
@@ -186,6 +189,7 @@ mod tests {
         fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("engines/unity/skills")).unwrap();
         fs::create_dir_all(kit.join("look")).unwrap();
         fs::write(kit.join("LOG.md"), "# Log\n").unwrap();
+        fs::write(kit.join("VERSION"), "1.2.0\n").unwrap();
         fs::write(kit.join(GAMEDEV_PROFILE_DIR).join("GAMEDEV.md"), "game\n").unwrap();
         fs::write(
             kit.join(GAMEDEV_PROFILE_DIR)
