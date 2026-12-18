@@ -2,6 +2,10 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.2.0 — unreleased
+
+- The app, the sidecar, and the kit use version 1.2.0.
+
 ## 1.1.0 — 2026-12-04
 
 - **MCP setup for other hosts.** Copy the current workspace's TOML from the MCP page. The kit guide explains manual setup and how to switch workspaces (#58).
