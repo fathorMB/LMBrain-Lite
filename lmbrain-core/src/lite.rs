@@ -18,7 +18,7 @@ use thiserror::Error;
 
 use crate::{
     diagnostics::{diagnostic, Diagnostic, DiagnosticFixability, DiagnosticSeverity},
-    frontmatter::{atomic_write, yaml_scalar, Document, FrontmatterError},
+    frontmatter::{atomic_write, has_mixed_line_endings, yaml_scalar, Document, FrontmatterError},
     markdown,
     mutation_lock::WorkspaceLock,
     path::{PathError, PathGuard},
@@ -423,6 +423,17 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
         .unwrap_or_default()
         .to_string();
     let source = fs::read_to_string(path).unwrap_or_default();
+    if has_mixed_line_endings(&source) {
+        diagnostics.push(diagnostic(
+            "mixed-line-endings",
+            DiagnosticSeverity::Warning,
+            Some(stem_id.clone()),
+            Some(rel.clone()),
+            "The milestone contains both LF and CRLF line endings.",
+            "Use one line-ending style when you edit the file.",
+            DiagnosticFixability::Manual,
+        ));
+    }
     let malformed_milestone = |diagnostics: &mut Vec<Diagnostic>, message: String| {
         diagnostics.push(diagnostic(
             "milestone-malformed",
@@ -2575,6 +2586,41 @@ mod tests {
         assert!(codes.contains(&"task-id-duplicate"));
         assert!(codes.contains(&"milestone-multiple-active"));
         assert!(roadmap.milestones.iter().any(|m| m.malformed));
+    }
+
+    #[test]
+    fn mixed_line_endings_warn_and_a_write_preserves_the_body() {
+        let dir = workspace();
+        let path = dir.path().join(MILESTONES_DIR).join("M-01.md");
+        let body = "## Outcome\r\nFirst line.\nSecond line.\r\n";
+        fs::write(
+            &path,
+            format!("---\nid: M-01\ntitle: Mixed\nstatus: approved\n---\n{body}"),
+        )
+        .unwrap();
+
+        let roadmap = read_roadmap(dir.path());
+        let milestone = roadmap
+            .milestones
+            .iter()
+            .find(|milestone| milestone.id == "M-01")
+            .unwrap();
+        assert_eq!(milestone.status, "approved");
+        assert!(!milestone.malformed);
+        assert!(roadmap
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "mixed-line-endings"
+                && diagnostic.severity == DiagnosticSeverity::Warning
+                && diagnostic.path.as_deref() == Some(".lmbrain-lite/milestones/M-01.md")));
+        assert!(!roadmap
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "milestone-malformed"));
+
+        milestone_set_status(dir.path(), "M-01", "active", "lead", None).unwrap();
+        let written = fs::read_to_string(path).unwrap();
+        assert!(written.ends_with(body));
     }
 
     #[test]
