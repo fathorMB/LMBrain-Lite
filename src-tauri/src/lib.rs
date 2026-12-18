@@ -399,6 +399,44 @@ fn approve_milestone(
 }
 
 #[tauri::command(async)]
+fn get_visual_reviews(
+    state: State<'_, AppState>,
+) -> Result<lmbrain_core::VisualReviewData, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::list_visual_reviews(root).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn add_look_annotation(
+    state: State<'_, AppState>,
+    review_id: String,
+    shot_id: String,
+    x: u16,
+    y: u16,
+    note: String,
+) -> Result<lmbrain_core::LookReview, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::add_look_annotation(root, &review_id, &shot_id, x, y, &note)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn approve_look(state: State<'_, AppState>, milestone_id: String) -> Result<Milestone, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::milestone_set_status(root, &milestone_id, "done", "operator", None)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn request_look_changes(
+    state: State<'_, AppState>,
+    milestone_id: String,
+) -> Result<Milestone, String> {
+    let root = workspace_root(&state)?;
+    lmbrain_core::request_look_changes(root, &milestone_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 fn reorder_milestones(
     state: State<'_, AppState>,
     milestone_ids: Vec<String>,
@@ -890,6 +928,64 @@ fn design_preview_protocol<R: Runtime>(
     }
 }
 
+fn look_image_protocol<R: Runtime>(
+    app: &AppHandle<R>,
+    request: http::Request<Vec<u8>>,
+) -> http::Response<Vec<u8>> {
+    let Some(state) = app.try_state::<AppState>() else {
+        return text_response(
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            "No application state",
+        );
+    };
+    let Some(root) = state.path_guard.get_root() else {
+        return text_response(http::StatusCode::SERVICE_UNAVAILABLE, "No workspace open");
+    };
+    let result = (|| -> Result<(Vec<u8>, &'static str), String> {
+        let decoded = percent_encoding::percent_decode_str(request.uri().path())
+            .decode_utf8()
+            .map_err(|error| error.to_string())?;
+        let path = decoded.trim_start_matches('/');
+        if !path.starts_with(".lmbrain-lite/look/") || path.split('/').any(|part| part == "..") {
+            return Err("The image must be under .lmbrain-lite/look/".into());
+        }
+        let resolved = root
+            .join(path)
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        if !resolved.starts_with(root.join(".lmbrain-lite/look")) || !resolved.is_file() {
+            return Err("The image is outside the look directory".into());
+        }
+        let mime = match resolved
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+        {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "svg" => "image/svg+xml",
+            _ => return Err("The look file is not a supported image".into()),
+        };
+        Ok((
+            std::fs::read(resolved).map_err(|error| error.to_string())?,
+            mime,
+        ))
+    })();
+    match result {
+        Ok((content, mime)) => http::Response::builder()
+            .status(http::StatusCode::OK)
+            .header(http::header::CONTENT_TYPE, mime)
+            .header("X-Content-Type-Options", "nosniff")
+            .body(content)
+            .unwrap_or_else(|_| {
+                text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+            }),
+        Err(error) => text_response(http::StatusCode::FORBIDDEN, &error),
+    }
+}
+
 fn text_response(status: http::StatusCode, body: &str) -> http::Response<Vec<u8>> {
     http::Response::builder()
         .status(status)
@@ -909,6 +1005,9 @@ pub fn run() {
     tauri::Builder::default()
         .register_uri_scheme_protocol("lmbrain-design", |ctx, request| {
             design_preview_protocol(ctx.app_handle(), request)
+        })
+        .register_uri_scheme_protocol("lmbrain-look", |ctx, request| {
+            look_image_protocol(ctx.app_handle(), request)
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -984,6 +1083,10 @@ pub fn run() {
             get_roadmap,
             get_project_log,
             approve_milestone,
+            get_visual_reviews,
+            add_look_annotation,
+            approve_look,
+            request_look_changes,
             reorder_milestones,
             get_dreams,
             get_kit_feedback,

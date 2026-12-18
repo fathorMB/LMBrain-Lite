@@ -2,6 +2,7 @@ import { useWorkspace } from "../../hooks/useWorkspace";
 import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { AnimatedNumber, Skeleton } from "../Viz";
 import { KitMigrationCard } from "./KitMigrationCard";
+import { VisualReviewCard } from "./VisualReviewCard";
 import { TakeoverCard } from "./TakeoverCard";
 import { CodeIndexChip } from "../CodeIndex/CodeIndexCard";
 import { CodePulseCard } from "../CodeAnalysis/CodeLinks";
@@ -63,6 +64,7 @@ export function ProjectPulse() {
       </header>
 
       <KitMigrationCard />
+      <VisualReviewCard />
       <TakeoverCard />
       <CodeIndexChip onOpen={() => navigateTo("environment")} />
       <CodePulseCard

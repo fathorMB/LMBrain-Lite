@@ -67,6 +67,24 @@ fn read_design_asset_serves_files_under_design_tree() {
 }
 
 #[test]
+fn read_design_asset_serves_a_relative_package_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = dir.path().join(".lmbrain-lite/design/m41-city-art");
+    fs::create_dir_all(package.join("assets")).unwrap();
+    fs::write(package.join("index.html"), r#"<img src="assets/x.png">"#).unwrap();
+    fs::write(package.join("assets/x.png"), [0x89, b'P', b'N', b'G']).unwrap();
+
+    let asset = read_design_asset(
+        dir.path(),
+        "/.lmbrain-lite/design/m41-city-art/assets/x.png",
+    )
+    .unwrap();
+
+    assert_eq!(asset.mime_type, "image/png");
+    assert_eq!(asset.content, [0x89, b'P', b'N', b'G']);
+}
+
+#[test]
 fn read_design_asset_rejects_traversal_outside_design_tree() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir_all(dir.path().join(".lmbrain-lite/design/mockup")).unwrap();

@@ -6,6 +6,7 @@ import { insightsFixture } from "./insightsFixture";
 import { dreamsFixture } from "./dreamsFixture";
 import { feedbackFixture } from "./feedbackFixture";
 import { designDetailsFixture, designMockupsFixture } from "./designFixture";
+import { visualReviewFixture } from "./visualReviewFixture";
 import { skillsFixture, skillsLogFixture } from "./skillsFixture";
 import { harnessUpdateFixture, kitChangelogFixture, kitVersionsFixture, updateStatusFixture } from "./settingsFixture";
 import { gitDetailsFixture, gitFileDiffFixture, gitWorktreesFixture, githubDashboardFixture, githubTokenFixture, repositoryLogFixture } from "./repositoryFixture";
@@ -136,12 +137,13 @@ function digest(): ProjectDigest {
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
-    profile: "standard",
+    profile: new URLSearchParams(window.location.search).has("visual-review") ? "gamedev" : "standard",
     engine: "custom",
     focus: [],
     milestones: milestones.map(summary),
     active_milestone: active,
     active_milestones: activeList,
+    review_milestones: milestones.filter((m) => m.status === "review"),
     next_milestone: next ? summary(next) : null,
     open_tasks: active ? taskRefs(active, "open") : [],
     blocked_tasks: counted.flatMap((m) => taskRefs(m, "blocked")),
@@ -243,6 +245,16 @@ export function installMockIpc() {
   mockWindows("main");
   // The sample mockups come from the Vite dev server, not from the preview protocol.
   window.__LMBRAIN_DESIGN_BASE__ = "/__mock-design/";
+  window.__LMBRAIN_LOOK_BASE__ = "/__mock-look/";
+  const visualQuery = new URLSearchParams(window.location.search);
+  if (visualQuery.has("visual-review")) {
+    workspace.profile = "gamedev";
+    workspace.engine = "custom";
+    if (!milestones.some((item) => item.id === "M-07")) {
+      milestones.push(milestone("M-07", "Harbor look", "review", 7, "The harbor matches the approved visual target.", [["T-01", "Capture the harbor", "done"], ["T-02", "Review the harbor look", "done"]]));
+    }
+  }
+  const visualData = visualReviewFixture(visualQuery.get("visual-review") === "empty");
   let callbackId = 0;
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -279,6 +291,19 @@ export function installMockIpc() {
       case "get_roadmap": return roadmap();
       case "get_project_log": return emptyPulse() ? [] : [...log, ...repositoryLogFixture, ...skillsLogFixture];
       case "approve_milestone": { const m = milestones.find((x) => x.id === a.milestoneId); if (m) m.status = "approved"; return m; }
+      case "get_visual_reviews": return visualData;
+      case "add_look_annotation": {
+        const review = visualData.reviews.find((item) => item.review_id === a.reviewId)!;
+        review.annotations.push({ id: `A-${String(review.annotations.length + 1).padStart(2, "0")}`, shot_id: String(a.shotId), x: Number(a.x), y: Number(a.y), note: String(a.note), created: new Date().toISOString() });
+        return review;
+      }
+      case "approve_look": case "request_look_changes": {
+        const m = milestones.find((item) => item.id === a.milestoneId)!;
+        m.status = cmd === "approve_look" ? "done" : "active";
+        visualData.milestones = visualData.milestones.map((item) => item.id === m.id ? { ...item, status: m.status } : item);
+        if (cmd === "approve_look") visualData.approved[m.id] = [".lmbrain-lite/look/approved/M-06/approved.svg"];
+        return m;
+      }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {

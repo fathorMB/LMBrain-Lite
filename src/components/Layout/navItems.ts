@@ -17,6 +17,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "dreams", icon: "dreams", label: "Dream Journal" },
   { key: "feedback", icon: "feedback", label: "Kit Feedback" },
   { key: "design", icon: "design", label: "Design" },
+  { key: "visual-review", icon: "visibility", label: "Visual review" },
   { key: "mcp", icon: "mcp", label: "MCP" },
   { key: "repository", icon: "repository", label: "Repository" },
   { key: "environment", icon: "environment", label: "Environment" },

@@ -15,6 +15,7 @@ const TITLES: Record<AppView, [string, string]> = {
   dreams: ["Dream Journal", "Tentative observations from invited dreaming sessions"],
   feedback: ["Kit Feedback", "What the agent noticed about LMBrain Lite itself"],
   design: ["Design", "Live HTML mockups, device frames and Compare"],
+  "visual-review": ["Visual review", "Captures, references, annotations and the operator verdict"],
   mcp: ["MCP", "Live hosts, the tools of the sidecar, other servers and the harness manifest"],
   repository: ["Repository", "Working tree, commits, GitHub"],
   environment: ["Environment", "The toolchain, the Code Index and the harness manifest"],

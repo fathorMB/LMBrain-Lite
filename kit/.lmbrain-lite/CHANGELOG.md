@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.2.0 — unreleased
 
 - The kit version matches LMBrain Lite 1.2.0.
+- The gamedev contract explains the Visual review page, pin annotations and the two operator verdicts (#78).
 - The gamedev conversion prompt turns existing design, art, captures, scenes, performance values and game rules into profile files. `UPGRADING.md` separates migration and conversion (#77).
 - `lite_profile_set` enables gamedev without replacing project files. The bootstrap prompt adds an operator interview and an M-01 game harness (#76).
 - Gamedev engine profiles add six skills for Unity, Godot or custom engines. Only the selected engine is materialized. The scene launch command connects the capture and verification procedures (#75).
