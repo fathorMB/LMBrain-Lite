@@ -285,8 +285,11 @@ fn collect_tree(root: &Path, relative: &str, out: &mut Vec<String>) {
 
 /// Source and destination pairs for the active profile. Profile templates stay
 /// available in every kit; their operational copies exist only in gamedev kits.
-fn profile_owned_paths(bundled: &Path, profile: &str) -> Vec<(String, String)> {
-    if profile != "gamedev" {
+fn profile_owned_paths(
+    bundled: &Path,
+    profile: &crate::profile::KitProfile,
+) -> Vec<(String, String)> {
+    if profile.profile != "gamedev" {
         return Vec::new();
     }
     let mut pairs = vec![(
@@ -298,6 +301,15 @@ fn profile_owned_paths(bundled: &Path, profile: &str) -> Vec<(String, String)> {
     pairs.extend(overlay.into_iter().map(|source| {
         let destination = source
             .trim_start_matches("profiles/gamedev/overlay/")
+            .to_string();
+        (source, destination)
+    }));
+    let engine_root = format!("profiles/gamedev/engines/{}", profile.engine);
+    let mut engine = Vec::new();
+    collect_tree(bundled, &engine_root, &mut engine);
+    pairs.extend(engine.into_iter().map(|source| {
+        let destination = source
+            .trim_start_matches(&format!("{engine_root}/"))
             .to_string();
         (source, destination)
     }));
@@ -332,7 +344,11 @@ fn load_baseline(kit: &Path) -> Option<KitBaseline> {
     serde_json::from_slice(&fs::read(kit.join(BASELINE_FILE)).ok()?).ok()
 }
 
-fn build_baseline(bundled: &Path, version: &str, profile: &str) -> KitBaseline {
+fn build_baseline(
+    bundled: &Path,
+    version: &str,
+    profile: &crate::profile::KitProfile,
+) -> KitBaseline {
     let mut files = BTreeMap::new();
     let base = kit_owned_paths(bundled)
         .into_iter()
@@ -555,7 +571,7 @@ fn build_plan(
     let base = kit_owned_paths(&bundled)
         .into_iter()
         .map(|path| (path.clone(), path));
-    for (source, relative) in base.chain(profile_owned_paths(&bundled, &profile.profile)) {
+    for (source, relative) in base.chain(profile_owned_paths(&bundled, &profile)) {
         let bundled_file = bundled.join(&source);
         let project_file = project_kit.join(&relative);
         let Ok(content) = fs::read(&bundled_file) else {
@@ -729,7 +745,7 @@ pub fn record_kit_baseline(
     let baseline = build_baseline(
         &bundled,
         &version,
-        &crate::profile::read_profile(guard.root()).profile,
+        &crate::profile::read_profile(guard.root()),
     );
     let content = serde_json::to_vec_pretty(&baseline)
         .map_err(|error| KitMigrationError::Preflight(error.to_string()))?;
@@ -1010,6 +1026,35 @@ mod tests {
         );
         assert!(game.path().join(KIT_DIR).join("GAMEDEV.md").is_file());
         assert!(game.path().join(KIT_DIR).join("look/shots.json").is_file());
+    }
+
+    #[test]
+    fn engine_skills_are_materialized_only_for_the_selected_engine() {
+        let bundled = bundled_kit("1.2.0", &[]);
+        let bundled = bundled.path().join(KIT_DIR);
+        write(&bundled.join("profiles/gamedev/GAMEDEV.md"), "# Gamedev\n");
+        write(
+            &bundled.join("profiles/gamedev/engines/unity/skills/capture-unity.md"),
+            "unity\n",
+        );
+        write(
+            &bundled.join("profiles/gamedev/engines/godot/skills/capture-godot.md"),
+            "godot\n",
+        );
+        let game = project("1.1.0");
+        write(
+            &game.path().join(KIT_DIR).join("PROFILE.json"),
+            "{\"profile\":\"gamedev\",\"engine\":\"godot\",\"focus\":[]}",
+        );
+        let preview = kit_migration_preview(game.path(), bundled.parent().unwrap()).unwrap();
+        assert!(preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/skills/capture-godot.md"));
+        assert!(!preview
+            .items
+            .iter()
+            .any(|item| item.path == ".lmbrain-lite/skills/capture-unity.md"));
     }
 
     #[test]

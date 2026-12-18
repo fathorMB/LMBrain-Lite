@@ -48,17 +48,28 @@ pub fn profile_files(profile: &KitProfile) -> Vec<String> {
     if profile.profile != "gamedev" {
         return Vec::new();
     }
-    [
-        "GAMEDEV.md",
-        "look/ART-DIRECTION.md",
-        "look/shots.json",
-        "look/checklist.md",
-        "scenes.md",
-        "budgets.json",
-    ]
-    .iter()
-    .map(|path| format!("{KIT_DIR}/{path}"))
-    .collect()
+    let mut files = vec![
+        "GAMEDEV.md".to_string(),
+        "look/ART-DIRECTION.md".to_string(),
+        "look/shots.json".to_string(),
+        "look/checklist.md".to_string(),
+        "scenes.md".to_string(),
+        "budgets.json".to_string(),
+    ];
+    for skill in [
+        format!("capture-{}", profile.engine),
+        "game-harness".to_string(),
+        "engine-hygiene".to_string(),
+        "asset-intake".to_string(),
+        "perf-measure".to_string(),
+        "spatial-sanity".to_string(),
+    ] {
+        files.push(format!("skills/{skill}.md"));
+    }
+    files
+        .into_iter()
+        .map(|path| format!("{KIT_DIR}/{path}"))
+        .collect()
 }
 
 #[cfg(test)]
