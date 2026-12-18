@@ -309,6 +309,11 @@ export function installMockIpc() {
         if (cmd === "approve_look") visualData.approved[m.id] = { "harbor-front": ".lmbrain-lite/look/approved/M-06/approved.svg" };
         return m;
       }
+      case "request_milestone_changes": {
+        const m = milestones.find((item) => item.id === a.milestoneId)!;
+        m.status = "active";
+        return m;
+      }
       case "reorder_milestones": { (a.milestoneIds as string[]).forEach((id, i) => { const m = milestones.find((x) => x.id === id); if (m) m.priority = i + 1; }); return milestones.map((m) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress })); }
       case "get_workspace_snapshot": {
         const snapshot: WorkspaceSnapshot = {

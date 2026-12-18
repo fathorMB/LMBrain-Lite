@@ -423,6 +423,12 @@ span.lt-ms-burn {
   transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 
+.lt-roadmap-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @media (max-width: 1000px) {
   .lt-roadmap-head {
     grid-template-columns: auto minmax(0, 1fr);

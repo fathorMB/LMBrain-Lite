@@ -729,6 +729,40 @@ fn build_plan(
 
 /// Record what the kit shipped, so a later migration can tell a local edit from
 /// a stale file. Called when the kit is installed and after every migration.
+/// Add only files copied by profile selection to the existing baseline.
+/// Other project files keep their original release digests.
+pub(crate) fn record_profile_baseline(
+    workspace_root: &Path,
+    added: &[String],
+) -> Result<(), KitMigrationError> {
+    let guard =
+        PathGuard::new(workspace_root).map_err(|e| KitMigrationError::Preflight(e.to_string()))?;
+    let root = guard.root();
+    let project_kit = root.join(KIT_DIR);
+    let mut baseline = load_baseline(&project_kit).unwrap_or_else(|| KitBaseline {
+        version: read_version(&project_kit).unwrap_or_default(),
+        files: BTreeMap::new(),
+    });
+    for path in added {
+        let path = Path::new(path);
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        let Ok(relative) = relative.strip_prefix(KIT_DIR) else {
+            continue;
+        };
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        if is_protected(&relative) {
+            continue;
+        }
+        if let Ok(bytes) = fs::read(project_kit.join(&relative)) {
+            baseline.files.insert(relative, digest(&bytes));
+        }
+    }
+    let content = serde_json::to_vec_pretty(&baseline)
+        .map_err(|error| KitMigrationError::Preflight(error.to_string()))?;
+    fs::write(project_kit.join(BASELINE_FILE), content)?;
+    Ok(())
+}
+
 pub fn record_kit_baseline(
     workspace_root: &Path,
     bundled_kit_root: &Path,

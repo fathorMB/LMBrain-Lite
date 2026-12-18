@@ -156,7 +156,7 @@ pub fn profile_set_gamedev(
         .map_err(|error| LiteError::Invalid(format!("cannot encode profile: {error}")))?
         + "\n";
     atomic_write(&kit.join(PROFILE_FILE), &content)?;
-    crate::kit_migration::record_kit_baseline(root, &kit).map_err(|error| {
+    crate::kit_migration::record_profile_baseline(root, &added).map_err(|error| {
         LiteError::Invalid(format!("cannot record the profile baseline: {error}"))
     })?;
     append_log_line(
@@ -189,7 +189,13 @@ mod tests {
         fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("engines/unity/skills")).unwrap();
         fs::create_dir_all(kit.join("look")).unwrap();
         fs::write(kit.join("LOG.md"), "# Log\n").unwrap();
+        fs::write(kit.join("AGENT.md"), "operator edit\n").unwrap();
         fs::write(kit.join("VERSION"), "1.2.0\n").unwrap();
+        fs::write(
+            kit.join(".kit-baseline.json"),
+            r#"{"version":"1.2.0","files":{"AGENT.md":"release-digest"}}"#,
+        )
+        .unwrap();
         fs::write(kit.join(GAMEDEV_PROFILE_DIR).join("GAMEDEV.md"), "game\n").unwrap();
         fs::write(
             kit.join(GAMEDEV_PROFILE_DIR)
@@ -219,6 +225,12 @@ mod tests {
             .unwrap()
             .contains("gamedev engine unity"));
         assert_eq!(read_profile(dir.path()).engine, "unity");
+        let baseline: serde_json::Value =
+            serde_json::from_slice(&fs::read(kit.join(".kit-baseline.json")).unwrap()).unwrap();
+        assert_eq!(baseline["files"]["AGENT.md"], "release-digest");
+        assert!(baseline["files"]["GAMEDEV.md"].is_string());
+        assert!(baseline["files"].get("skills/capture-unity.md").is_none());
+        assert!(baseline["files"].get("LOG.md").is_none());
     }
 
     #[test]
