@@ -5,6 +5,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ## 1.2.0 — unreleased
 
 - The app, the sidecar, and the kit use version 1.2.0.
+- **Engine profiles.** Gamedev kits materialize capture, harness, hygiene, asset, performance and spatial skills only for the selected Unity, Godot or custom engine (#75).
 - **Operator review.** Completed milestones can wait in `review`. The operator accepts them or returns them with notes that become tasks. Gamedev sensory work requires review, and accepted captures move to `look/approved/M-NN/` (#74).
 - **Parallel sessions.** Different sessions can activate different milestones. The digest, Pulse and Roadmap show all active work. Metric updates require an explicit active milestone when the selection is ambiguous (#69).
 - **Visual review.** Tasks can have kind `look`, `feel` or `audio`. `lite_look_review` records fresh evidence, an independent critic verdict, triage and unverified items. Only the lead can close a sensory task with a valid review (#73).

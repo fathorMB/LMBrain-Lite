@@ -1,6 +1,6 @@
 # Test scenes
 
-Record each test scene or lab, its purpose and the command that starts it.
+Record each test scene or lab, its purpose and the command that starts it. The engine capture, harness, performance and spatial skills use this launch command.
 
 | Scene | Purpose | Launch command |
 | --- | --- | --- |
