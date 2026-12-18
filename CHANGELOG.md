@@ -2,7 +2,7 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
-## 1.3.0 — unreleased
+## 1.3.0 — 2026-12-18
 
 - The app, the sidecar, and the kit use version 1.3.0.
 - **Look board.** Gamedev operators see the art direction with its palette, the reference pictures, the history of the approved looks of each shot and the defect classes. A reference can be marked obsolete, and a look review refuses an obsolete reference (#79).
