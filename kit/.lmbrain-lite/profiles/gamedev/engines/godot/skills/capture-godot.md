@@ -1,5 +1,6 @@
 ---
 id: SKILL-GODOT-CAPTURE
+source: kit
 title: "Capture Godot game views"
 status: active
 kind: procedure

@@ -214,6 +214,33 @@ fn production_override_counts_game_scripts_and_respects_exclusions() {
 }
 
 #[test]
+fn an_unreal_snapshot_says_that_it_does_not_read_blueprint_assets() {
+    let dir = workspace();
+    let root = dir.path();
+    assert!(code_snapshot(root, None, "lead")
+        .unwrap()
+        .not_analyzed
+        .is_none());
+    put(root, "Game.uproject", "{}\n");
+    put(root, "Content/Maps/Test.umap", "binary");
+    put(root, "Content/Door.uasset", "binary");
+    let outcome = code_snapshot(root, None, "lead").unwrap();
+    let notes = outcome.not_analyzed.expect("an Unreal project has a note");
+    assert_eq!(notes.len(), 1);
+    assert!(
+        notes[0].contains("Blueprint logic in 2 .uasset and .umap files"),
+        "{}",
+        notes[0]
+    );
+    let snapshot = read_code_snapshot(root, None).unwrap().unwrap();
+    assert_eq!(snapshot.not_analyzed, Some(notes));
+    assert_eq!(
+        not_analyzed(&["Game.uproject".to_string()]).unwrap()[0],
+        "Blueprint assets: the analysis does not read the Blueprint logic in 0 .uasset and .umap files. The dead functions do not include UFUNCTION functions, because Blueprints can call them."
+    );
+}
+
+#[test]
 fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
     let dir = workspace();
     let root = dir.path();

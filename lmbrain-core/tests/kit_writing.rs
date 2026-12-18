@@ -23,15 +23,31 @@ const CHECKED: &[&str] = &[
     "design/README.md",
     "reports/README.md",
     "memory/README.md",
+    "profiles/gamedev/GAMEDEV.md",
+    "profiles/gamedev/overlay/skills/visual-review.md",
+    "profiles/gamedev/engines/unreal/skills/capture-unreal.md",
+    "profiles/gamedev/engines/unreal/skills/game-harness.md",
+    "profiles/gamedev/engines/unreal/skills/engine-hygiene.md",
+    "profiles/gamedev/engines/unreal/skills/asset-intake.md",
+    "profiles/gamedev/engines/unreal/skills/perf-measure.md",
+    "profiles/gamedev/engines/unreal/skills/spatial-sanity.md",
 ];
+
+/// The text after the front matter of a skill. The front matter is data.
+fn without_front_matter(text: &str) -> &str {
+    text.strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n").map(|end| &rest[end + 5..]))
+        .unwrap_or(text)
+}
 
 #[test]
 fn kit_documents_pass_the_mechanical_writing_checks() {
     let mut failures = Vec::new();
     for name in CHECKED {
         let text = std::fs::read_to_string(kit().join(name))
-            .unwrap_or_else(|error| panic!("cannot read {name}: {error}"));
-        for warning in check_text(name, &text, TextKind::Descriptive) {
+            .unwrap_or_else(|error| panic!("cannot read {name}: {error}"))
+            .replace("\r\n", "\n");
+        for warning in check_text(name, without_front_matter(&text), TextKind::Descriptive) {
             if warning.rule != WritingRule::PassiveVoice {
                 failures.push(format!("{name}: {:?}: {}", warning.rule, warning.excerpt));
             }

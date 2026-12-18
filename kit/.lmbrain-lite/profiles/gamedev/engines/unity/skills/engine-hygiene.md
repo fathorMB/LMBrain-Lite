@@ -1,5 +1,6 @@
 ---
 id: SKILL-UNITY-HYGIENE
+source: kit
 title: "Keep the Unity environment clean"
 status: active
 kind: verification

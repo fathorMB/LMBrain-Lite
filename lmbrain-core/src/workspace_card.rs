@@ -41,6 +41,10 @@ pub struct WorkspaceCard {
     pub code: Option<CodeSnapshotHead>,
     /// The production lines that the newest snapshot added to the snapshot before it.
     pub code_lines_added: Option<i32>,
+    /// The kit profile from `PROFILE.json`, for example `gamedev`. `None` without a kit.
+    pub profile: Option<String>,
+    /// The engine of a gamedev profile, for example `unreal`. `None` for other profiles.
+    pub engine: Option<String>,
 }
 
 /// Reads the card of the workspace at `root`. `today` is the last day of the activity.
@@ -58,6 +62,12 @@ pub fn build_workspace_card(root: &Path, today: NaiveDate) -> WorkspaceCard {
     if !card.has_kit {
         return card;
     }
+
+    let profile = crate::profile::read_profile(root);
+    if profile.profile == "gamedev" {
+        card.engine = Some(profile.engine.clone());
+    }
+    card.profile = Some(profile.profile);
 
     card.active_milestone = read_roadmap(root)
         .milestones
@@ -168,5 +178,22 @@ mod tests {
         assert_eq!(active.id, "M-01");
         assert!(card.code.is_none());
         assert!(card.code_lines_added.is_none());
+        assert_eq!(card.profile.as_deref(), Some("standard"));
+        assert!(card.engine.is_none());
+    }
+
+    #[test]
+    fn the_card_gives_the_profile_and_the_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let kit = dir.path().join(KIT_DIR);
+        fs::create_dir_all(&kit).unwrap();
+        fs::write(
+            kit.join("PROFILE.json"),
+            r#"{"profile":"gamedev","engine":"unreal","focus":[]}"#,
+        )
+        .unwrap();
+        let card = build_workspace_card(dir.path(), day("2026-09-04"));
+        assert_eq!(card.profile.as_deref(), Some("gamedev"));
+        assert_eq!(card.engine.as_deref(), Some("unreal"));
     }
 }

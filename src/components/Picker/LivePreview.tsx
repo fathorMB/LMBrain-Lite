@@ -43,6 +43,7 @@ export function LivePreview({ summary, card, loading, onOpen }: LivePreviewProps
             )}
             {card?.is_clean === false && <span className="lt-wscard-clean lt-wscard-clean--dirty">dirty</span>}
             {card?.is_clean === true && <span className="lt-wscard-clean">clean</span>}
+            {card?.profile === "gamedev" && <Pill kind="neutral">{`gamedev · ${card.engine || "custom"}`}</Pill>}
           </div>
         </div>
       </div>

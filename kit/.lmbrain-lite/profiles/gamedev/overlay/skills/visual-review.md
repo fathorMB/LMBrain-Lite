@@ -1,3 +1,15 @@
+---
+id: SKILL-GAMEDEV-VISUAL-REVIEW
+source: kit
+title: "Visual review"
+status: active
+kind: verification
+risk: low
+applies_to: ["unity", "godot", "unreal", "custom"]
+commands: []
+updated: 2026-12-18
+tags: ["look", "review"]
+---
 # Visual review
 
 Use this procedure for each task of kind `look`, `feel` or `audio`. A functional check, a frame rate or a statement that an object exists does not replace a review.
@@ -40,6 +52,17 @@ Capture frame strips or a video of a pan and a zoom. Examine changes between fra
 
 ## 7. Record the review
 
-Call `lite_look_review` with the milestone, task, shot ids and capture paths, references, result of each checklist class, defects and triage, motion, items not verified and critic verdict. Set `reference` on each shot to its matching reference path when a review has more than one shot. Always state what was not verified.
+Call `lite_look_review`. Give these items:
+
+- the milestone and the task;
+- the shot ids and the capture paths;
+- the references;
+- the result of each checklist class;
+- the defects and their triage;
+- the motion result;
+- the items that you did not verify;
+- the critic verdict.
+
+If a review has more than one shot, set `reference` on each shot to its reference path. Always write what you did not verify.
 
 The tool returns a `review_id` and writes one log line. Only the lead can close the task with `lite_task_set`, state `done`, and that `review_id`. A sub-agent cannot close the task.

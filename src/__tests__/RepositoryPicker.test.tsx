@@ -82,6 +82,8 @@ describe("Workspace picker (#38)", () => {
     expect(within(next).getByText("atlas-web")).toBeDefined();
     expect(within(next).getByText("Two milestones are active")).toBeDefined();
     expect(within(next).getByText("2 diagnostics")).toBeDefined();
+    expect(within(next).getByText("gamedev · unreal")).toBeDefined();
+    expect(within(preview).queryByText(/gamedev ·/)).toBeNull();
   });
 
   it("moves with the arrow keys and opens with Enter", async () => {
@@ -129,7 +131,7 @@ describe("Workspace picker (#38)", () => {
     renderWithWorkspace(<RepositoryPicker />, { state: { screen: "picker", recentWorkspaces: RECENT, currentWorkspace: { ...baseInfo, health: "none" } } });
     expect(await screen.findByText("Initialize this project brain?")).toBeDefined();
     expect(screen.getByText("The agent decides")).toBeVisible();
-    expect(screen.getByText("Standard or gamedev during bootstrap")).toBeVisible();
+    expect(screen.getByText("Standard, or gamedev for Unity, Godot, Unreal or a custom engine, during bootstrap")).toBeVisible();
   });
 });
 

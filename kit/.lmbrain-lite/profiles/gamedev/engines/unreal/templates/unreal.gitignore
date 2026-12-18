@@ -1,0 +1,15 @@
+# Unreal Engine: add these lines to the .gitignore at the root of the project.
+# The engine makes these folders again. Do not commit them.
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+# The same folders of each plugin.
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+# Files that the IDE makes.
+.vs/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb

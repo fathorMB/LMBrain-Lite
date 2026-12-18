@@ -1,5 +1,6 @@
 ---
 id: SKILL-GODOT-SPATIAL
+source: kit
 title: "Check Godot scene placement"
 status: active
 kind: verification
