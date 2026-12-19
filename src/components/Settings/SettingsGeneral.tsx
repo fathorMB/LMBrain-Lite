@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { deleteGitHubPat, getCodeIndexSettings, getGitHubPatConfigured, saveGitHubPat, setCodeIndexEnabled } from "../../lib/commands";
-import type { CodeIndexSettings } from "../../types";
+import { deleteGitHubPat, getCodeIndexSettings, getGitHubPatConfigured, getGraphicsSettings, restartApp, saveGitHubPat, setCodeIndexEnabled, setReduceGpu } from "../../lib/commands";
+import type { CodeIndexSettings, GraphicsSettings } from "../../types";
 import { TokensavePath } from "../CodeIndex/CodeIndexCard";
-import { MOTION_EVENT, MOTION_STORAGE_KEY } from "../Viz";
+import { MOTION_EVENT, MOTION_STORAGE_KEY, setGpuReduced, useGpuReduced } from "../Viz";
 import { MotionPreview, Saved, SettingRow, SettingsSection, Switch } from "./SettingsParts";
 import { useSaved } from "./useSaved";
 
@@ -228,6 +228,7 @@ function GitHubSection() {
 
 function AppearanceSection() {
   const [motion, setMotion] = useState(readMotion);
+  const lowGpu = useGpuReduced();
   const [saved, flash] = useSaved();
 
   const toggle = (next: boolean) => {
@@ -245,12 +246,96 @@ function AppearanceSection() {
     <SettingsSection icon="pulse" title="Appearance" purpose="How the app looks and moves.">
       <SettingRow
         title="Background motion"
-        hint="The master switch of every animation: the dot grid, the charts that draw in, the live links and the counters. The system setting for reduced motion also stops them."
+        hint={
+          lowGpu
+            ? "No effect while Reduce GPU use is on: every animation is off. This value applies again when you turn it off."
+            : "The master switch of every animation: the dot grid, the charts that draw in, the live links and the counters. The system setting for reduced motion also stops them."
+        }
         saved={saved}
-        control={<Switch checked={motion} onChange={toggle} label="Background motion" />}
+        control={<Switch checked={motion} disabled={lowGpu} onChange={toggle} label="Background motion" />}
       />
       <MotionPreview />
+      <GpuRow />
       <SettingRow title="Light theme" hint="Planned. The dark theme is the default for now." control={<span className="lt-set-state">later</span>} />
     </SettingsSection>
+  );
+}
+
+/** Reduce GPU use (#89): the page changes immediately, the web view after a restart. */
+function GpuRow() {
+  const reduced = useGpuReduced();
+  const [settings, setSettings] = useState<GraphicsSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, flash] = useSaved();
+
+  useEffect(() => {
+    let alive = true;
+    getGraphicsSettings()
+      .then((value) => {
+        if (alive) setSettings(value);
+      })
+      .catch((reason: unknown) => {
+        if (alive) setError(message(reason));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const toggle = async (next: boolean) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const value = await setReduceGpu(next);
+      setSettings(value);
+      setGpuReduced(value.reduce_gpu);
+      flash();
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restart = async () => {
+    setError(null);
+    try {
+      await restartApp();
+    } catch (reason) {
+      setError(message(reason));
+    }
+  };
+
+  return (
+    <>
+      <SettingRow
+        title="Reduce GPU use"
+        hint={
+          <>
+            For a machine where a game engine or a local model needs the GPU. Stored only on this machine, off by default. It removes the dot grid, the blur and every animation.
+            {settings?.web_view_supported && " After a restart, the app also draws without the GPU. Then the processor does this work, and scrolling can be less smooth."}
+          </>
+        }
+        saved={saved}
+        control={<Switch checked={settings?.reduce_gpu ?? reduced} disabled={settings === null || busy} onChange={(next) => void toggle(next)} label="Reduce GPU use" />}
+      />
+      {settings?.restart_required && (
+        <SettingRow
+          title="Restart to complete the change"
+          hint={settings.reduce_gpu ? "The page already uses less GPU. The app still draws with the GPU until it restarts." : "The app still draws without the GPU until it restarts."}
+          control={
+            <button type="button" className="lt-btn" disabled={busy} onClick={() => void restart()}>
+              Restart now
+            </button>
+          }
+        />
+      )}
+      {error && (
+        <p role="alert" className="lt-set-error">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

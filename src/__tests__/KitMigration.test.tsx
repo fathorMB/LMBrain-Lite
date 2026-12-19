@@ -49,7 +49,7 @@ describe("migration prompt", () => {
     const prompt = buildMigrationPrompt({ ...base, status: "migration-available", preview });
     expect(prompt).toContain("UPGRADING.md");
     expect(prompt).toContain("CHANGELOG.md");
-    expect(prompt).toContain("`templates/`");
+    expect(prompt).toContain("`.lmbrain-lite/templates/carve-out-prompt.md`");
     for (const protectedPath of ["PROJECT.md", "milestones/M-*.md", "LOG.md", "NOTE.md", "HARNESSES.json", "ROADMAP.md"]) {
       expect(prompt).toContain(protectedPath);
     }
@@ -77,6 +77,36 @@ describe("migration prompt", () => {
     });
     expect(dirty).toContain("`OPERATOR.md`");
     expect(dirty).toContain("would discard");
+  });
+
+  it("takes the file list from the preview and groups profiles/ (#87)", () => {
+    const item = (path: string, action: string) => ({ path: `.lmbrain-lite/${path}`, action, classification: "kit-owned", description: path });
+    const prompt = buildMigrationPrompt({
+      ...base,
+      status: "migration-available",
+      preview: {
+        ...preview,
+        items: [
+          item("AGENT.md", "update"),
+          item(".gitignore", "update"),
+          item("templates/gamedev-bootstrap-prompt.md", "add"),
+          item("profiles/gamedev/GAMEDEV.md", "add"),
+          item("profiles/gamedev/overlay/scenes.md", "add"),
+          item("subagents", "delete"),
+        ],
+      },
+    });
+    expect(prompt).toContain("- Add: `.lmbrain-lite/templates/gamedev-bootstrap-prompt.md`, 2 files under `.lmbrain-lite/profiles/`");
+    expect(prompt).toContain("- Replace: `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/.gitignore`.");
+    expect(prompt).toContain("- Delete: `.lmbrain-lite/subagents`.");
+    expect(prompt).not.toContain("`WRITING.md`");
+  });
+
+  it("names profiles/ and .gitignore without a preview (#87)", () => {
+    const prompt = buildMigrationPrompt({ ...base, status: "migration-available", preview: null });
+    expect(prompt).toContain("`.gitignore`");
+    expect(prompt).toContain("`profiles/`");
+    expect(prompt).toContain("`templates/`");
   });
 
   it("names the paths the kit retired, and stops on a blocked plan", () => {
@@ -128,6 +158,7 @@ describe("gamedev conversion prompt", () => {
     const prompt = buildGamedevConversionPrompt("E:/Git/Game");
     expect(prompt).toContain("Project path: E:/Git/Game");
     expect(prompt).not.toContain("{{PROJECT_PATH}}");
+    expect(prompt).toContain("version 1.2.0 or later");
     for (const text of [
       "lite_profile_set",
       "knowledge/game-design.md",

@@ -1356,6 +1356,56 @@ mod tests {
         }
     }
 
+    /// #87: the migration, its prompt and the manual procedure name the same
+    /// kit-owned files.
+    #[test]
+    fn the_prompt_and_the_manual_procedure_list_each_kit_owned_file() {
+        use std::collections::BTreeSet;
+
+        fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+            let rest = text.split_once(start).expect(start).1;
+            rest.split_once(end).expect(end).0
+        }
+        fn quoted(text: &str, quote: char) -> BTreeSet<String> {
+            text.split(quote)
+                .skip(1)
+                .step_by(2)
+                .map(|path| path.trim_end_matches('*').to_string())
+                .collect()
+        }
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let read = |path: &str| {
+            fs::read_to_string(repository.join(path))
+                .unwrap()
+                .replace("\r\n", "\n")
+        };
+
+        let owned: BTreeSet<String> = kit_owned_paths(&real_kit())
+            .into_iter()
+            .map(|path| {
+                ["templates/", "profiles/"]
+                    .into_iter()
+                    .find(|tree| path.starts_with(tree))
+                    .map(str::to_string)
+                    .unwrap_or(path)
+            })
+            .collect();
+        let prompt = read("src/lib/migrationPrompt.ts");
+        let upgrading = read("kit/.lmbrain-lite/UPGRADING.md");
+
+        assert_eq!(
+            quoted(between(&prompt, "const KIT_OWNED_PATHS = [", "];"), '"'),
+            owned
+        );
+        assert_eq!(
+            quoted(
+                between(&upgrading, "over the copies in your project:", "\n\n"),
+                '`'
+            ),
+            owned
+        );
+    }
+
     /// #83: the bundled kit has a full Unreal profile, and a project gets its
     /// files only with `engine: unreal`.
     #[test]

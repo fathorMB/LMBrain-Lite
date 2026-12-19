@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { gpuReduced, listenGpu } from "./gpu";
 
 /** The key of the "Background motion" setting. The value is `"on"` or `"off"`. */
 export const MOTION_STORAGE_KEY = "lmbrain-lite.motion";
@@ -20,10 +21,10 @@ function settingIsOn(): boolean {
   }
 }
 
-/** True when the operator setting is on and the system does not ask for reduced motion. */
+/** True when the operator setting is on, the GPU use is not reduced and the system does not ask for reduced motion. */
 export function motionEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  return settingIsOn() && !reducedMotionQuery()?.matches;
+  return settingIsOn() && !gpuReduced() && !reducedMotionQuery()?.matches;
 }
 
 /**
@@ -38,11 +39,12 @@ export function applyMotionAttribute(): void {
 function listen(handler: () => void): () => void {
   const query = reducedMotionQuery();
   window.addEventListener(MOTION_EVENT, handler);
-  window.addEventListener("storage", handler);
+  // Also hears the change of the storage from another window.
+  const stopGpu = listenGpu(handler);
   query?.addEventListener?.("change", handler);
   return () => {
     window.removeEventListener(MOTION_EVENT, handler);
-    window.removeEventListener("storage", handler);
+    stopGpu();
     query?.removeEventListener?.("change", handler);
   };
 }
@@ -61,7 +63,7 @@ function subscribe(onChange: () => void): () => void {
 }
 
 export interface Motion {
-  /** False when the setting is off or the system asks for reduced motion. */
+  /** False when the setting is off, the GPU use is reduced or the system asks for reduced motion. */
   enabled: boolean;
   /** The duration for a script animation: `ms` with motion on, 0 with motion off. */
   duration: (ms: number) => number;

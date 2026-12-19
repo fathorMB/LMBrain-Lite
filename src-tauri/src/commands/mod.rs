@@ -7,6 +7,7 @@ pub mod filesystem;
 pub mod git;
 pub mod git_details;
 pub mod github_integration;
+pub mod graphics;
 pub mod harness_approval;
 pub mod harness_materializer;
 pub mod harness_planner;
