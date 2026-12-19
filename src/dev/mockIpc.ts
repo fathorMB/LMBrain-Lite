@@ -402,6 +402,12 @@ export function installMockIpc() {
       case "get_git_file_diff": return gitFileDiffFixture(String(a.path));
       case "get_claude_eli5_preference": return { enabled: false };
       case "set_claude_eli5_preference": return { enabled: Boolean(a.enabled) };
+      case "get_graphics_settings": {
+        const reduced = localStorage.getItem("lmbrain-lite.gpu") === "low";
+        return { reduce_gpu: reduced, web_view_supported: true, restart_required: reduced };
+      }
+      case "set_reduce_gpu": return { reduce_gpu: Boolean(a.enabled), web_view_supported: true, restart_required: Boolean(a.enabled) };
+      case "restart_app": return null;
       case "probe_harnesses": return visualHarnesses;
       case "update_harness": {
         const host = (a.request as { host: string }).host;

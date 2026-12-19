@@ -1079,6 +1079,32 @@ select.app-select {
   display: none;
 }
 
+/* Reduced GPU use (#89): the operator setting writes data-gpu="low" on <html>.
+   No blur and no layer hint. The translucent surfaces get the opaque colour
+   that they have on --bg, so that the text on them stays readable. */
+:root[data-gpu="low"] {
+  --glass: #0f151c;
+  --glass-2: #131b24;
+}
+:root[data-gpu="low"] *,
+:root[data-gpu="low"] *::before,
+:root[data-gpu="low"] *::after {
+  backdrop-filter: none !important;
+  will-change: auto !important;
+}
+:root[data-gpu="low"] :is(.lt-side, .lt-top, .lt-wscard-confirm) {
+  background: var(--bg);
+}
+:root[data-gpu="low"] .lt-titlebar {
+  background: #080c10;
+}
+:root[data-gpu="low"] .lt-picker-box {
+  background: #0e131a;
+}
+:root[data-gpu="low"] .lt-toast {
+  background: #111720;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-1: 0ms;
