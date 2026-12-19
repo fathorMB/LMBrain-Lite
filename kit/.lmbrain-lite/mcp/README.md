@@ -49,7 +49,7 @@ A user-level configuration retains the copied workspace paths. When switching wo
 
 ## Kit profiles
 
-`PROFILE.json` selects `standard` or `gamedev` and the engine `unity`, `godot`, `unreal` or `custom`. A kit without the file is standard. The digest gives the profile, engine, focus and pointers to the active profile files. A gamedev project uses `GAMEDEV.md` and the files under `look/`. The migration does not add operational gamedev files to a standard project and never replaces project-owned game material.
+`PROFILE.json` selects `standard` or `gamedev` and the engine `unity`, `godot`, `unreal` or `custom`. A kit without the file is standard. The digest gives the profile, engine, focus and pointers to the active profile files. `lite_profile_set` stops before the first write when a template in `profiles/gamedev/` is missing. A gamedev project uses `GAMEDEV.md` and the files under `look/`. The migration does not add operational gamedev files to a standard project and never replaces project-owned game material.
 
 In a gamedev project, the digest also gives two pointers:
 

@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.3.1 — 2026-12-19
 
 - The kit version matches LMBrain Lite 1.3.1.
+- The manual procedure in `UPGRADING.md` lists `.gitignore` and `profiles/` as kit files. `mcp/README.md` tells when `lite_profile_set` stops (#87).
 
 ## 1.3.0 — 2026-12-18
 

@@ -28,6 +28,12 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.3.1
+
+The migration prompt of the earlier versions did not list `profiles/` and `.gitignore`. Thus a kit that an agent migrated with that prompt can be without the gamedev templates. The migration to 1.3.1 adds the missing files.
+
+`lite_profile_set` now stops before it writes when a gamedev template is missing. Migrate the kit, then call the tool again.
+
 ## Upgrade to 1.3.0
 
 Version 1.3.0 separates the kit skills from the project skills. A kit skill has `source: kit` in its frontmatter. The gamedev profile copies kit skills into `skills/`: the skills of the engine and `visual-review.md`.
@@ -79,7 +85,9 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 
 1. Read `CHANGELOG.md` in the kit of the app. Read the versions between your version and the version of the app.
 2. Copy the kit files that you did not change over the copies in your project:
-   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `templates/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
+   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `.gitignore`, `templates/*`, `profiles/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
+
+   Copy `profiles/` with all its subdirectories, also in a standard project. `lite_profile_set` reads the gamedev templates from it.
 
    The kit owns `memory/README.md`. The project owns each memory record in `memory/projects/`. Keep these records without changes.
 

@@ -18,12 +18,67 @@ function normalizePath(path?: string | null): string {
   return trimmed.replace(/^\\\\\?\\/, "").replace(/^\/\/\?\//, "").replace(/\\/g, "/");
 }
 
-const KIT_OWNED = [
-  "`AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`",
-  "every file under `templates/`",
-  "the `README.md` in `mcp/`, `milestones/`, `knowledge/`, `skills/`, `design/`, `reports/` and `memory/`",
-  "in a gamedev project, the kit skills in `skills/`: the skills with `source: kit` in their frontmatter",
-].join("; ");
+/**
+ * The files the kit owns; a path with a final slash is a full tree. A test in
+ * `lmbrain-core/src/kit_migration.rs` compares this list with the list of the
+ * migration and with `UPGRADING.md` (#87).
+ */
+const KIT_OWNED_PATHS = [
+  "AGENT.md",
+  "WRITING.md",
+  "OPERATOR.md",
+  "README.md",
+  "UPGRADING.md",
+  "CHANGELOG.md",
+  ".gitignore",
+  "templates/",
+  "profiles/",
+  "mcp/README.md",
+  "milestones/README.md",
+  "knowledge/README.md",
+  "skills/README.md",
+  "design/README.md",
+  "reports/README.md",
+  "memory/README.md",
+];
+
+const KIT_SKILLS = "in a gamedev project, the kit skills in `skills/`: the skills with `source: kit` in their frontmatter";
+
+const PROFILES_DIR = ".lmbrain-lite/profiles/";
+
+function code(path: string): string {
+  return `\`${path}\``;
+}
+
+/** One line for each action. The files of `profiles/` become one entry, because the kit has many of them. */
+function plannedFiles(preview: KitMigrationPreview): string {
+  const labels: [string, string][] = [
+    ["add", "Add"],
+    ["update", "Replace"],
+    ["delete", "Delete"],
+  ];
+  return labels
+    .flatMap(([action, label]) => {
+      const paths = preview.items.filter((item) => item.action === action).map((item) => item.path);
+      const profiles = paths.filter((path) => path.startsWith(PROFILES_DIR));
+      const entries = paths.filter((path) => !path.startsWith(PROFILES_DIR)).map(code);
+      if (profiles.length > 0) {
+        entries.push(`${profiles.length} file${profiles.length === 1 ? "" : "s"} under ${code(PROFILES_DIR)}, with its subdirectories`);
+      }
+      return entries.length > 0 ? [`   - ${label}: ${entries.join(", ")}.`] : [];
+    })
+    .join("\n");
+}
+
+function realignStep(preview?: KitMigrationPreview | null): string {
+  if (!preview || preview.items.length === 0) {
+    return `4. Realign only the files the kit owns. A path with a final slash is a full tree: ${KIT_OWNED_PATHS.map(code).join(", ")}; ${KIT_SKILLS}.`;
+  }
+  return `4. Realign only the files of the app preview:
+${plannedFiles(preview)}
+   Copy each file from the same path in the bundled kit. If a file is not there, its source is in \`profiles/gamedev/\` of the bundled kit: \`GAMEDEV.md\`, \`overlay/\` or \`engines/<engine>/\`. Compare \`.lmbrain-lite/profiles/\` with the bundled copy, so that no file is missing.
+   The kit also owns ${KIT_SKILLS}.`;
+}
 
 const PROTECTED = [
   "`PROJECT.md`",
@@ -139,8 +194,8 @@ Work in this order:
 1. Call \`lite_digest\` first, so you know what the project is in the middle of.
 2. Read \`UPGRADING.md\` and \`CHANGELOG.md\` in the bundled kit at the path above. They are the authority on what changed between ${projectVersion || "the project version"} and ${bundledVersion || "the bundled version"}. The project's own copies are the old ones.
 3. Check the git state. Work on a clean tree or on a dedicated branch, so the migration can be reverted as a unit.
-4. Realign only the files the kit owns: ${KIT_OWNED}.
-5. Never write to ${PROTECTED}. These are the project's, not the kit's.
+${realignStep(preview)}
+5. Never write to ${PROTECTED}. These are the project's, not the kit's. The only exception is a missing file that step 4 tells you to add.
 6. Where a kit-owned file was edited locally, do not silently overwrite it: show the operator what would be lost and let them decide. For a changed kit skill, merge the change with the operator, or move the project steps to a project skill with a different name.
 7. Present the full plan and wait for the operator's confirmation before writing anything.
 8. After the writes succeed, set \`.lmbrain-lite/VERSION\` to ${bundledVersion || "the bundled version"} — last, so a partially migrated kit never claims to be the new one.
