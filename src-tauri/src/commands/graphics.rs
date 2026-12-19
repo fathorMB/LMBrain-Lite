@@ -164,7 +164,6 @@ pub fn create_main_window<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
 
     #[test]
     fn the_setting_is_off_by_default_and_survives_a_restart() {
@@ -189,6 +188,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_web_view_waits_for_the_profile_of_the_earlier_run() {
+        use std::cell::Cell;
+
         let dir = tempfile::tempdir().unwrap();
         let service = GraphicsService::initialize(dir.path());
         service.set_reduce_gpu(true).unwrap();
