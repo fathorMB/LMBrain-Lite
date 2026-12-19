@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { Icon } from "../Shared/Icon";
-import { useMotion } from "../Viz";
+import { useGpuReduced, useMotion } from "../Viz";
 
 export function Switch({ checked, disabled, onChange, label }: { checked: boolean; disabled?: boolean; onChange: (next: boolean) => void; label: string }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="lt-switch" disabled={disabled} onClick={() => onChange(!checked)} />;
@@ -55,8 +55,9 @@ export function SettingRow({ title, hint, control, saved = false }: { title: Rea
 /** A small live preview of the motion: it moves only when the motion is on. */
 export function MotionPreview() {
   const motion = useMotion();
+  const lowGpu = useGpuReduced();
   const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const text = motion.enabled ? "Moving: charts draw in, live links pulse." : reduced ? "Still: the system asks for reduced motion." : "Still: every animation is off.";
+  const text = motion.enabled ? "Moving: charts draw in, live links pulse." : lowGpu ? "Still: Reduce GPU use is on." : reduced ? "Still: the system asks for reduced motion." : "Still: every animation is off.";
   return (
     <div className={`lt-set-preview${motion.enabled ? " is-on" : ""}`} role="img" aria-label={`Motion preview. ${text}`}>
       <div className="lt-set-preview-stage" aria-hidden="true">

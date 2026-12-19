@@ -21,6 +21,7 @@ import type {
   GitHubDashboard,
   KitMigrationPreview,
   KitMigrationResult,
+  GraphicsSettings,
   UpdateSettings,
   UpdateStatus,
   GitInfo,
@@ -464,6 +465,20 @@ export async function getUpdateSettings(): Promise<UpdateSettings> {
 
 export async function setUpdateCheckOnLaunch(enabled: boolean): Promise<UpdateSettings> {
   return invoke("set_update_check_on_launch", { enabled });
+}
+
+// ─── Graphics ────────────────────────────────────────────────────
+
+export async function getGraphicsSettings(): Promise<GraphicsSettings> {
+  return invoke("get_graphics_settings");
+}
+
+export async function setReduceGpu(enabled: boolean): Promise<GraphicsSettings> {
+  return invoke("set_reduce_gpu", { enabled });
+}
+
+export async function restartApp(): Promise<void> {
+  return invoke("restart_app");
 }
 
 // ─── Kit migration ───────────────────────────────────────────────
