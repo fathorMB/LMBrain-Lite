@@ -243,6 +243,15 @@ export interface UpdateSettings {
   last_checked: string | null;
 }
 
+/** The "Reduce GPU use" setting (#89). */
+export interface GraphicsSettings {
+  reduce_gpu: boolean;
+  /** The web view of this platform can start without the GPU. */
+  web_view_supported: boolean;
+  /** The web view runs with other arguments than the setting asks for. */
+  restart_required: boolean;
+}
+
 export interface UpdateProgress {
   downloaded: number;
   total: number | null;

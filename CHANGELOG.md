@@ -2,6 +2,14 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.3.1 — 2026-12-19
+
+- The app, the sidecar, and the kit use version 1.3.1.
+- **Kit migration prompt.** The prompt lists the files of the migration preview, with `profiles/` and `.gitignore`. `lite_profile_set` stops before the first write when a gamedev template is missing (#87).
+- **Gamedev prompts.** The conversion and bootstrap prompts name only files that the kit has at that step. The conversion accepts each kit from 1.2.0 (#88).
+- **Reduce GPU use.** A switch in Settings, Appearance, removes the dot grid, the blur and every animation immediately. On Windows, the app also draws without the GPU after a restart. The switch is off by default and keeps the value of Background motion (#89).
+- **Dot grid.** With motion off, the dot grid stays visible after a change of the window size (#89).
+
 ## 1.3.0 — 2026-12-18
 
 - The app, the sidecar, and the kit use version 1.3.0.

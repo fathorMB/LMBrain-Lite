@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../components/Settings/SettingsView";
 import { changeIssues, compareVersions, missingReleases, releaseState } from "../components/Settings/model";
 import { SAVED_MS } from "../components/Settings/useSaved";
-import { MOTION_STORAGE_KEY } from "../components/Viz";
+import { GPU_STORAGE_KEY, MOTION_STORAGE_KEY, setGpuReduced } from "../components/Viz";
 import * as commands from "../lib/commands";
 import { renderWithWorkspace } from "../test/testUtils";
 import type { KitRelease, WorkspaceInfo } from "../types";
@@ -25,6 +25,9 @@ vi.mock("../lib/commands", () => ({
   checkForUpdate: vi.fn().mockResolvedValue(null),
   installUpdate: vi.fn(),
   getUpdateSettings: vi.fn(),
+  getGraphicsSettings: vi.fn(),
+  setReduceGpu: vi.fn(),
+  restartApp: vi.fn(),
   setUpdateCheckOnLaunch: vi.fn(),
 }));
 
@@ -51,6 +54,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, "", "/");
   localStorage.removeItem(MOTION_STORAGE_KEY);
+  setGpuReduced(false);
+  vi.mocked(commands.getGraphicsSettings).mockResolvedValue({ reduce_gpu: false, web_view_supported: true, restart_required: false });
+  vi.mocked(commands.setReduceGpu).mockImplementation(async (enabled) => ({ reduce_gpu: enabled, web_view_supported: true, restart_required: enabled }));
+  vi.mocked(commands.restartApp).mockResolvedValue(undefined);
   invoke.mockImplementation(async (command: string, args?: { enabled: boolean }) => (command === "set_claude_eli5_preference" ? { enabled: args?.enabled } : { enabled: false }));
   vi.mocked(commands.getCodeIndexSettings).mockResolvedValue({ enabled: true, tokensave_bin: null, disabled_workspaces: [] });
   vi.mocked(commands.setCodeIndexEnabled).mockResolvedValue({ enabled: false, tokensave_bin: null, disabled_workspaces: [] });
@@ -125,6 +132,40 @@ describe("Settings (#51)", () => {
     fireEvent.click(within(appearance).getByRole("switch", { name: "Background motion" }));
     expect(localStorage.getItem(MOTION_STORAGE_KEY)).toBe("off");
     await waitFor(() => expect(within(appearance).getByRole("img", { name: /Motion preview\. Still/ })).toBeDefined());
+  });
+
+  it("reduces the GPU use immediately and offers the restart (#89)", async () => {
+    renderWithWorkspace(<SettingsView />);
+    const appearance = screen.getByRole("region", { name: "Appearance" });
+    const toggle = within(appearance).getByRole("switch", { name: "Reduce GPU use" });
+    await waitFor(() => expect(toggle).not.toBeDisabled());
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(within(appearance).queryByRole("button", { name: "Restart now" })).toBeNull();
+
+    fireEvent.click(toggle);
+    const restart = await within(appearance).findByRole("button", { name: "Restart now" });
+    expect(commands.setReduceGpu).toHaveBeenCalledWith(true);
+    expect(localStorage.getItem(GPU_STORAGE_KEY)).toBe("low");
+    expect(within(appearance).getByRole("switch", { name: "Background motion" })).toBeDisabled();
+    expect(within(appearance).getByText(/No effect while Reduce GPU use is on/)).toBeVisible();
+    expect(within(appearance).getByRole("img", { name: /Reduce GPU use is on/ })).toBeDefined();
+    fireEvent.click(restart);
+    await waitFor(() => expect(commands.restartApp).toHaveBeenCalled());
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(within(appearance).queryByRole("button", { name: "Restart now" })).toBeNull());
+    expect(localStorage.getItem(GPU_STORAGE_KEY)).toBeNull();
+  });
+
+  it("does not change the page when the app cannot store the GPU setting (#89)", async () => {
+    vi.mocked(commands.setReduceGpu).mockRejectedValue(new Error("Cannot write graphics preferences"));
+    renderWithWorkspace(<SettingsView />);
+    const toggle = screen.getByRole("switch", { name: "Reduce GPU use" });
+    await waitFor(() => expect(toggle).not.toBeDisabled());
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Cannot write graphics preferences")).toBeVisible();
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(localStorage.getItem(GPU_STORAGE_KEY)).toBeNull();
   });
 
   it("moves between the tabs with the arrow keys and keeps the tab in the address", () => {

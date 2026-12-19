@@ -9,6 +9,7 @@ use commands::code_index::{CodeIndexService, CodeIndexSettings, CodeIndexStatus,
 use commands::design;
 use commands::filesystem::PathGuard;
 use commands::git;
+use commands::graphics::{self, GraphicsService, GraphicsSettings};
 use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
@@ -43,6 +44,7 @@ pub struct AppState {
     pub harness_approvals: HarnessApprovalStore,
     pub claude_eli5: ClaudeEli5Service,
     pub updates: UpdateService,
+    pub graphics: GraphicsService,
     pub code_index: CodeIndexService,
     pub mcp_registration: McpRegistrationStore,
     pub scenes: SceneRunner,
@@ -227,6 +229,22 @@ fn remove_recent_workspace(state: State<'_, AppState>, path: String) -> Result<(
 #[tauri::command(async)]
 fn get_claude_eli5_preference(state: State<'_, AppState>) -> ClaudeEli5Preference {
     state.claude_eli5.preference()
+}
+
+#[tauri::command(async)]
+fn get_graphics_settings(state: State<'_, AppState>) -> GraphicsSettings {
+    state.graphics.settings()
+}
+
+#[tauri::command(async)]
+fn set_reduce_gpu(state: State<'_, AppState>, enabled: bool) -> Result<GraphicsSettings, String> {
+    state.graphics.set_reduce_gpu(enabled)
+}
+
+/// Start the app again, so that the web view gets its new arguments (#89).
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.request_restart();
 }
 
 // ─── Kit migration ────────────────────────────────────────────────
@@ -1206,10 +1224,13 @@ pub fn run() {
                 harness_approvals,
                 claude_eli5,
                 updates,
+                graphics: GraphicsService::initialize(&app_data_dir),
                 code_index,
                 mcp_registration: McpRegistrationStore::default(),
                 scenes: SceneRunner::new(),
             });
+            // The window comes last: its arguments depend on a setting (#89).
+            graphics::create_main_window(app, &app.state::<AppState>().graphics)?;
 
             Ok(())
         })
@@ -1228,6 +1249,9 @@ pub fn run() {
             set_update_check_on_launch,
             get_claude_eli5_preference,
             set_claude_eli5_preference,
+            get_graphics_settings,
+            set_reduce_gpu,
+            restart_app,
             read_file,
             list_directory,
             parse_markdown,

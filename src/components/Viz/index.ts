@@ -29,6 +29,7 @@ export type { SparklineProps } from "./Sparkline";
 export { TooltipLayer, TooltipRows } from "./Tooltip";
 export type { TooltipRowsProps } from "./Tooltip";
 export { formatCompact, formatInteger, formatPercent } from "./format";
+export { GPU_EVENT, GPU_STORAGE_KEY, gpuReduced, installGpu, setGpuReduced, useGpuReduced } from "./gpu";
 export { MOTION_EVENT, MOTION_STORAGE_KEY, applyMotionAttribute, installMotion, motionEnabled, useMotion } from "./motion";
 export type { Motion } from "./motion";
 export {

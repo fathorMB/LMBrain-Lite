@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
+import { useGpuReduced } from "../Viz/gpu";
 import { useMotion } from "../Viz/motion";
 
 /**
  * Slow-drifting dot grid behind the app. Dots near the cursor brighten to cyan
  * and a diamond connects the nearest ring. It does not move with motion off
- * (the "Background motion" setting, or `prefers-reduced-motion`).
+ * (the "Background motion" setting, or `prefers-reduced-motion`), and it is
+ * not there when the operator reduces the GPU use (#89).
  */
-export function DotGrid({ enabled = true }: { enabled?: boolean }) {
+export function DotGrid() {
+  const enabled = !useGpuReduced();
   const ref = useRef<HTMLCanvasElement | null>(null);
   const reduce = !useMotion().enabled;
 
@@ -36,7 +39,12 @@ export function DotGrid({ enabled = true }: { enabled?: boolean }) {
       mx = -1e4;
       my = -1e4;
     };
-    window.addEventListener("resize", resize);
+    // A new size clears the canvas. Without motion, no frame draws it again.
+    const onResize = () => {
+      resize();
+      if (reduce) draw();
+    };
+    window.addEventListener("resize", onResize);
     window.addEventListener("mousemove", move);
     document.addEventListener("mouseleave", leave);
     resize();
@@ -85,7 +93,7 @@ export function DotGrid({ enabled = true }: { enabled?: boolean }) {
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("mousemove", move);
       document.removeEventListener("mouseleave", leave);
     };

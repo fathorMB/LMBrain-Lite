@@ -103,6 +103,28 @@ fn copy_missing(
     Ok(())
 }
 
+/// Make sure that the kit has each gamedev template before the first write
+/// (#87). A kit that was migrated by hand can be without `profiles/`.
+fn require_templates(kit: &Path, engine: &str) -> Result<(), LiteError> {
+    let gamedev = kit.join(GAMEDEV_PROFILE_DIR);
+    let mut missing = Vec::new();
+    if !gamedev.join("GAMEDEV.md").is_file() {
+        missing.push(format!("{GAMEDEV_PROFILE_DIR}/GAMEDEV.md"));
+    }
+    for folder in ["overlay".to_string(), format!("engines/{engine}")] {
+        if !gamedev.join(&folder).is_dir() {
+            missing.push(format!("{GAMEDEV_PROFILE_DIR}/{folder}/"));
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(LiteError::Invalid(format!(
+        "the kit does not have the gamedev templates {}. Nothing was changed. Ask the operator to complete the kit migration, or copy {KIT_DIR}/profiles/ from the kit of the app, then call the tool again",
+        missing.join(", ")
+    )))
+}
+
 /// Enable gamedev without replacing project material. The bundled profile
 /// templates are already present in the kit after initialization or migration.
 pub fn profile_set_gamedev(
@@ -138,6 +160,7 @@ pub fn profile_set_gamedev(
             "an enabled gamedev profile cannot change engine or focus".into(),
         ));
     }
+    require_templates(&kit, engine)?;
     let profile = KitProfile {
         profile: "gamedev".into(),
         engine: engine.into(),
@@ -146,17 +169,14 @@ pub fn profile_set_gamedev(
     let mut added = Vec::new();
     let gamedev = kit.join(GAMEDEV_PROFILE_DIR);
     let document = gamedev.join("GAMEDEV.md");
-    if document.is_file() && !kit.join("GAMEDEV.md").exists() {
+    if !kit.join("GAMEDEV.md").exists() {
         fs::copy(&document, kit.join("GAMEDEV.md"))?;
         added.push(format!("{KIT_DIR}/GAMEDEV.md"));
     }
     copy_missing(&gamedev.join("overlay"), &kit, &mut added)?;
     // The engine folder mirrors the kit: `skills/` and, for some engines,
     // `templates/`. The kit migration copies the same tree.
-    let engine_dir = gamedev.join("engines").join(engine);
-    if engine_dir.is_dir() {
-        copy_missing(&engine_dir, &kit, &mut added)?;
-    }
+    copy_missing(&gamedev.join("engines").join(engine), &kit, &mut added)?;
     let content = serde_json::to_string_pretty(&profile)
         .map_err(|error| LiteError::Invalid(format!("cannot encode profile: {error}")))?
         + "\n";
@@ -248,6 +268,7 @@ mod tests {
         fs::create_dir_all(engine.join("skills")).unwrap();
         fs::create_dir_all(engine.join("templates")).unwrap();
         fs::create_dir_all(kit.join(GAMEDEV_PROFILE_DIR).join("overlay")).unwrap();
+        fs::write(kit.join(GAMEDEV_PROFILE_DIR).join("GAMEDEV.md"), "game\n").unwrap();
         fs::create_dir_all(kit.join("skills")).unwrap();
         fs::write(kit.join("VERSION"), "1.3.0\n").unwrap();
         fs::write(
@@ -268,6 +289,39 @@ mod tests {
         assert!(baseline["files"]["templates/unreal.gitignore"].is_string());
         assert!(baseline["files"].get("skills/game-harness.md").is_none());
         assert!(baseline["files"].get("skills/deploy.md").is_none());
+    }
+
+    /// #87: each missing template stops the tool before the first write.
+    #[test]
+    fn a_missing_template_stops_the_selection_before_the_first_write() {
+        for missing in ["", "GAMEDEV.md", "overlay", "engines/unity"] {
+            let dir = tempfile::tempdir().unwrap();
+            let kit = dir.path().join(KIT_DIR);
+            let gamedev = kit.join(GAMEDEV_PROFILE_DIR);
+            fs::create_dir_all(gamedev.join("overlay/look")).unwrap();
+            fs::create_dir_all(gamedev.join("engines/unity/skills")).unwrap();
+            fs::write(gamedev.join("GAMEDEV.md"), "game\n").unwrap();
+            fs::write(gamedev.join("overlay/look/shots.json"), "{}\n").unwrap();
+            fs::write(gamedev.join("engines/unity/skills/a.md"), "a\n").unwrap();
+            fs::write(kit.join("LOG.md"), "# Log\n").unwrap();
+            let target = gamedev.join(missing);
+            if target.is_dir() {
+                fs::remove_dir_all(&target).unwrap();
+            } else {
+                fs::remove_file(&target).unwrap();
+            }
+
+            let error = profile_set_gamedev(dir.path(), "unity", vec![], "lead")
+                .unwrap_err()
+                .to_string();
+
+            assert!(error.contains(missing), "{missing}: {error}");
+            assert!(error.contains("kit migration"), "{error}");
+            for path in [PROFILE_FILE, "GAMEDEV.md", "look", "skills"] {
+                assert!(!kit.join(path).exists(), "{missing}: wrote {path}");
+            }
+            assert_eq!(fs::read_to_string(kit.join("LOG.md")).unwrap(), "# Log\n");
+        }
     }
 
     #[test]
