@@ -6,6 +6,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 
 - The kit version matches LMBrain Lite 1.3.1.
 - The manual procedure in `UPGRADING.md` lists `.gitignore` and `profiles/` as kit files. `mcp/README.md` tells when `lite_profile_set` stops (#87).
+- The gamedev conversion and bootstrap prompts name only files that a standard kit has before `lite_profile_set`. They tell the lead to read the engine skills after the call. The conversion accepts each kit from 1.2.0 (#88).
 
 ## 1.3.0 — 2026-12-18
 

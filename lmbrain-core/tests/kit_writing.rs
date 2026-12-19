@@ -55,3 +55,35 @@ fn kit_documents_pass_the_mechanical_writing_checks() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// #88: before the profile change, the gamedev prompts tell the lead to read
+/// only files that a standard kit has.
+#[test]
+fn the_gamedev_prompts_read_only_files_of_a_standard_kit_before_the_profile_change() {
+    for name in [
+        "gamedev-conversion-prompt.md",
+        "gamedev-bootstrap-prompt.md",
+    ] {
+        let text = std::fs::read_to_string(kit().join("templates").join(name)).unwrap();
+        let (before, after) = text.split_once("Call `lite_profile_set`").expect(name);
+        let mut checked = 0;
+        for line in before
+            .lines()
+            .filter(|line| line.to_lowercase().contains("read "))
+        {
+            for path in line
+                .split('`')
+                .skip(1)
+                .step_by(2)
+                .filter_map(|path| path.strip_prefix(".lmbrain-lite/"))
+            {
+                assert!(kit().join(path).exists(), "{name} reads {path}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 3, "{name}");
+        assert!(!before.contains("PROFILE.json"), "{name}");
+        assert!(!before.contains("engine skills"), "{name}");
+        assert!(after.contains("read the new engine skills"), "{name}");
+    }
+}

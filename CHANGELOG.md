@@ -6,6 +6,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 
 - The app, the sidecar, and the kit use version 1.3.1.
 - **Kit migration prompt.** The prompt lists the files of the migration preview, with `profiles/` and `.gitignore`. `lite_profile_set` stops before the first write when a gamedev template is missing (#87).
+- **Gamedev prompts.** The conversion and bootstrap prompts name only files that the kit has at that step. The conversion accepts each kit from 1.2.0 (#88).
 
 ## 1.3.0 — 2026-12-18
 
