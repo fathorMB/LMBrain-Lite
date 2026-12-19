@@ -1,9 +1,9 @@
 # Bootstrap prompt for a game project
 
-Use this prompt after the repository and the operator confirm that the project is a game. Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and the engine skills first.
+Use this prompt after the repository and the operator confirm that the project is a game. Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and `.lmbrain-lite/profiles/gamedev/GAMEDEV.md` first.
 
 1. Ask the operator for the game premise, player experience, visual target, engine and reference machine. Ask for reference pictures for `.lmbrain-lite/look/references/`.
-2. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot`, `unreal` or `custom`. The tool adds missing profile files and does not replace project material.
+2. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot`, `unreal` or `custom`. The tool adds missing profile files and does not replace project material. Then read the new engine skills in `.lmbrain-lite/skills/`.
 3. Write the confirmed decisions in `.lmbrain-lite/knowledge/game-design.md` and the visual target in `.lmbrain-lite/look/ART-DIRECTION.md`. Mark proposals that need an operator decision.
 4. Write the first shot list in `.lmbrain-lite/look/shots.json`. Include the camera poses, fixed resolution and deterministic seed for repeatable captures.
 5. Write the test scene and launch command in `.lmbrain-lite/scenes.md`. Write the reference machine and performance limits in `.lmbrain-lite/budgets.json`.

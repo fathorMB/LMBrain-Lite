@@ -4,15 +4,15 @@ You are the Project Lead. Convert the standard kit of this project to the gamede
 
 Project path: {{PROJECT_PATH}}
 
-The project kit must be version 1.2.0 before you start. If it is older, stop and ask the operator to migrate the kit first.
+The project kit must be version 1.2.0 or later before you start. If it is older, stop and ask the operator to migrate the kit first.
 
-Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and `.lmbrain-lite/GAMEDEV.md` before you change project material.
+Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and `.lmbrain-lite/profiles/gamedev/GAMEDEV.md` before you change project material.
 
 1. Check the git state. Work on a clean tree or a dedicated branch.
-2. Call `lite_digest` and read `PROFILE.json`. Stop if the profile is not `standard`.
+2. Call `lite_digest`. It gives the profile. Stop if the profile is not `standard`.
 3. Read the game material in `knowledge/`, `docs/`, `Artifacts/`, capture scripts, test scenes and custom metrics.
 4. Ask the operator which engine the project uses if the repository does not show it.
-5. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot`, `unreal` or `custom`.
+5. Call `lite_profile_set` with `profile: gamedev` and engine `unity`, `godot`, `unreal` or `custom`. Then read the new engine skills in `.lmbrain-lite/skills/`.
 6. Move or summarize game design material in `.lmbrain-lite/knowledge/game-design.md`. Keep links to the source pages.
 7. Move or summarize art material in `.lmbrain-lite/look/ART-DIRECTION.md`. Keep links to the source pages.
 8. Propose reference pictures for `.lmbrain-lite/look/references/`. Ask the operator to confirm each reference before you copy it.

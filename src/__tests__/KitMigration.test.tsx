@@ -158,6 +158,7 @@ describe("gamedev conversion prompt", () => {
     const prompt = buildGamedevConversionPrompt("E:/Git/Game");
     expect(prompt).toContain("Project path: E:/Git/Game");
     expect(prompt).not.toContain("{{PROJECT_PATH}}");
+    expect(prompt).toContain("version 1.2.0 or later");
     for (const text of [
       "lite_profile_set",
       "knowledge/game-design.md",
