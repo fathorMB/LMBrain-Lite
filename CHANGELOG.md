@@ -2,6 +2,19 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.4.0 — 2026-12-21
+
+- The app, the sidecar, and the kit use version 1.4.0.
+- **LAN peering.** Two or more computers with the same project open find each other with mDNS and pair one time with a PIN. Each app reads a signed snapshot of each peer every 10 seconds: the active tasks, the claims, the plan, the notices, the note, the dirty paths and the health of `main`. Different projects exchange nothing, and peering is off by default (#97, #98).
+- **Peers for the agents.** `lite_digest` has a `peering` section. `lite_claim` and `lite_release` tell the peers which task you work on or will do next, with the paths of files that git cannot merge. `lite_notice` sends `heads-up`, `main-broken` and `main-fixed`. Each tool result carries the new `peer_alerts` of the session. `AGENT.md` has the *Peers* directive (#99, #100, #101).
+- **Peers in the app.** Settings has a Peering tab: the view of origin, LAN peering, the computers in the LAN and the pairing. Pulse has a Peers card with the peers, the alerts and your claims (#102).
+- **View of origin.** The app fetches origin every 120 seconds and reads the milestone files on the upstream branch. A blocked task can wait for other tasks (`waits_for`), and `dependency-ready` tells when such a task is done and pushed. `behind-origin` tells when missing commits change your work (#95, #96).
+- **One branch, two computers.** The log records the machine of the actor (`lead@studio`), and Insights splits the activity by machine (#91). New ids go above the ids of origin and the peers; `lite_task_renumber` repairs a duplicate (#92). `LOG.md` merges without conflicts, and the local `ROADMAP.md` stays at a merge; `lite_roadmap_regenerate` writes it again (#93). A log correction keeps its line after a merge (#94).
+- **Assets without a mesh.** `lite_perf_budget_set` with `mesh: false` declares an asset class with no triangle budget, and `lite_asset_set` accepts it (#103).
+- **Reference machine.** `lite_perf_reference_set` sets the reference machine with a reason and a history entry (#104).
+- **Writing checks.** A participle before a noun, as in "Its types are closed forest", no longer raises a passive-voice warning (#105).
+- **Look reviews.** `lite_look_review` accepts paths from `.lmbrain-lite/` and from the project root, and records the second form (#106).
+
 ## 1.3.1 — 2026-12-19
 
 - The app, the sidecar, and the kit use version 1.3.1.

@@ -1,6 +1,6 @@
 # LMBrain Lite — LAN peering of instances (specification)
 
-Status: draft for review. Target release: 1.4.0 ([milestone](https://github.com/fathorMB/LMBrain-Lite/milestone/10)).
+Status: implemented in 1.4.0. Section 13 lists the differences from the first draft. Release: 1.4.0 ([milestone](https://github.com/fathorMB/LMBrain-Lite/milestone/10)).
 
 | Phase | Issues |
 | --- | --- |
@@ -85,9 +85,9 @@ A short race is still possible, because two agents can create an ID in the same 
 
 Detection (all phases):
 
-- A new diagnostic, `duplicate-task-id`, reports a milestone file that has two tasks with the same `T-NN`.
-- A new diagnostic, `duplicate-milestone-id`, reports two milestone files with the same `id` in the frontmatter.
-- A new tool, `lite_task_renumber`, gives a new ID to one of the two tasks. It also changes the references to the old ID in `waits_for` and writes a log line.
+- The diagnostic `task-id-duplicate` (it existed before 1.4.0) reports a milestone file that has two tasks with the same `T-NN`. It now names `lite_task_renumber`.
+- A new diagnostic, `milestone-id-duplicate`, reports two milestone files with the same number, for example `M-7.md` and `M-07.md`.
+- A new tool, `lite_task_renumber`, gives a new ID to one of the two tasks and writes a log line. References in `waits_for` keep the task that keeps the ID.
 
 ### 5.4 Merges of `LOG.md` and `ROADMAP.md`
 
@@ -325,3 +325,16 @@ A new directive, *Peers*. It applies only when `lite_digest` shows `peering.stat
 - Alert cursor: each session gets each alert one time.
 - `union` merge of `LOG.md`, then a correction with the old `seq`.
 - Duplicate task IDs after a merge, then `lite_task_renumber`.
+
+## 13. Differences from the first draft
+
+The implementation changed these points. The text above shows the first draft where it is not changed here.
+
+- **No event endpoint.** The server has `GET /v1/hello`, `POST /v1/pair/start`, `POST /v1/pair/confirm` and `GET /v1/snapshot`. A peer push is visible in the snapshot: `git.upstream_commit` changes, and the reader then fetches at once. A done task is visible in `task_states`. Thus `events.jsonl` does not exist.
+- **Pairing.** The two apps make ephemeral X25519 keys. The shared key is the SHA-256 of the Diffie-Hellman secret, the PIN and the two public keys. Each side proves the key with an HMAC. A wrong PIN three times stops the pairing.
+- **Snapshot fields.** The snapshot also has `task_states` (all tasks of the checkout) and `git.upstream_commit`.
+- **Alert cursor.** The sidecar keeps the ids of the alerts that it gave to the session. Each alert has a stable id.
+- **Claims.** A claim belongs to the process of its sidecar. It ends when the presence file of that sidecar is gone, or when the sidecar makes no call for 30 minutes.
+- **Events to the page.** The app sends `peering-changed` only when a snapshot changes, not at each read. The Pulse card reads only the `peering` section with `get_peering_digest`.
+- **Settings.** The view of origin and LAN peering are two cards on the Peering tab. The view of origin is on by default and needs no peer.
+

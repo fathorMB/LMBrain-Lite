@@ -7,6 +7,8 @@ LMBrain Lite is a local-first desktop workspace for software projects run by **o
 
 The app starts no agent. You start **Claude Code** or **Codex** in your own terminal. The app registers the `lite_*` tools for both: in `.mcp.json` for Claude Code, and in `.codex/config.toml` for Codex. The lead can give the simpler tasks to a less powerful model of its own host.
 
+Do you work on one project with two or more computers? Each computer runs its own lead. With **LAN peering** (Settings → Peering, off by default), the apps on the same project find each other, and each agent learns what the other agents do, what they plan, and when a task that it waits for is pushed. GitHub stays the source of truth.
+
 It is the slim sibling of [LMBrain](https://github.com/fathorMB/LMBrain): no specs, reviews, debts, decisions, or agent profiles. Work management stops at the roadmap. Milestones hold tasks with checkboxes; an append-only log records what the agent did; the operator keeps one control: approving milestones.
 
 [Download the latest release](https://github.com/fathorMB/LMBrain-Lite/releases/latest) · [Changelog](CHANGELOG.md) · [Blueprint](docs/blueprint.md)
@@ -68,4 +70,4 @@ cargo test -p lmbrain --test export_types -- --ignored
 
 ## MCP tools
 
-`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_memory_list`, `lite_memory_get`, `lite_memory_remember`, `lite_memory_archive`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_log`, `lite_note_set`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.
+`lite_digest` (read first), `lite_roadmap`, `lite_log_read`, `lite_memory_list`, `lite_memory_get`, `lite_memory_remember`, `lite_memory_archive`, `lite_milestone_create`, `lite_milestone_status`, `lite_milestones_reorder`, `lite_task_add`, `lite_task_set`, `lite_task_renumber`, `lite_roadmap_regenerate`, `lite_log`, `lite_note_set`, `lite_claim`, `lite_release`, `lite_notice`, plus `dream_capture`, `lmbrain_feedback_*`, and `harness_*`. See `kit/.lmbrain-lite/mcp/README.md`.

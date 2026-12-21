@@ -20,6 +20,10 @@ Keep captures of a milestone in `look/captures/M-NN/`. Git ignores these capture
 
 ## Work rules
 
+The paths in this file start at `.lmbrain-lite/`. The tools accept them, and also paths from the project root.
+
+When two computers work on the game (see *Peers* in `AGENT.md`), claim scenes, prefabs and assets with `paths` in `lite_claim`. Git cannot merge two changes of one scene.
+
 Read the game design and art direction before a visual task. Use the shot list instead of choosing only convenient views. Record what you did not verify. Keep project-specific procedures in `skills/` and new visual defect classes in `look/checklist.md`.
 
 The selected engine provides `capture-<engine>`, `game-harness`, `engine-hygiene`, `asset-intake`, `perf-measure` and `spatial-sanity` skills. The launch command in `scenes.md` is the entry point for the harness and the checks. Use the Unity, Godot or Unreal MCP server when the host provides it. A custom engine needs an MCP or CLI controller.

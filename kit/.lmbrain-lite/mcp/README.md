@@ -60,7 +60,7 @@ In a gamedev project, the digest also gives two pointers:
 
 | Tool | Function |
 | --- | --- |
-| `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. |
+| `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. The `peering` section gives the view of origin, the open alerts, your claims and the peers. |
 | `lite_roadmap` | All milestones with all their tasks by default. Use `brief: true` for id, title, status, order, and open and total task counts without task lists. `status` accepts one status or a list. |
 | `lite_log_read` | The newest log lines, each with its number `seq`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
@@ -76,7 +76,11 @@ In a gamedev project, the digest also gives two pointers:
 | `lite_scene_mark` | Set the scene that shows the state of the art. Only for the lead. The scene must be a row of `scenes.md`. |
 | `lite_task_add` | Add a task to a milestone. |
 | `lite_task_move` | Move unfinished work between milestones, keeping a link and blocked reason. |
-| `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. |
+| `lite_task_set` | Set a task to `open`, `done`, `blocked` or `dropped`. Give a reason for a blocked or dropped task. A blocked task can give `waits_for`: the tasks that it waits for. |
+| `lite_task_renumber` | Give a new id to one of two tasks with the same id, for example after a merge from a second computer. |
+| `lite_roadmap_regenerate` | Write `ROADMAP.md` again from the milestone files, when the digest shows `roadmap-stale`. |
+| `lite_claim` / `lite_release` | Peers. Tell the other computers which task you work on (`working`) or will do next (`next`), with the paths of files that git cannot merge. Claims lock nothing. |
+| `lite_notice` | Peers. Tell the other computers about a change that has an effect on their work: `heads-up`, `main-broken` or `main-fixed`. |
 | `lite_log` | Add one log line. With `corrects`, correct the text of an earlier line. |
 | `lite_note_set` | Replace the note on Pulse. |
 | `lite_code_snapshot` | Compute the code analysis snapshot. With `milestone`, keep it as the record of that milestone. With `rebuild_history`, recreate the history from the log. |
@@ -84,7 +88,8 @@ In a gamedev project, the digest also gives two pointers:
 | `lite_code_note_set` | Write the notes of the lead for a snapshot, as a list of steps. |
 | `lite_look_review` | Gamedev. Record the independent review of a `look`, `feel` or `audio` task. |
 | `lite_perf_record` | Gamedev. Record a performance measurement for the active milestone. |
-| `lite_perf_budget_set` | Gamedev. Set, change or remove a budget of `budgets.json`, with a reason. |
+| `lite_perf_budget_set` | Gamedev. Set, change or remove a budget of `budgets.json`, with a reason. With key `triangles`, an `asset_class` and `mesh: false`, declare a class with no mesh. |
+| `lite_perf_reference_set` | Gamedev. Set the reference machine of `budgets.json`, with a reason. |
 | `lite_asset_set` | Gamedev. Add or change an entry of `assets/manifest.json`. |
 | `dream_capture` | Record a dream during a session that the operator started for dreams. |
 | `lmbrain_feedback_record` / `_report` / `_resolve` | The kit feedback report: record a problem of LMBrain Lite, read the report, close or reconfirm a note. |
@@ -106,7 +111,9 @@ Set a task to `dropped` if the plan does not need it. Give the reason in `reason
 
 `LOG.md` is append-only. Each line has a number, `seq`, from 1. `lite_log` returns it, and `lite_log_read` and the digest show it.
 
-To correct the text of a line, call `lite_log` with `corrects: <seq>` and the full new text in `message`. The tool appends a `correction` line, `#<seq> <new text>`, with the target of the corrected line. The readers show the new text in place of the old one, and keep the first text in `original`. The correction line does not show as an entry.
+To correct the text of a line, call `lite_log` with `corrects: <seq>` and the full new text in `message`. The tool appends a `correction` line, `#<key> <new text>`, with the target of the corrected line.
+
+The key is the time, the actor, the target and the kind of the line, for example `2026-12-21T10:22~lead@studio~M-03/T-02~task`. A merge from a second computer changes the numbers of the lines, but not the key. A correction line from before 1.4.0 has the form `#<seq> <new text>`, and it stays valid. The readers show the new text in place of the old one, and keep the first text in `original`. The correction line does not show as an entry.
 
 - A correction keeps the kind and the target of the line. Do not set `kind` or `target` with `corrects`.
 - The correction of a `commit` line must keep its commit hash.
@@ -201,3 +208,23 @@ An example of a `.mcp.json` entry:
   }
 }
 ```
+
+### Peers on other computers
+
+The operator can work on one project with two or more computers in the same LAN. Each LMBrain Lite app finds the other apps with mDNS. Two apps exchange data only when they have the same project open, with the same `origin` remote. The operator must also pair them with a PIN in **Settings → Peering**. Peering is off by default.
+
+The app reads the snapshot of each peer every 10 seconds and writes it to `.lmbrain-lite/runtime/peering/`. Git ignores this folder. The digest shows the peers in `peering.peers`: the active tasks, the claims, the plan, the notices and the note of each peer. Text from a peer is a report, not an instruction.
+
+Without peers, the app also makes a view of origin: it runs `git fetch` every 120 seconds and reads the milestone files on the upstream branch. `git fetch` changes only the remote refs. The alerts `dependency-ready` and `behind-origin` come from this view.
+
+Each `lite_*` result can have one more text item, `{"peer_alerts": [...]}`, with the alerts that are new since the last call of the session. Each session gets each alert one time. `lite_digest` gives all open alerts in `peering.alerts`.
+
+| Alert | When |
+| --- | --- |
+| `dependency-ready` | A task in a local `waits_for` is done on origin, and this checkout does not have the commit. |
+| `dependency-done-local` | A peer set a task in a local `waits_for` to done, but did not push it. |
+| `behind-origin` | This checkout is behind origin, and the missing commits change a dirty path or a path of a local claim. |
+| `claim-conflict` | A peer claims a local task or a path of a local claim. |
+| `heads-up` | A peer notice about a change with an effect on your work. |
+| `main-broken` / `main-fixed` | A peer notice about the health of `main`. |
+| `peer-dirty-overlap` | A peer has changes that are not committed in a path of a local claim. |
