@@ -103,6 +103,16 @@ pub fn request_message(method: &str, path: &str, time: u64, nonce: &str, body: &
     )
 }
 
+/// The commitment of a public key: the initiator sends it before the key.
+/// Thus neither side can choose its key after it sees the key of the other
+/// side, and nobody can search for keys that give a wanted verification code.
+pub fn commitment(public_hex: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"lmbrain-lite-commit-v1");
+    hasher.update(public_hex.as_bytes());
+    to_hex(&hasher.finalize())
+}
+
 /// A random nonce of 16 bytes, as hex.
 pub fn new_nonce() -> String {
     let mut bytes = [0u8; 16];

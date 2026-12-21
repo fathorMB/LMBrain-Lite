@@ -513,6 +513,10 @@ export async function acceptPeerRequest(): Promise<PeeringStatus> {
   return invoke("accept_peer_request");
 }
 
+export async function declinePeerRequest(): Promise<PeeringStatus> {
+  return invoke("decline_peer_request");
+}
+
 export async function cancelPeerPairing(): Promise<PeeringStatus> {
   return invoke("cancel_peer_pairing");
 }

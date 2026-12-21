@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use super::{
     crypto, PeeringService, PendingResponder, LOCKOUT_FAILURES, LOCKOUT_SECS, NONCE_MEMORY_SECS,
-    PIN_ATTEMPTS, PIN_LIFETIME_SECS,
+    PIN_ATTEMPTS, PIN_LIFETIME_SECS, STARTS_PER_ADDRESS, START_WINDOW_SECS,
 };
 
 /// The largest request body that the server reads.
@@ -68,12 +68,13 @@ pub(crate) struct Call<'a> {
     pub path: &'a str,
     pub header: &'a dyn Fn(&str) -> Option<String>,
     pub body: &'a [u8],
+    /// The address of the caller.
+    pub remote: Option<IpAddr>,
 }
 
 pub(crate) fn respond(service: &PeeringService, mut request: tiny_http::Request) {
-    let private = request
-        .remote_addr()
-        .is_some_and(|address| is_private_address(address.ip()));
+    let remote = request.remote_addr().map(|address| address.ip());
+    let private = remote.is_some_and(is_private_address);
     let answer = if !private {
         Answer::text(403, "Only private addresses can connect.")
     } else {
@@ -105,6 +106,7 @@ pub(crate) fn respond(service: &PeeringService, mut request: tiny_http::Request)
                 path: &path,
                 header: &header,
                 body: &body,
+                remote,
             },
         )
     };
@@ -160,7 +162,8 @@ pub(crate) fn handle(service: &PeeringService, call: &Call<'_>) -> Answer {
                 }),
             )
         }
-        ("POST", "/v1/pair/start") => pair_start(service, call.body),
+        ("POST", "/v1/pair/start") => pair_start(service, call),
+        ("POST", "/v1/pair/reveal") => pair_reveal(service, call.body),
         ("POST", "/v1/pair/confirm") => pair_confirm(service, call.body),
         ("GET", "/v1/snapshot") => snapshot(service, call),
         _ => Answer::text(404, "Not found."),
@@ -170,11 +173,12 @@ pub(crate) fn handle(service: &PeeringService, call: &Call<'_>) -> Answer {
 #[derive(Deserialize)]
 struct PairStart {
     machine: String,
-    public: String,
+    /// The hash of the public key of the initiator.
+    commitment: String,
 }
 
-fn pair_start(service: &PeeringService, body: &[u8]) -> Answer {
-    let Ok(start) = serde_json::from_slice::<PairStart>(body) else {
+fn pair_start(service: &PeeringService, call: &Call<'_>) -> Answer {
+    let Ok(start) = serde_json::from_slice::<PairStart>(call.body) else {
         return Answer::text(400, "The request is not valid.");
     };
     let Some(machine) = lmbrain_core::machine::normalize_machine_name(&start.machine) else {
@@ -208,34 +212,96 @@ fn pair_start(service: &PeeringService, body: &[u8]) -> Answer {
             ),
         );
     }
+    if start.commitment.len() != 64 || !start.commitment.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Answer::text(400, "The commitment is not valid.");
+    }
+    // Each start gives a new verification code. A limit for each address
+    // stops a search for a code that agrees with a different screen.
+    if let Some(address) = call.remote {
+        let mut starts = service.inner.starts.lock().unwrap();
+        let recent = starts.entry(address).or_default();
+        recent.retain(|at| now.saturating_sub(*at) < START_WINDOW_SECS);
+        if recent.len() >= STARTS_PER_ADDRESS {
+            return Answer::text(429, "Too many pairing requests. Try again later.");
+        }
+        recent.push(now);
+    }
     {
-        // Only a request that the operator did not accept yet can be replaced,
-        // and only by the same computer.
+        // A request that waits is never replaced: it expires, or the operator
+        // declines it.
         let current = service.inner.responder.lock().unwrap();
-        if current.as_ref().is_some_and(|pending| {
-            pending.expires > now && (pending.machine != machine || pending.accepted)
-        }) {
-            return Answer::text(409, "A different pairing waits on this computer.");
+        if current
+            .as_ref()
+            .is_some_and(|pending| pending.expires > now)
+        {
+            return Answer::text(
+                409,
+                "A different pairing waits on this computer. Decline it there, or wait two minutes.",
+            );
         }
     }
     let (secret, responder_public) = crypto::new_key_pair();
-    let shared = match crypto::agree(secret, &start.public) {
-        Ok(shared) => shared,
-        Err(error) => return Answer::text(400, &error),
-    };
     *service.inner.responder.lock().unwrap() = Some(PendingResponder {
         machine,
         pin: crypto::new_pin(),
-        check: crypto::check_code(&shared, &start.public, &responder_public),
+        commitment: start.commitment.to_ascii_lowercase(),
+        secret: Some(secret),
+        revealed: false,
+        check: String::new(),
         accepted: false,
         expires: now + PIN_LIFETIME_SECS,
         attempts: 0,
-        shared,
-        initiator_public: start.public,
+        shared: [0; 32],
+        initiator_public: String::new(),
         responder_public: responder_public.clone(),
     });
-    service.emit();
     Answer::json(200, serde_json::json!({ "public": responder_public }))
+}
+
+#[derive(Deserialize)]
+struct PairReveal {
+    machine: String,
+    public: String,
+}
+
+/// The initiator sends its public key after it received the key of this
+/// side. The key must agree with the commitment of `pair/start`.
+fn pair_reveal(service: &PeeringService, body: &[u8]) -> Answer {
+    let Ok(reveal) = serde_json::from_slice::<PairReveal>(body) else {
+        return Answer::text(400, "The request is not valid.");
+    };
+    let mut slot = service.inner.responder.lock().unwrap();
+    let Some(pending) = slot.as_mut().filter(|pending| pending.expires > now_secs()) else {
+        return Answer::text(409, "No pairing waits on this computer.");
+    };
+    if lmbrain_core::machine::normalize_machine_name(&reveal.machine).as_deref()
+        != Some(pending.machine.as_str())
+        || pending.revealed
+    {
+        return Answer::text(409, "A different computer started this pairing.");
+    }
+    if crypto::commitment(&reveal.public) != pending.commitment {
+        *slot = None;
+        return Answer::text(403, "The key does not agree with the commitment.");
+    }
+    let Some(secret) = pending.secret.take() else {
+        return Answer::text(409, "The pairing has no key.");
+    };
+    let shared = match crypto::agree(secret, &reveal.public) {
+        Ok(shared) => shared,
+        Err(error) => {
+            *slot = None;
+            return Answer::text(400, &error);
+        }
+    };
+    pending.check = crypto::check_code(&shared, &reveal.public, &pending.responder_public);
+    pending.shared = shared;
+    pending.initiator_public = reveal.public;
+    pending.revealed = true;
+    drop(slot);
+    // Only now does the operator see the request.
+    service.emit();
+    Answer::json(200, serde_json::json!({ "revealed": true }))
 }
 
 #[derive(Deserialize)]
@@ -264,7 +330,7 @@ fn pair_confirm(service: &PeeringService, body: &[u8]) -> Answer {
     {
         return Answer::text(409, "A different computer started this pairing.");
     }
-    if !pending.accepted {
+    if !pending.revealed || !pending.accepted {
         return Answer::text(
             428,
             "Accept the pairing on the other computer first. Then type the PIN that it shows.",

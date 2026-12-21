@@ -5,6 +5,7 @@ import {
   acceptPeerRequest,
   cancelPeerPairing,
   confirmPeerPairing,
+  declinePeerRequest,
   getPeeringStatus,
   refreshOriginNow,
   removePeerPairing,
@@ -209,7 +210,7 @@ function PairingSection({ status, run }: { status: PeeringStatus; run: (action: 
                 <button type="button" className="lt-btn lt-btn--primary" onClick={() => void run(acceptPeerRequest, false)}>
                   Accept and show the PIN
                 </button>
-                <button type="button" className="lt-btn lt-btn--ghost" onClick={() => void run(cancelPeerPairing, false)}>
+                <button type="button" className="lt-btn lt-btn--ghost" onClick={() => void run(declinePeerRequest, false)}>
                   Decline
                 </button>
               </div>

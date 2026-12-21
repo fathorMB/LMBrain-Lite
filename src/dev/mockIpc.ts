@@ -418,7 +418,7 @@ export function installMockIpc() {
         return { ...status, settings: { ...status.settings, ...(a.patch as object) } };
       }
       case "start_peer_pairing": return { ...peeringStatusFixture(), pairing: { machine: String(a.machine), check: "482 913" } };
-      case "accept_peer_request": return peeringStatusFixture();
+      case "accept_peer_request": case "decline_peer_request": return peeringStatusFixture();
       case "confirm_peer_pairing": {
         if (String(a.pin) !== "123456") throw new Error("The PIN is not correct.");
         return peeringStatusFixture();
