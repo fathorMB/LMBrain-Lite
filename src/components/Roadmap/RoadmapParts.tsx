@@ -247,7 +247,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
                   ) : (
                     <ul>
                       {group.tasks.map((task) => (
-                        <FlowTask key={task.id} milestone={m.id} id={task.id} title={task.title} reason={task.reason} changed={changes.get(task.id) ?? null} />
+                        <FlowTask key={task.id} milestone={m.id} id={task.id} title={task.title} reason={task.reason} waitsFor={task.waits_for ?? []} changed={changes.get(task.id) ?? null} />
                       ))}
                     </ul>
                   )}
@@ -263,7 +263,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
   );
 }
 
-function FlowTask({ milestone, id, title, reason, changed }: { milestone: string; id: string; title: string; reason: string | null; changed: string | null }): ReactNode {
+function FlowTask({ milestone, id, title, reason, waitsFor = [], changed }: { milestone: string; id: string; title: string; reason: string | null; waitsFor?: string[]; changed: string | null }): ReactNode {
   return (
     <li className="lt-flow-task" data-task={`${milestone}/${id}`}>
       <span className="lt-mono lt-flow-id">{id}</span>
@@ -276,6 +276,7 @@ function FlowTask({ milestone, id, title, reason, changed }: { milestone: string
         <span />
       )}
       {reason && <span className="lt-flow-reason">{reason}</span>}
+      {waitsFor.length > 0 && <span className="lt-flow-reason lt-mono">waits for {waitsFor.join(", ")}</span>}
     </li>
   );
 }

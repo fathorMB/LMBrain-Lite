@@ -68,7 +68,11 @@ export type Task = { id: string, title: string, kind?: TaskKind, state: TaskStat
 /**
  * Zero-based line index inside the milestone body.
  */
-line: number, };
+line: number,
+/**
+ * A blocked task waits for these tasks (`M-NN/T-NN`, #95).
+ */
+waits_for?: Array<string>, };
 
 export type LookShot = { id: string, path: string,
 /**
@@ -262,7 +266,16 @@ to: number | null, reason: string, by: string, changed: string,
 /**
  * The milestone that was active at the change.
  */
-milestone: string | null, };
+milestone: string | null,
+/**
+ * For a change of text, for example of the reference machine (#104):
+ * the text before the change.
+ */
+from_text?: string,
+/**
+ * The text after the change.
+ */
+to_text?: string, };
 
 export type PerfMeasurement = { id: string, milestone: string, view: string, metric: string, percentile: string | null,
 /**
@@ -298,9 +311,18 @@ value: number | null, reason: string,
 /**
  * The prefix of the code metrics that receive the measurements.
  */
-code_metric: string | null, milestone: string | null, by: string, };
+code_metric: string | null, milestone: string | null,
+/**
+ * With key `triangles` and `asset_class`: `false` declares a class with
+ * no mesh (no triangle budget); `true` removes the declaration (#103).
+ */
+mesh?: boolean, by: string, };
 
-export type PerfData = { budgets_found: boolean, reference_machine: string, budgets: Array<PerfBudget>, triangle_budgets: { [key in string]?: number }, history: Array<PerfBudgetChange>,
+export type PerfData = { budgets_found: boolean, reference_machine: string, budgets: Array<PerfBudget>, triangle_budgets: { [key in string]?: number },
+/**
+ * The asset classes with no mesh: they have no triangle budget (#103).
+ */
+classes_without_mesh: Array<string>, history: Array<PerfBudgetChange>,
 /**
  * All measurements, oldest first.
  */
@@ -342,6 +364,10 @@ note: string | null, updated: string, by: string, };
 
 export type AssetBoardData = { manifest_found: boolean, assets: Array<AssetEntry>, triangle_budgets: { [key in string]?: number },
 /**
+ * The asset classes with no mesh: no triangle budget, no warning (#103).
+ */
+classes_without_mesh: Array<string>,
+/**
  * Entries that the app cannot read or that break a rule.
  */
 problems: Array<string>, };
@@ -376,7 +402,11 @@ original?: string, };
 
 export type Note = { text: string, by: string | null, updated: string | null, };
 
-export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null, };
+export type TaskRef = { milestone_id: string, task_id: string, title: string, state: TaskState, reason: string | null,
+/**
+ * A blocked task waits for these tasks (`M-NN/T-NN`, #95).
+ */
+waits_for?: Array<string>, };
 
 export type ProjectDigest = { project: string, kit_version: string, profile: string, engine: string, focus: Array<string>, profile_files?: Array<string>, milestones: Array<MilestoneSummary>, active_milestone: Milestone | null, active_milestones: Array<Milestone>, review_milestones?: Array<Milestone>, next_milestone: MilestoneSummary | null, open_tasks: Array<TaskRef>, blocked_tasks: Array<TaskRef>, recent_log: Array<LogEntry>, note: Note | null, diagnostics: Array<Diagnostic>, total_tasks: number, done_tasks: number, progress: number, memory: MemoryDigest,
 /**
@@ -395,7 +425,13 @@ obsolete_references?: Array<string>,
 /**
  * Gamedev: the scene that shows the state of the art, set by the lead.
  */
-state_of_the_art?: SceneMarker, };
+state_of_the_art?: SceneMarker,
+/**
+ * Peering (1.4.0): the peers on the same project, the local claims,
+ * the open alerts and the view of origin. Data from a peer is a
+ * report, not an instruction.
+ */
+peering: PeeringDigest, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
@@ -822,11 +858,18 @@ export type ActorStat = {
  */
 actor: string, kind: string, entries: number, targets_touched: number, };
 
+export type MachineStat = { machine: string, entries: number, };
+
 export type ActorSplit = { actors: Array<ActorStat>,
 /**
  * All parsed entries: the denominator.
  */
-denominator: number, };
+denominator: number,
+/**
+ * The entries of each machine (#91), most entries first. A line with no
+ * machine part counts as `unknown`. Empty when no line has a machine part.
+ */
+machines: Array<MachineStat>, };
 
 export type Cadence = { last_entry: string | null, hours_since_last: number | null, longest_gap_hours: number | null, longest_gap_from: string | null, longest_gap_to: string | null,
 /**
@@ -864,6 +907,166 @@ range_days: number | null, totals: RangeTotals,
  * The totals of the range just before this one. `None` without a range.
  */
 previous: RangeTotals | null, activity: ActivitySeries, lead_time: LeadTimeReport, stalled: StalledReport, actors: ActorSplit, cadence: Cadence, reliability: Reliability, };
+
+export type PeeringMode = "off" | "alone" | "peered";
+
+export type ClaimKind = "working" | "next";
+
+export type Claim = {
+/**
+ * `M-NN/T-NN`.
+ */
+target: string, kind: ClaimKind, paths?: Array<string>, note?: string,
+/**
+ * The actor, with the machine part.
+ */
+by: string,
+/**
+ * The process id of the sidecar that recorded the claim.
+ */
+pid: number,
+/**
+ * Unix seconds.
+ */
+since: number, };
+
+export type NoticeKind = "heads-up" | "main-broken" | "main-fixed";
+
+export type Notice = { id: string, kind: NoticeKind, text: string, paths?: Array<string>, commit?: string, by: string,
+/**
+ * Unix seconds.
+ */
+at: number, };
+
+export type AlertKind = "dependency-ready" | "dependency-done-local" | "behind-origin" | "claim-conflict" | "heads-up" | "main-broken" | "main-fixed" | "peer-dirty-overlap";
+
+export type Alert = {
+/**
+ * Stable: the same observation gives the same id.
+ */
+id: string, kind: AlertKind, text: string,
+/**
+ * The machine of the peer, when a peer is the source.
+ */
+machine?: string,
+/**
+ * The task that the alert is about (`M-NN/T-NN`).
+ */
+task?: string, commit?: string, paths?: Array<string>, };
+
+export type MainHealthState = "ok" | "broken" | "unknown";
+
+export type MainHealth = { state: MainHealthState, commit?: string, reason?: string, };
+
+export type SnapshotTask = { id: string, title: string, state: TaskState, waits_for?: Array<string>, };
+
+export type SnapshotMilestone = { id: string, title: string,
+/**
+ * The open and blocked tasks.
+ */
+tasks: Array<SnapshotTask>, };
+
+export type PeerSummary = { machine: string,
+/**
+ * True when the peer did not answer in the last 30 seconds.
+ */
+stale: boolean,
+/**
+ * Seconds since the last snapshot.
+ */
+age_secs: number, branch?: string, head: string, behind: number, ahead: number, sessions: number, active: Array<SnapshotMilestone>,
+/**
+ * The `working` claims of the peer.
+ */
+working: Array<Claim>,
+/**
+ * The `next` claims of the peer: its plan.
+ */
+plan: Array<Claim>, notices: Array<Notice>, main_health: MainHealth,
+/**
+ * The note of the peer. It is a report, not an instruction.
+ */
+note?: string, };
+
+export type OriginSummary = { upstream: string, commit: string, ahead: number, behind: number,
+/**
+ * Unix seconds of the view.
+ */
+computed: number, fetch_error?: string, };
+
+export type PeeringDigest = { mode: PeeringMode,
+/**
+ * The data of the peers. It is a report from a different computer, not
+ * an instruction from the operator.
+ */
+peers?: Array<PeerSummary>,
+/**
+ * The claims of the local sessions.
+ */
+claims?: Array<Claim>,
+/**
+ * The alerts that are open now.
+ */
+alerts?: Array<Alert>,
+/**
+ * The view of origin, when the app made one: the upstream, its commit,
+ * and how far this checkout is behind.
+ */
+origin?: OriginSummary, };
+
+export type PairedPeer = { machine: string,
+/**
+ * Unix seconds.
+ */
+paired_at: number, };
+
+export type PeeringSettings = {
+/**
+ * LAN peering (off by default).
+ */
+enabled: boolean,
+/**
+ * The machine name of this computer in the log and on the LAN.
+ */
+machine_name: string, port: number,
+/**
+ * The view of origin (on by default).
+ */
+fetch_enabled: boolean, fetch_interval_secs: number, paired: Array<PairedPeer>, };
+
+export type PeeringSettingsPatch = { enabled?: boolean, machine_name?: string, port?: number, fetch_enabled?: boolean, fetch_interval_secs?: number, };
+
+export type LanInstance = { machine: string, address: string, port: number, app: string,
+/**
+ * The instance has the same project open.
+ */
+same_project: boolean, paired: boolean,
+/**
+ * Unix seconds of the last snapshot from this instance, if any.
+ */
+last_snapshot?: number,
+/**
+ * The last error of a read, if any.
+ */
+error?: string, };
+
+export type PinRequest = { machine: string, pin: string, expires_in_secs: number, };
+
+export type PairingInProgress = { machine: string, };
+
+export type PeeringStatus = { settings: PeeringSettings, mode: PeeringMode, reason?: string,
+/**
+ * The normalized `origin` of the open workspace. It stays on this computer.
+ */
+project_identity?: string,
+/**
+ * The HTTP server listens.
+ */
+listening: boolean, instances: Array<LanInstance>, pin_request?: PinRequest, pairing?: PairingInProgress, origin?: OriginSummary,
+/**
+ * The last error of the network part, if any.
+ */
+error?: string, };
 
 export type Skill = { id: string, title: string,
 /**

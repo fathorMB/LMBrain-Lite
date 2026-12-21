@@ -18,6 +18,7 @@ pub mod mcp_registration;
 pub mod mcp_status;
 pub mod memory_evidence;
 pub mod parser;
+pub mod peering;
 pub mod process;
 pub mod scene_runner;
 pub mod snapshot;

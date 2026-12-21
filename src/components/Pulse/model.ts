@@ -1,5 +1,6 @@
 import type { ActivityBucket, Diagnostic, LogEntry, Milestone, MilestoneSummary, TaskRef } from "../../types";
 import { localDay, parseLogTime } from "../../lib/logTime";
+import { actorRole } from "../Viz/palette";
 
 /** The number of days of the activity sparkline in the header. */
 export const ACTIVITY_DAYS = 14;
@@ -88,7 +89,8 @@ export function kindIcon(kind: string): string {
 }
 
 /** The letter of the avatar: `L` for the lead, `S` for a sub-agent, `O` for the operator. */
-export function actorInitial(by: string): string {
+export function actorInitial(actor: string): string {
+  const by = actorRole(actor);
   if (by === "lead") return "L";
   if (by === "sub" || by.startsWith("sub:")) return "S";
   if (by === "operator") return "O";

@@ -17,6 +17,7 @@ use commands::harnesses::HarnessManager;
 use commands::mcp_status::{
     register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord,
 };
+use commands::peering::{PeeringService, PeeringSettingsPatch, PeeringStatus};
 use commands::scene_runner::{SceneLaunchResult, SceneRun, SceneRunner};
 use commands::snapshot;
 use commands::updates::{self, UpdateService, UpdateSettings, UpdateStatus};
@@ -48,6 +49,7 @@ pub struct AppState {
     pub code_index: CodeIndexService,
     pub mcp_registration: McpRegistrationStore,
     pub scenes: SceneRunner,
+    pub peering: PeeringService,
 }
 
 fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
@@ -139,6 +141,11 @@ fn open_workspace(
     state
         .code_index
         .ensure(Some(app.clone()), root.to_path_buf());
+    // The machine name, the merge driver of ROADMAP.md, the view of origin
+    // and the LAN peering (1.4.0). Nothing here blocks the open.
+    state
+        .peering
+        .open_workspace(Some(peering_notifier(&app)), root);
 
     let summary = WorkspaceSummary {
         path: path.clone(),
@@ -170,6 +177,9 @@ fn initialize_workspace_kit(
     let _ = record_kit_baseline(root, &template);
     let _ = state.claude_eli5.apply_if_enabled(root);
     register_agent_hosts(&state, root);
+    state
+        .peering
+        .open_workspace(Some(peering_notifier(&app)), root);
     Ok(info)
 }
 
@@ -245,6 +255,78 @@ fn set_reduce_gpu(state: State<'_, AppState>, enabled: bool) -> Result<GraphicsS
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     app.request_restart();
+}
+
+// ─── Peering (1.4.0) ──────────────────────────────────────────────
+
+/// The closure that tells the page to read the peering status again.
+fn peering_notifier(app: &AppHandle) -> commands::peering::Notifier {
+    use tauri::Emitter;
+    let app = app.clone();
+    std::sync::Arc::new(move || {
+        let _ = app.emit(commands::peering::STATUS_EVENT, "refresh");
+    })
+}
+
+#[tauri::command(async)]
+fn get_peering_status(state: State<'_, AppState>) -> PeeringStatus {
+    state.peering.status()
+}
+
+/// The `peering` section of the digest, without the rest of the digest.
+#[tauri::command(async)]
+fn get_peering_digest(
+    state: State<'_, AppState>,
+) -> Result<lmbrain_core::peering::PeeringDigest, String> {
+    let root = workspace_root(&state)?;
+    Ok(lmbrain_core::peering::peering_digest(&root, None))
+}
+
+#[tauri::command(async)]
+fn update_peering_settings(
+    state: State<'_, AppState>,
+    patch: PeeringSettingsPatch,
+) -> Result<PeeringStatus, String> {
+    let status = state.peering.update_settings(patch)?;
+    // The machine name goes to the open workspace at once.
+    if let Some(root) = state.path_guard.get_root() {
+        let _ = lmbrain_core::machine::write_machine_name(&root, &status.settings.machine_name);
+    }
+    Ok(status)
+}
+
+#[tauri::command(async)]
+fn start_peer_pairing(
+    state: State<'_, AppState>,
+    machine: String,
+) -> Result<PeeringStatus, String> {
+    state.peering.start_pairing(&machine)
+}
+
+#[tauri::command(async)]
+fn confirm_peer_pairing(state: State<'_, AppState>, pin: String) -> Result<PeeringStatus, String> {
+    state.peering.confirm_pairing(&pin)
+}
+
+#[tauri::command(async)]
+fn cancel_peer_pairing(state: State<'_, AppState>) -> PeeringStatus {
+    state.peering.cancel_pairing()
+}
+
+#[tauri::command(async)]
+fn remove_peer_pairing(
+    state: State<'_, AppState>,
+    machine: String,
+) -> Result<PeeringStatus, String> {
+    state.peering.remove_pairing(&machine)
+}
+
+/// Fetch origin now and make the view again.
+#[tauri::command(async)]
+fn refresh_origin_now(state: State<'_, AppState>) -> Result<PeeringStatus, String> {
+    let root = workspace_root(&state)?;
+    state.peering.refresh_origin(&root, true);
+    Ok(state.peering.status())
 }
 
 // ─── Kit migration ────────────────────────────────────────────────
@@ -1228,6 +1310,7 @@ pub fn run() {
                 code_index,
                 mcp_registration: McpRegistrationStore::default(),
                 scenes: SceneRunner::new(),
+                peering: PeeringService::initialize(&app_data_dir),
             });
             // The window comes last: its arguments depend on a setting (#89).
             graphics::create_main_window(app, &app.state::<AppState>().graphics)?;
@@ -1252,6 +1335,14 @@ pub fn run() {
             get_graphics_settings,
             set_reduce_gpu,
             restart_app,
+            get_peering_status,
+            get_peering_digest,
+            update_peering_settings,
+            start_peer_pairing,
+            confirm_peer_pairing,
+            cancel_peer_pairing,
+            remove_peer_pairing,
+            refresh_origin_now,
             read_file,
             list_directory,
             parse_markdown,

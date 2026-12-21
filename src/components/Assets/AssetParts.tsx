@@ -1,7 +1,8 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { assetImageUrl } from "../../lib/assetImage";
 import type { AssetEntry } from "../../types";
 import { Icon } from "../Shared/Icon";
+import { NoMeshClasses } from "./noMesh";
 import { DetailDrawer } from "../Viz";
 import {
   STATUS_COLOR,
@@ -33,6 +34,8 @@ function Preview({ asset, large = false }: { asset: AssetEntry; large?: boolean 
 
 /** The triangle count against the budget of the asset class. */
 export function TriangleBar({ asset, budgets }: { asset: AssetEntry; budgets: Budgets }) {
+  const noMesh = useContext(NoMeshClasses);
+  if (asset.class && noMesh.has(asset.class)) return <span className="lt-asset-tris lt-dim">No mesh: no triangle budget</span>;
   const budget = budgetOf(asset, budgets);
   const share = budgetShare(asset, budgets);
   const over = isOverBudget(asset, budgets);

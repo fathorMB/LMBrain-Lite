@@ -187,6 +187,10 @@ export function sortedHistory(history: PerfBudgetChange[]): PerfBudgetChange[] {
 }
 
 export function changeLabel(change: PerfBudgetChange): string {
+  // A change of text: the reference machine, or an asset class with no mesh (1.4.0).
+  if (change.from_text !== undefined || change.to_text !== undefined) {
+    return `${change.from_text ?? "none"} → ${change.to_text ?? "none"}`;
+  }
   const from = change.from === null ? "none" : formatValue(change.from);
   const to = change.to === null ? "removed" : formatValue(change.to);
   return `${from} → ${to}`;

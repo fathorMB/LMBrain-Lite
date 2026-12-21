@@ -7,6 +7,7 @@ import { RefreshButton } from "../RefreshButton";
 import { Icon } from "../Shared/Icon";
 import { CHIP_ALL, ChipFilter, EmptyState, KpiTile, SegmentBar, Skeleton } from "../Viz";
 import { AssetCard, AssetDrawer, BoardColumn } from "./AssetParts";
+import { NoMeshClasses } from "./noMesh";
 import {
   ASSET_STATUSES,
   FLAG_LICENCE,
@@ -35,6 +36,7 @@ export function AssetsView() {
 
   const assets = useMemo(() => data?.assets ?? [], [data]);
   const budgets = useMemo(() => data?.triangle_budgets ?? {}, [data]);
+  const noMesh = useMemo(() => new Set(data?.classes_without_mesh ?? []), [data]);
   const shown = useMemo(() => assets.filter((asset) => matchesAsset(asset, budgets, { query, classes, sources, flag })), [assets, budgets, query, classes, sources, flag]);
 
   if (!gamedev) return null;
@@ -181,6 +183,7 @@ export function AssetsView() {
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
 
   return (
+    <NoMeshClasses.Provider value={noMesh}>
     <div className="lt-assets">
       <div className="lt-assets-main">
         {header}
@@ -198,5 +201,6 @@ export function AssetsView() {
         />
       )}
     </div>
+    </NoMeshClasses.Provider>
   );
 }

@@ -208,6 +208,18 @@ export function InsightsView() {
         <section className="lt-ins-card" aria-label="Actor split">
           <div className="lt-ins-label">Actor split</div>
           {actors.actors.length === 0 ? <EmptyState compact title="Nobody logged anything in this range" /> : <ActorDonut actors={actors.actors} denominator={actors.denominator} />}
+          {(actors.machines ?? []).length > 1 && (
+            <dl className="lt-kv lt-ins-kv" aria-label="Split by machine">
+              {(actors.machines ?? []).map((machine) => (
+                <div key={machine.machine} style={{ display: "contents" }}>
+                  <dt>{machine.machine}</dt>
+                  <dd>
+                    {machine.entries} of {actors.denominator} entries
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </section>
 
         <section className="lt-ins-card" aria-label="Lead time">

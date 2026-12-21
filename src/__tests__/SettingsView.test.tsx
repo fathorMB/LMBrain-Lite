@@ -29,6 +29,8 @@ vi.mock("../lib/commands", () => ({
   setReduceGpu: vi.fn(),
   restartApp: vi.fn(),
   setUpdateCheckOnLaunch: vi.fn(),
+  PEERING_EVENT: "peering-changed",
+  getPeeringStatus: vi.fn().mockReturnValue(new Promise(() => {})),
 }));
 
 const RELEASES: KitRelease[] = [
