@@ -119,6 +119,16 @@ pub struct ActorSplit {
     pub actors: Vec<ActorStat>,
     /// All parsed entries: the denominator.
     pub denominator: usize,
+    /// The entries of each machine (#91), most entries first. A line with no
+    /// machine part counts as `unknown`. Empty when no line has a machine part.
+    #[serde(default)]
+    pub machines: Vec<MachineStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
+pub struct MachineStat {
+    pub machine: String,
+    pub entries: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -191,7 +201,7 @@ pub fn parse_date(value: &str) -> Option<NaiveDate> {
 }
 
 pub fn actor_kind(by: &str) -> &'static str {
-    let by = by.trim();
+    let by = crate::machine::actor_role(by);
     if by == "lead" {
         "lead"
     } else if by.starts_with("sub:") {
@@ -631,9 +641,36 @@ fn derive_actors(parsed: &[Parsed<'_>]) -> ActorSplit {
             .cmp(&a.entries)
             .then_with(|| a.actor.cmp(&b.actor))
     });
+    let mut machines: BTreeMap<&str, usize> = BTreeMap::new();
+    for item in parsed {
+        let machine = crate::machine::split_actor(&item.entry.by)
+            .1
+            .unwrap_or(crate::machine::UNKNOWN_MACHINE);
+        *machines.entry(machine).or_default() += 1;
+    }
+    let known = machines
+        .keys()
+        .any(|machine| *machine != crate::machine::UNKNOWN_MACHINE);
+    let mut machines: Vec<MachineStat> = if known {
+        machines
+            .into_iter()
+            .map(|(machine, entries)| MachineStat {
+                machine: machine.to_string(),
+                entries,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    machines.sort_by(|a, b| {
+        b.entries
+            .cmp(&a.entries)
+            .then_with(|| a.machine.cmp(&b.machine))
+    });
     ActorSplit {
         actors: list,
         denominator: parsed.len(),
+        machines,
     }
 }
 
@@ -888,6 +925,7 @@ mod tests {
             state: TaskState::Blocked,
             reason: Some("waiting on key".into()),
             line: 0,
+            waits_for: Vec::new(),
         });
         let fresh = milestone("M-02", "active", "2026-09-01", "2026-09-04");
         let never = milestone("M-03", "active", "2026-09-03", "2026-09-03");

@@ -69,6 +69,9 @@ pub struct AssetBoardData {
     pub manifest_found: bool,
     pub assets: Vec<AssetEntry>,
     pub triangle_budgets: BTreeMap<String, f64>,
+    /// The asset classes with no mesh: no triangle budget, no warning (#103).
+    #[serde(default)]
+    pub classes_without_mesh: Vec<String>,
     /// Entries that the app cannot read or that break a rule.
     pub problems: Vec<String>,
 }
@@ -173,6 +176,7 @@ pub fn read_asset_board(root: impl AsRef<Path>) -> Result<AssetBoardData, LiteEr
     let root = root.as_ref();
     let mut data = AssetBoardData {
         triangle_budgets: triangle_budgets(root),
+        classes_without_mesh: crate::perf::classes_without_mesh(root),
         ..AssetBoardData::default()
     };
     let map = match read_manifest(root) {
@@ -331,13 +335,16 @@ fn write_asset(root: &Path, input: AssetSetInput, operator: bool) -> Result<Asse
     if let Some(class) = text(&input.class) {
         check_id(class, "class")?;
         let budgets = triangle_budgets(root);
-        if !budgets.contains_key(class) {
+        let without_mesh = crate::perf::classes_without_mesh(root);
+        if !budgets.contains_key(class) && !without_mesh.iter().any(|c| c == class) {
+            let mut known: Vec<String> = budgets.keys().cloned().collect();
+            known.extend(without_mesh.iter().map(|c| format!("{c} (no mesh)")));
             return Err(invalid(format!(
-                "class {class} has no triangle budget in budgets.json; known classes: {}",
-                if budgets.is_empty() {
+                "class {class} has no triangle budget in budgets.json; known classes: {}. Set a triangle budget with lite_perf_budget_set (key triangles, asset_class {class}), or declare a class with no mesh (key triangles, asset_class {class}, mesh false)",
+                if known.is_empty() {
                     "none".to_string()
                 } else {
-                    budgets.keys().cloned().collect::<Vec<_>>().join(", ")
+                    known.join(", ")
                 }
             )));
         }

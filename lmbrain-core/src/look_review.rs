@@ -256,26 +256,42 @@ fn required(value: &str, name: &str) -> Result<(), LiteError> {
     }
 }
 
-fn validate_file(guard: &PathGuard, path: &str, name: &str) -> Result<(), LiteError> {
+/// Check a picture path and give it from the project root (#106). The kit
+/// tells the paths from `.lmbrain-lite/` (`look/captures/M-NN/...`), and a
+/// lead can also give them from the project root: the two forms are valid.
+fn validate_file(guard: &PathGuard, path: &str, name: &str) -> Result<String, LiteError> {
     required(path, name)?;
-    let candidate = Path::new(path);
+    let path = path.trim().replace('\\', "/");
+    let path = path.trim_start_matches("./").to_string();
+    let candidate = Path::new(&path);
     if candidate.is_absolute()
         || path
-            .split(['/', '\\'])
+            .split('/')
             .any(|segment| segment == ".." || segment.is_empty())
     {
         return Err(LiteError::Invalid(format!(
             "{name} must be a relative path without parent traversal"
         )));
     }
-    guard.resolve_existing(candidate)?;
-    Ok(())
+    if guard.resolve_existing(candidate).is_ok() {
+        return Ok(path);
+    }
+    if !path.starts_with(".lmbrain-lite/") {
+        let in_kit = format!(".lmbrain-lite/{path}");
+        if guard.resolve_existing(Path::new(&in_kit)).is_ok() {
+            return Ok(in_kit);
+        }
+        return Err(LiteError::Invalid(format!(
+            "{name} does not exist: the tool tried {path} and {in_kit}"
+        )));
+    }
+    Err(LiteError::Invalid(format!("{name} does not exist: {path}")))
 }
 
 /// Store a complete critic record and append one line to the project log.
 pub fn look_review(
     root: impl AsRef<Path>,
-    input: LookReviewInput,
+    mut input: LookReviewInput,
 ) -> Result<LookReview, LiteError> {
     required(&input.by, "by")?;
     let guard = PathGuard::new(root)?;
@@ -308,13 +324,16 @@ pub fn look_review(
         if !shot_ids.insert(shot.id.trim()) {
             return Err(LiteError::Invalid("shot ids must be unique".into()));
         }
-        validate_file(&guard, &shot.path, "shot path")?;
-        if let Some(reference) = &shot.reference {
-            validate_file(&guard, reference, "shot reference")?;
+    }
+    // Keep each path in one form: from the project root.
+    for shot in &mut input.shots {
+        shot.path = validate_file(&guard, &shot.path, "shot path")?;
+        if let Some(reference) = shot.reference.take() {
+            shot.reference = Some(validate_file(&guard, &reference, "shot reference")?);
         }
     }
-    for reference in &input.references {
-        validate_file(&guard, reference, "reference path")?;
+    for reference in &mut input.references {
+        *reference = validate_file(&guard, reference, "reference path")?;
     }
     let obsolete = crate::look_board::obsolete_reference_paths(root);
     let normalize = |path: &str| path.trim().replace('\\', "/");
@@ -750,5 +769,43 @@ mod tests {
         input.shots[0].path = ".lmbrain-lite/look/captures/M-01/missing.png".into();
         assert!(look_review(dir.path(), input).is_err());
         assert!(!dir.path().join(".lmbrain-lite/look/reviews").exists());
+        // A path from .lmbrain-lite/ that does not exist names the two tries.
+        let mut input = self::input();
+        input.shots[0].path = "look/captures/M-01/missing.png".into();
+        let error = look_review(dir.path(), input).unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "look/captures/M-01/missing.png and .lmbrain-lite/look/captures/M-01/missing.png"
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn review_accepts_paths_from_the_kit_folder() {
+        let dir = workspace();
+        task_add_with_kind(
+            dir.path(),
+            "M-01",
+            "Roof detail",
+            Some(TaskKind::Look),
+            "lead",
+        )
+        .unwrap();
+        let mut input = input();
+        // The kit tells the paths from .lmbrain-lite/ (#106).
+        input.shots[0].path = "look/captures/M-01/front.png".into();
+        input.shots[0].reference = Some("look/references/target.png".into());
+        input.references = vec!["./look/references/target.png".into()];
+        let review = look_review(dir.path(), input).unwrap();
+        // The record keeps one form: from the project root.
+        assert_eq!(
+            review.shots[0].path,
+            ".lmbrain-lite/look/captures/M-01/front.png"
+        );
+        assert_eq!(
+            review.references[0],
+            ".lmbrain-lite/look/references/target.png"
+        );
     }
 }
