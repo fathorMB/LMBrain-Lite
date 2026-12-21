@@ -308,6 +308,13 @@ fn confirm_peer_pairing(state: State<'_, AppState>, pin: String) -> Result<Peeri
     state.peering.confirm_pairing(&pin)
 }
 
+/// The operator accepts a pairing request from a different computer: the
+/// PIN shows only then.
+#[tauri::command(async)]
+fn accept_peer_request(state: State<'_, AppState>) -> Result<PeeringStatus, String> {
+    state.peering.accept_pin_request()
+}
+
 #[tauri::command(async)]
 fn cancel_peer_pairing(state: State<'_, AppState>) -> PeeringStatus {
     state.peering.cancel_pairing()
@@ -1340,6 +1347,7 @@ pub fn run() {
             update_peering_settings,
             start_peer_pairing,
             confirm_peer_pairing,
+            accept_peer_request,
             cancel_peer_pairing,
             remove_peer_pairing,
             refresh_origin_now,

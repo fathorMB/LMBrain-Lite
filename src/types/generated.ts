@@ -1050,9 +1050,22 @@ last_snapshot?: number,
  */
 error?: string, };
 
-export type PinRequest = { machine: string, pin: string, expires_in_secs: number, };
+export type PinRequest = { machine: string,
+/**
+ * The verification code. The other computer shows the same code.
+ */
+check: string,
+/**
+ * The operator accepted the request on this computer. Only then does
+ * the PIN show, and only then can the other computer finish.
+ */
+accepted: boolean, pin?: string, expires_in_secs: number, };
 
-export type PairingInProgress = { machine: string, };
+export type PairingInProgress = { machine: string,
+/**
+ * The verification code. The other computer shows the same code.
+ */
+check: string, };
 
 export type PeeringStatus = { settings: PeeringSettings, mode: PeeringMode, reason?: string,
 /**

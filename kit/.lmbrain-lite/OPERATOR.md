@@ -33,7 +33,11 @@ Each computer has its own checkout and its own lead. GitHub stays the source of 
 
 1. Set the same `origin` remote on each checkout.
 2. On each computer, open **Settings → Peering** and set **Peering** on. Give each computer a different machine name.
-3. On one computer, select **Pair** next to the other computer. The other computer shows a PIN. Type it on the first computer.
+3. On one computer, select **Pair** next to the other computer.
+4. The other computer shows a request with a verification code. Make sure that the two computers show the same code. Then select **Accept and show the PIN**.
+5. Type the PIN on the first computer.
+
+Accept a request only when you started it. After five wrong PINs, the app refuses each new pairing for five minutes. The apps sign each request, but they do not encrypt the data. Use peering only in a LAN that you trust.
 
 The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card. Each lead claims its task, and pushes at once a task that the other lead waits for. The log shows the machine of each line, for example `lead@studio`. Without peering, the app still fetches origin and tells the lead when a task that it waits for is pushed.
 

@@ -9,7 +9,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `mcp/README.md` describes `lite_claim`, `lite_release`, `lite_notice`, the `peering` section of the digest and the `peer_alerts` (#99, #100).
 - A blocked task can give `waits_for`. The task line ends with `[waits: M-NN/T-NN]` (#95).
 - `.gitattributes` keeps the lines of the two sides of `LOG.md` at a merge, and keeps the local `ROADMAP.md`. `lite_roadmap_regenerate` writes it again (#93).
-- A log correction refers to the line by a stable key: `#<time>~<actor>~<target>~<kind>`. Old corrections with a number stay valid (#94).
+- A log correction refers to the line by a stable key: `#<time>~<actor>~<target>~<kind>~<hash>`. Old corrections with a number stay valid (#94).
 - `lite_task_renumber` repairs two tasks with the same id after a merge (#92).
 - The log can record the machine of the actor: `lead@studio` (#91).
 - The `asset-intake` skills tell how to declare an asset class with no mesh (#103). The `perf-measure` skills name `lite_perf_reference_set` (#104).

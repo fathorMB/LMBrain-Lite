@@ -94,9 +94,34 @@ pub fn verify_mac(key: &[u8], message: &str, expected_hex: &str) -> bool {
     mac.verify_slice(&expected).is_ok()
 }
 
-/// The text that a request signature covers.
-pub fn request_message(method: &str, path: &str, time: u64, body: &[u8]) -> String {
-    format!("request\n{method}\n{path}\n{time}\n{}", sha256_hex(body))
+/// The text that a request signature covers. The nonce makes each request
+/// unique, so the server can refuse a request that it saw before.
+pub fn request_message(method: &str, path: &str, time: u64, nonce: &str, body: &[u8]) -> String {
+    format!(
+        "request\n{method}\n{path}\n{time}\n{nonce}\n{}",
+        sha256_hex(body)
+    )
+}
+
+/// A random nonce of 16 bytes, as hex.
+pub fn new_nonce() -> String {
+    let mut bytes = [0u8; 16];
+    OsRng.fill_bytes(&mut bytes);
+    to_hex(&bytes)
+}
+
+/// The verification code of a pairing: the two screens show it, and the
+/// operator compares them. A man in the middle has a different
+/// Diffie-Hellman secret with each side, so the two codes do not agree.
+pub fn check_code(shared: &[u8; 32], initiator_public: &str, responder_public: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"lmbrain-lite-check-v1");
+    hasher.update(shared);
+    hasher.update(initiator_public.as_bytes());
+    hasher.update(responder_public.as_bytes());
+    let digest = hasher.finalize();
+    let value = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]) % 1_000_000;
+    format!("{:03} {:03}", value / 1000, value % 1000)
 }
 
 /// The text that a response signature covers.
@@ -130,6 +155,16 @@ mod tests {
         let key_a = pairing_key(&shared_a, "123456", &public_a, &public_b);
         let key_b = pairing_key(&shared_b, "123456", &public_a, &public_b);
         assert_eq!(key_a, key_b);
+        assert_eq!(
+            check_code(&shared_a, &public_a, &public_b),
+            check_code(&shared_b, &public_a, &public_b)
+        );
+        // A different Diffie-Hellman secret (a man in the middle) gives a different code.
+        assert_ne!(
+            check_code(&shared_a, &public_a, &public_b),
+            check_code(&[0u8; 32], &public_a, &public_b)
+        );
+        assert_eq!(check_code(&shared_a, &public_a, &public_b).len(), 7);
         let wrong = pairing_key(&shared_b, "123457", &public_a, &public_b);
         assert_ne!(key_a, wrong);
         let proof = pairing_proof(&key_a, "initiator", "studio", "laptop");
@@ -148,12 +183,12 @@ mod tests {
     #[test]
     fn signatures_cover_the_body_and_the_time() {
         let key = [7u8; 32];
-        let message = request_message("GET", "/v1/snapshot", 100, b"");
+        let message = request_message("GET", "/v1/snapshot", 100, "n1", b"");
         let signature = mac(&key, &message);
         assert!(verify_mac(&key, &message, &signature));
         assert!(!verify_mac(
             &key,
-            &request_message("GET", "/v1/snapshot", 101, b""),
+            &request_message("GET", "/v1/snapshot", 100, "n2", b""),
             &signature
         ));
         assert!(!verify_mac(&key, &message, "zz"));

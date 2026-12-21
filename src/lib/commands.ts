@@ -509,6 +509,10 @@ export async function confirmPeerPairing(pin: string): Promise<PeeringStatus> {
   return invoke("confirm_peer_pairing", { pin });
 }
 
+export async function acceptPeerRequest(): Promise<PeeringStatus> {
+  return invoke("accept_peer_request");
+}
+
 export async function cancelPeerPairing(): Promise<PeeringStatus> {
   return invoke("cancel_peer_pairing");
 }

@@ -239,3 +239,94 @@ pub fn build_snapshot(root: &Path, machine: &str, app: &str, project: &str) -> P
         max_ids: roadmap_max_ids(&roadmap),
     }
 }
+
+fn cut(text: &mut String, max: usize) {
+    if text.chars().count() > max {
+        *text = text.chars().take(max).collect();
+    }
+}
+
+fn cut_list(list: &mut Vec<String>, count: usize, length: usize) {
+    list.truncate(count);
+    for item in list.iter_mut() {
+        cut(item, length);
+    }
+}
+
+impl PeerSnapshot {
+    /// Keep each field of a received snapshot inside the limits of the
+    /// sender. The receiver does not trust the other computer to keep them.
+    pub fn limit(&mut self) {
+        use super::claims::{PATHS_MAX, TEXT_MAX_CHARS};
+        const PATH_CHARS: usize = 300;
+        cut(&mut self.machine, 64);
+        cut(&mut self.app, 32);
+        cut_list(&mut self.git.dirty, DIRTY_LIMIT, PATH_CHARS);
+        self.sessions.truncate(20);
+        self.active.truncate(20);
+        for milestone in &mut self.active {
+            cut(&mut milestone.title, PATH_CHARS);
+            milestone.tasks.truncate(100);
+            for task in &mut milestone.tasks {
+                cut(&mut task.title, PATH_CHARS);
+                cut_list(&mut task.waits_for, 20, 32);
+            }
+        }
+        while self.task_states.len() > 5000 {
+            self.task_states.pop_last();
+        }
+        self.claims.truncate(50);
+        for claim in &mut self.claims {
+            cut(&mut claim.target, 32);
+            cut(&mut claim.by, 64);
+            cut_list(&mut claim.paths, PATHS_MAX, PATH_CHARS);
+            if let Some(note) = &mut claim.note {
+                cut(note, TEXT_MAX_CHARS);
+            }
+        }
+        self.notices.truncate(50);
+        for notice in &mut self.notices {
+            cut(&mut notice.id, 64);
+            cut(&mut notice.text, TEXT_MAX_CHARS);
+            cut(&mut notice.by, 64);
+            cut_list(&mut notice.paths, PATHS_MAX, PATH_CHARS);
+        }
+        if let Some(note) = &mut self.note {
+            cut(note, NOTE_MAX_CHARS);
+        }
+        cut_list(&mut self.log, LOG_LINES, 500);
+        if let Some(reason) = &mut self.main_health.reason {
+            cut(reason, TEXT_MAX_CHARS);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_received_snapshot_is_kept_inside_the_limits() {
+        let mut snapshot: PeerSnapshot = serde_json::from_value(serde_json::json!({
+            "machine": "laptop", "app": "1.4.0", "project": "p", "taken": 1,
+            "git": { "head": "abc", "ahead": 0, "behind": 0, "dirty": vec!["a"; 900] },
+            "sessions": [], "active": [], "task_states": {}, "claims": [],
+            "notices": [{ "id": "N-1", "kind": "heads-up", "text": "x".repeat(10_000), "by": "lead", "at": 1 }],
+            "note": "y".repeat(10_000),
+            "log": vec!["z"; 100], "max_ids": { "milestone": 0, "tasks": {} },
+            "main_health": { "state": "unknown" }
+        }))
+        .unwrap();
+        snapshot.limit();
+        assert_eq!(snapshot.git.dirty.len(), DIRTY_LIMIT);
+        assert_eq!(
+            snapshot.notices[0].text.chars().count(),
+            super::super::claims::TEXT_MAX_CHARS
+        );
+        assert_eq!(
+            snapshot.note.as_ref().unwrap().chars().count(),
+            NOTE_MAX_CHARS
+        );
+        assert_eq!(snapshot.log.len(), LOG_LINES);
+    }
+}
