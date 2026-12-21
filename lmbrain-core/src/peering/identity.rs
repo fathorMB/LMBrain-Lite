@@ -14,6 +14,9 @@ pub fn normalize_remote_url(url: &str) -> Option<String> {
     if rest.is_empty() {
         return None;
     }
+    if let Some(path) = local_path(&rest) {
+        return Some(path);
+    }
     let scp_like = !rest.contains("://");
     if let Some((_, tail)) = rest.split_once("://") {
         rest = tail.to_string();
@@ -45,6 +48,33 @@ pub fn normalize_remote_url(url: &str) -> Option<String> {
         return None;
     }
     Some(format!("{host}/{}", path.to_lowercase()))
+}
+
+/// A remote that is a folder on a disk or on a share: `/srv/git/game.git`,
+/// `C:\\repos\\game.git`, `\\\\server\\git\\game` or `file:///srv/git/game.git`.
+/// The identity is `local/<path>`, with `/` separators, in lower case.
+fn local_path(url: &str) -> Option<String> {
+    let path = if let Some(rest) = url.strip_prefix("file://") {
+        rest.to_string()
+    } else {
+        let bytes = url.as_bytes();
+        let drive = bytes.len() > 2
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/');
+        if url.starts_with('/') || url.starts_with('\\') || url.starts_with('.') || drive {
+            url.to_string()
+        } else {
+            return None;
+        }
+    };
+    let path = path
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .trim_matches('/')
+        .to_lowercase();
+    (!path.is_empty()).then(|| format!("local/{path}"))
 }
 
 /// The identity of the project at `root`: the normalized `origin` URL.
@@ -83,6 +113,23 @@ mod tests {
             assert_eq!(normalize_remote_url(url), expected, "{url}");
         }
         assert_eq!(normalize_remote_url(""), None);
+        // A remote on a disk or a share.
+        assert_eq!(
+            normalize_remote_url("/srv/git/Game.git").as_deref(),
+            Some("local/srv/git/game")
+        );
+        assert_eq!(
+            normalize_remote_url("file:///srv/git/game.git").as_deref(),
+            Some("local/srv/git/game")
+        );
+        assert_eq!(
+            normalize_remote_url(r"C:\repos\game.git").as_deref(),
+            Some("local/c:/repos/game")
+        );
+        assert_eq!(
+            normalize_remote_url(r"\\server\git\game").as_deref(),
+            Some("local/server/git/game")
+        );
         assert_eq!(normalize_remote_url("github.com"), None);
     }
 
