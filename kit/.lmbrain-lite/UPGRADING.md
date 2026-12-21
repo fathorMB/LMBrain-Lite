@@ -28,6 +28,14 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.4.0
+
+The migration replaces `AGENT.md`, `mcp/README.md`, `.gitattributes` and the unchanged kit skills. Nothing in the project state changes.
+
+- `.gitattributes` now keeps the lines of the two sides of `LOG.md` at a merge, and keeps the local `ROADMAP.md`. The app writes the merge driver of `ROADMAP.md` to `.git/config` when it opens the project.
+- If you work with two computers on the project, set the same `origin` remote on the two checkouts. Then pair the two apps in **Settings → Peering**. Peering is off by default.
+- If a project skill is a changed copy of a kit skill, add the new sentences of `asset-intake`, `perf-measure` and `visual-review` by hand.
+
 ## Upgrade to 1.3.1
 
 The migration prompt of the earlier versions did not list `profiles/` and `.gitignore`. Thus a kit that an agent migrated with that prompt can be without the gamedev templates. The migration to 1.3.1 adds the missing files.

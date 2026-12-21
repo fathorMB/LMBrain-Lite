@@ -27,6 +27,16 @@ The lead can give the simpler tasks of an approved milestone to a sub-agent of i
 
 The lead examines the result before it sets the task. In the log, the lines of a sub-agent have `by: sub:<name>`. Sub-agents never change milestones, tasks, or the note.
 
+## Two or more computers on one project
+
+Each computer has its own checkout and its own lead. GitHub stays the source of truth: each lead pulls, commits and pushes with its usual commands.
+
+1. Set the same `origin` remote on each checkout.
+2. On each computer, open **Settings → Peering** and set **Peering** on. Give each computer a different machine name.
+3. On one computer, select **Pair** next to the other computer. The other computer shows a PIN. Type it on the first computer.
+
+The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card. Each lead claims its task, and pushes at once a task that the other lead waits for. The log shows the machine of each line, for example `lead@studio`. Without peering, the app still fetches origin and tells the lead when a task that it waits for is pushed.
+
 ## How to read the status
 
 - **Pulse**: the active milestone, the progress, the blocked tasks, the last log lines, the agent note, and the diagnostics.
