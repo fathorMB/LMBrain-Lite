@@ -56,7 +56,7 @@ const EMPTY: InsightsData = {
   activity: { buckets: [], span_days: 0, denominator: 0, enough: false },
   lead_time: { milestones: [], excluded: [], median_days: null, denominator: 0, low_confidence: 0 },
   stalled: { blocked_tasks: [], active: [], stalled_after_days: 21 },
-  actors: { actors: [], denominator: 0 },
+  actors: { actors: [], denominator: 0, machines: [] },
   cadence: { last_entry: null, hours_since_last: null, longest_gap_hours: null, longest_gap_from: null, longest_gap_to: null, enough: false },
   reliability: { log_lines_parsed: 0, unparseable_timestamps: 0, milestones_total: 0, milestones_without_created: 0, done_without_logged_transition: 0, malformed_milestones: 0, notes: [] },
 };
@@ -93,6 +93,10 @@ export function insightsFixture(rangeDays: number | null): InsightsData {
         { actor: "operator", kind: "operator", entries: kindTotal("operator"), targets_touched: 5 },
       ].filter((actor) => actor.entries > 0),
       denominator,
+      machines: [
+        { machine: "studio", entries: Math.ceil(denominator * 0.62) },
+        { machine: "laptop", entries: Math.floor(denominator * 0.38) },
+      ],
     },
     cadence: { last_entry: stamp(0, "11:52"), hours_since_last: Math.max(0, Math.round((Date.now() - new Date(`${stamp(0, "11:52")}`).getTime()) / 3_600_000)), longest_gap_hours: 7 * 24 + 3, longest_gap_from: stamp(45, "18:00"), longest_gap_to: stamp(37, "09:00"), enough: true },
     reliability: {

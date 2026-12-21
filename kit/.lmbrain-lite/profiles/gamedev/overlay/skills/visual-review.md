@@ -18,7 +18,7 @@ Use this procedure for each task of kind `look`, `feel` or `audio`. A functional
 
 After the last change, capture every shot in `look/shots.json`. Do not select only the convenient views. Include a view from above, a view from behind, a close view and the game camera. Include day and night when the game has them. Capture the HUD at two resolutions.
 
-Keep the captures in `look/captures/M-NN/`.
+Keep the captures in `look/captures/M-NN/`. The paths in this skill start at `.lmbrain-lite/`. `lite_look_review` accepts these paths, and also paths from the project root, for example `.lmbrain-lite/look/captures/M-NN/front.png`.
 
 ## 2. Prepare the evidence
 

@@ -34,4 +34,4 @@ The record contains build, scalability level, views and p95 against the budget.
 
 ## Failure handling
 
-Do not substitute editor frame time. Record a budget failure and investigate its cause.
+Do not substitute editor frame time. Record a budget failure and investigate its cause. Change a budget only with `lite_perf_budget_set` and a reason. Set the reference machine only with `lite_perf_reference_set` and a reason.

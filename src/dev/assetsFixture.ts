@@ -19,10 +19,11 @@ function asset(entry: Partial<AssetEntry> & Pick<AssetEntry, "id" | "class" | "s
 
 /** The Assets page: `?mock&assets` for the full state, `?mock&assets=empty` for the empty state. */
 export function assetsFixture(empty = false): AssetBoardData {
-  if (empty) return { manifest_found: false, assets: [], triangle_budgets: {}, problems: [] };
+  if (empty) return { manifest_found: false, assets: [], triangle_budgets: {}, classes_without_mesh: [], problems: [] };
   return {
     manifest_found: true,
     triangle_budgets: { prop: 10000, hero: 50000, building: 80000, foliage: 2500 },
+    classes_without_mesh: ["ground_material"],
     problems: [],
     assets: [
       asset({ id: "lantern", name: "Harbor lantern", class: "prop", source: "generator", generator: "meshy", status: "proposed", prompt: "A rusty iron harbor lantern, low poly, warm glass, game ready, PBR" }),

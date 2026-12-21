@@ -5,11 +5,13 @@ import { Icon } from "../Shared/Icon";
 import { UpdatesPanel } from "../Updates/UpdatesPanel";
 import { AboutPanel } from "./SettingsAbout";
 import { GeneralPanel } from "./SettingsGeneral";
+import { PeeringPanel } from "./SettingsPeering";
 import { Switch } from "./SettingsParts";
 
-type SettingsTab = "general" | "harnesses" | "updates" | "about";
+type SettingsTab = "general" | "peering" | "harnesses" | "updates" | "about";
 const tabs: Array<{ id: SettingsTab; label: string; icon: string }> = [
   { id: "general", label: "General", icon: "settings" },
+  { id: "peering", label: "Peering", icon: "link" },
   { id: "harnesses", label: "Harnesses", icon: "environment" },
   { id: "updates", label: "Updates", icon: "download" },
   { id: "about", label: "About", icon: "help" },
@@ -67,6 +69,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
         </div>
         <section role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="lt-settings-panel">
           {tab === "general" && <GeneralPanel />}
+          {tab === "peering" && <PeeringPanel />}
           {tab === "harnesses" && <HarnessesView />}
           {tab === "updates" && <UpdatesPanel Switch={Switch} />}
           {tab === "about" && <AboutPanel onUpdates={() => select("updates")} />}

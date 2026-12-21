@@ -15,6 +15,8 @@ vi.mock("../hooks/useWorkspace", () => ({ useWorkspace: () => workspace }));
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("../lib/commands", () => ({
+  PEERING_EVENT: "peering-changed",
+  getPeeringDigest: vi.fn().mockResolvedValue({ mode: "off" }),
   getInsights: vi.fn().mockResolvedValue({ activity: { buckets: [] } }),
   getProjectLog: vi.fn().mockResolvedValue([]),
   getMcpStatus: vi.fn().mockResolvedValue(null),

@@ -3,6 +3,7 @@ import { useMcpStatus } from "../../hooks/useMcpStatus";
 import { AnimatedNumber, Skeleton } from "../Viz";
 import { KitMigrationCard } from "./KitMigrationCard";
 import { VisualReviewCard } from "./VisualReviewCard";
+import { PeersCard } from "./PeersCard";
 import { TakeoverCard } from "./TakeoverCard";
 import { CodeIndexChip } from "../CodeIndex/CodeIndexCard";
 import { CodePulseCard } from "../CodeAnalysis/CodeLinks";
@@ -64,6 +65,12 @@ export function ProjectPulse() {
       </header>
 
       <KitMigrationCard />
+      <PeersCard
+        onSettings={() => {
+          window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#settings/peering`);
+          navigateTo("settings");
+        }}
+      />
       <VisualReviewCard />
       <TakeoverCard />
       <CodeIndexChip onOpen={() => navigateTo("environment")} />

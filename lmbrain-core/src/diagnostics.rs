@@ -129,6 +129,28 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
 
     let roadmap = lite::read_roadmap(root);
     out.extend(roadmap.diagnostics.iter().cloned());
+    for key in lite::log_correction_problems(root) {
+        out.push(diagnostic(
+            "log-correction-unresolved",
+            DiagnosticSeverity::Warning,
+            None,
+            Some(lite::LOG_PATH.into()),
+            format!("A log correction points to {key}, but no single line has this key. The correction does not apply."),
+            "Write the correction again with lite_log and corrects.",
+            DiagnosticFixability::GovernedMutation,
+        ));
+    }
+    if lite::roadmap_is_stale(root) {
+        out.push(diagnostic(
+            "roadmap-stale",
+            DiagnosticSeverity::Warning,
+            None,
+            Some(lite::ROADMAP_PATH.into()),
+            "ROADMAP.md does not agree with the milestone files. A merge can keep an old copy.",
+            "Run lite_roadmap_regenerate. Do not edit ROADMAP.md by hand.",
+            DiagnosticFixability::GovernedMutation,
+        ));
+    }
     out.extend(crate::codebase::codebase_diagnostics(root));
 
     let memories = crate::memory::list_memories(root);

@@ -22,6 +22,9 @@ import type {
   KitMigrationPreview,
   KitMigrationResult,
   GraphicsSettings,
+  PeeringDigest,
+  PeeringSettingsPatch,
+  PeeringStatus,
   UpdateSettings,
   UpdateStatus,
   GitInfo,
@@ -479,6 +482,51 @@ export async function setReduceGpu(enabled: boolean): Promise<GraphicsSettings> 
 
 export async function restartApp(): Promise<void> {
   return invoke("restart_app");
+}
+
+// ─── Peering (1.4.0) ─────────────────────────────────────────────
+
+/** The event that the app sends when the peering status changes. */
+export const PEERING_EVENT = "peering-changed";
+
+export async function getPeeringStatus(): Promise<PeeringStatus> {
+  return invoke("get_peering_status");
+}
+
+export async function getPeeringDigest(): Promise<PeeringDigest> {
+  return invoke("get_peering_digest");
+}
+
+export async function updatePeeringSettings(patch: PeeringSettingsPatch): Promise<PeeringStatus> {
+  return invoke("update_peering_settings", { patch });
+}
+
+export async function startPeerPairing(machine: string): Promise<PeeringStatus> {
+  return invoke("start_peer_pairing", { machine });
+}
+
+export async function confirmPeerPairing(pin: string): Promise<PeeringStatus> {
+  return invoke("confirm_peer_pairing", { pin });
+}
+
+export async function acceptPeerRequest(): Promise<PeeringStatus> {
+  return invoke("accept_peer_request");
+}
+
+export async function declinePeerRequest(): Promise<PeeringStatus> {
+  return invoke("decline_peer_request");
+}
+
+export async function cancelPeerPairing(): Promise<PeeringStatus> {
+  return invoke("cancel_peer_pairing");
+}
+
+export async function removePeerPairing(machine: string): Promise<PeeringStatus> {
+  return invoke("remove_peer_pairing", { machine });
+}
+
+export async function refreshOriginNow(): Promise<PeeringStatus> {
+  return invoke("refresh_origin_now");
 }
 
 // ─── Kit migration ───────────────────────────────────────────────

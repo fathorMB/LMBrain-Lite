@@ -596,3 +596,77 @@ button.lt-pulse-chip:focus-visible {
     align-items: flex-start;
   }
 }
+
+/* ─── Peers (1.4.0) ─────────────────────────────────────────────── */
+.lt-peers-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lt-peers-origin {
+  font-size: 12px;
+}
+.lt-peers-settings {
+  margin-left: auto;
+}
+.lt-peers-alerts {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.lt-peers-alerts li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.lt-peers-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.lt-peers-peer {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.lt-peers-peer header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.lt-peers-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.lt-peers-dot.is-good {
+  background: var(--good);
+}
+.lt-peers-dot.is-warn {
+  background: var(--warn);
+}
+.lt-peers-dot.is-crit {
+  background: var(--crit);
+}
+.lt-peers-notice,
+.lt-peers-note {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-peers-mine {
+  margin: 10px 0 0;
+  font-size: 12px;
+}

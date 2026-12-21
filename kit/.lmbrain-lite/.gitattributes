@@ -1,2 +1,11 @@
 # Enforce LF line endings for all text files inside .lmbrain-lite
 * text=auto eol=lf
+
+# Two checkouts can append to the log at the same time. Keep the lines of
+# the two sides at a merge (1.4.0).
+LOG.md merge=union
+
+# ROADMAP.md is generated from milestones/. A merge keeps the local file;
+# the next mutation or lite_roadmap_regenerate writes it again. The app
+# writes the driver to .git/config when it opens the workspace (1.4.0).
+ROADMAP.md merge=lmbrain-roadmap
