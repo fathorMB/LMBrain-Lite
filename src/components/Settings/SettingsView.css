@@ -460,6 +460,11 @@
   margin: 6px 0;
   color: var(--cyan);
 }
+.lt-set-check {
+  font-size: 20px;
+  letter-spacing: 3px;
+  margin: 6px 0;
+}
 .lt-set-pin-row {
   display: flex;
   gap: 8px;

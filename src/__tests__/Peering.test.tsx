@@ -18,6 +18,7 @@ vi.mock("../lib/commands", () => ({
   startPeerPairing: vi.fn(),
   confirmPeerPairing: vi.fn(),
   cancelPeerPairing: vi.fn(),
+  acceptPeerRequest: vi.fn(),
   removePeerPairing: vi.fn(),
   refreshOriginNow: vi.fn(),
 }));
@@ -129,7 +130,7 @@ describe("Settings → Peering", () => {
   it("changes a setting and pairs a computer with its PIN", async () => {
     vi.mocked(commands.getPeeringStatus).mockResolvedValue(status());
     vi.mocked(commands.updatePeeringSettings).mockResolvedValue(status({ settings: { ...status().settings, enabled: false } }));
-    vi.mocked(commands.startPeerPairing).mockResolvedValue(status({ pairing: { machine: "laptop" } }));
+    vi.mocked(commands.startPeerPairing).mockResolvedValue(status({ pairing: { machine: "laptop", check: "482 913" } }));
     vi.mocked(commands.confirmPeerPairing).mockResolvedValue(
       status({ settings: { ...status().settings, paired: [{ machine: "laptop", paired_at: 1 }] }, instances: [{ ...status().instances[0]!, paired: true }] }),
     );
@@ -139,6 +140,7 @@ describe("Settings → Peering", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
     const pin = await screen.findByLabelText("PIN");
+    expect(screen.getByText("482 913")).toBeTruthy();
     fireEvent.change(pin, { target: { value: "12a3456" } });
     expect((pin as HTMLInputElement).value).toBe("123456");
     fireEvent.click(screen.getAllByRole("button", { name: "Pair" }).find((button) => button.getAttribute("type") === "submit")!);
@@ -149,15 +151,19 @@ describe("Settings → Peering", () => {
     await waitFor(() => expect(commands.updatePeeringSettings).toHaveBeenCalledWith({ enabled: false }));
   });
 
-  it("shows the PIN that a different computer asks for", async () => {
-    vi.mocked(commands.getPeeringStatus).mockResolvedValue(status({ pin_request: { machine: "laptop", pin: "482913", expires_in_secs: 90 } }));
+  it("shows the PIN only after the operator accepts the request", async () => {
+    vi.mocked(commands.getPeeringStatus).mockResolvedValue(status({ pin_request: { machine: "laptop", check: "120 345", accepted: false, expires_in_secs: 90 } }));
+    vi.mocked(commands.acceptPeerRequest).mockResolvedValue(status({ pin_request: { machine: "laptop", check: "120 345", accepted: true, pin: "482913", expires_in_secs: 120 } }));
     render(<PeeringPanel />);
+    expect(await screen.findByLabelText("Verification code")).toBeTruthy();
+    expect(screen.queryByText("482913")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Accept and show the PIN" }));
     expect(await screen.findByText("482913")).toBeTruthy();
-    expect(screen.getByText(/expires in 90 s/)).toBeTruthy();
+    expect(screen.getByText(/expires in 120 s/)).toBeTruthy();
   });
 
   it("shows an error of the pairing", async () => {
-    vi.mocked(commands.getPeeringStatus).mockResolvedValue(status({ pairing: { machine: "laptop" } }));
+    vi.mocked(commands.getPeeringStatus).mockResolvedValue(status({ pairing: { machine: "laptop", check: "482 913" } }));
     vi.mocked(commands.confirmPeerPairing).mockRejectedValue(new Error("The PIN is not correct."));
     render(<PeeringPanel />);
     const pin = await screen.findByLabelText("PIN");

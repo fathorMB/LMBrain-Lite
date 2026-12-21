@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import {
   PEERING_EVENT,
+  acceptPeerRequest,
   cancelPeerPairing,
   confirmPeerPairing,
   getPeeringStatus,
@@ -119,7 +120,7 @@ export function PeeringPanel() {
           title="Machine name"
           hint={
             <>
-              The name of this computer on the LAN and in the log, for example <code>lead@{settings.machine_name}</code>.
+              The name of this computer on the LAN and in the log, for example <code>lead@{settings.machine_name}</code>. The other computers know this computer by its name: after a change, remove the pairings and pair again.
             </>
           }
           control={
@@ -192,11 +193,28 @@ function PairingSection({ status, run }: { status: PeeringStatus; run: (action: 
       {status.pin_request && (
         <div className="lt-set-pin" role="status">
           <Icon name="key" size={16} />
-          <div>
-            <b>{status.pin_request.machine}</b> asks to pair. Type this PIN on that computer:
-            <div className="lt-set-pin-code lt-mono">{status.pin_request.pin}</div>
-            <span className="lt-dim">The PIN expires in {status.pin_request.expires_in_secs} s.</span>
-          </div>
+          {status.pin_request.accepted ? (
+            <div>
+              Type this PIN on <b>{status.pin_request.machine}</b>:
+              <div className="lt-set-pin-code lt-mono">{status.pin_request.pin}</div>
+              <span className="lt-dim">The PIN expires in {status.pin_request.expires_in_secs} s.</span>
+            </div>
+          ) : (
+            <div>
+              <b>{status.pin_request.machine}</b> asks to pair. Accept only if you started the pairing on that computer, and if it shows the same verification code:
+              <div className="lt-set-check lt-mono" aria-label="Verification code">
+                {status.pin_request.check}
+              </div>
+              <div className="lt-set-pin-row">
+                <button type="button" className="lt-btn lt-btn--primary" onClick={() => void run(acceptPeerRequest, false)}>
+                  Accept and show the PIN
+                </button>
+                <button type="button" className="lt-btn lt-btn--ghost" onClick={() => void run(cancelPeerPairing, false)}>
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {status.pairing && (
@@ -209,7 +227,7 @@ function PairingSection({ status, run }: { status: PeeringStatus; run: (action: 
         >
           <Icon name="key" size={16} />
           <div>
-            Type the PIN that <b>{status.pairing.machine}</b> shows now.
+            On <b>{status.pairing.machine}</b>, check that the verification code is <b className="lt-mono">{status.pairing.check}</b>. Accept the request there, then type the PIN that it shows.
             <div className="lt-set-pin-row">
               <input className="lt-input lt-mono" inputMode="numeric" maxLength={6} aria-label="PIN" value={pin} onChange={(event) => setPin(event.currentTarget.value.replace(/\D/g, ""))} />
               <button type="submit" className="lt-btn lt-btn--primary" disabled={pin.length !== 6}>

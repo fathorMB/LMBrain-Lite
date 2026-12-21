@@ -24,6 +24,8 @@ use crate::{lite::normalize_task_ref, WorkspaceLock};
 pub const CLAIM_EXPIRY_SECS: u64 = 30 * 60;
 /// The snapshot carries the notices of this period.
 pub const NOTICE_WINDOW_SECS: u64 = 24 * 60 * 60;
+static NOTICE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// The longest text of a notice or of a claim note.
 pub const TEXT_MAX_CHARS: usize = 600;
 /// The most paths in a claim or a notice.
@@ -361,7 +363,12 @@ pub fn notice(root: &Path, input: &NoticeInput, by: &str) -> Result<Notice, Stri
     }
     let at = now_secs();
     let notice = Notice {
-        id: format!("N-{at}-{}", std::process::id()),
+        // The counter separates two notices of one session in one second.
+        id: format!(
+            "N-{at}-{}-{}",
+            std::process::id(),
+            NOTICE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
         kind: input.kind,
         text,
         paths,

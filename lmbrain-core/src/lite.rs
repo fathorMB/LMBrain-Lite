@@ -849,15 +849,42 @@ enum CorrectionTarget {
 /// The separator of the parts of a correction key.
 const KEY_SEPARATOR: char = '~';
 
-/// The stable key of a log line (#94).
+/// Encode one part of a log key, so a space, `~`, `%` or `|` cannot cut it.
+fn key_part(value: &str) -> String {
+    value
+        .replace('%', "%25")
+        .replace(' ', "%20")
+        .replace('~', "%7E")
+        .replace('|', "%7C")
+}
+
+/// The stable key of a log line (#94): the time, the actor, the target, the
+/// kind and a short hash of the first text. The hash separates two lines of
+/// one minute with the same actor, target and kind.
 fn log_key(entry: &LogEntry) -> String {
+    use sha2::{Digest, Sha256};
+    let text = entry.original.as_deref().unwrap_or(&entry.message);
+    let digest = Sha256::digest(text.as_bytes());
     format!(
-        "{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}",
-        entry.timestamp,
-        entry.by,
-        entry.target.as_deref().unwrap_or("-"),
-        entry.kind
+        "{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{:02x}{:02x}{:02x}{:02x}",
+        key_part(&entry.timestamp),
+        key_part(&entry.by),
+        key_part(entry.target.as_deref().unwrap_or("-")),
+        key_part(&entry.kind),
+        digest[0],
+        digest[1],
+        digest[2],
+        digest[3]
     )
+}
+
+/// A key with four parts and no hash. No release wrote it, but a reader
+/// accepts it.
+fn log_key_short(entry: &LogEntry) -> String {
+    log_key(entry)
+        .rsplit_once(KEY_SEPARATOR)
+        .map(|(head, _)| head.to_string())
+        .unwrap_or_default()
 }
 
 /// Read a correction message: `#<seq> <text>` or `#<key> <text>`.
@@ -871,7 +898,7 @@ fn parse_correction(message: &str) -> Option<(CorrectionTarget, &str)> {
     if let Some(seq) = head.parse::<u32>().ok().filter(|seq| *seq > 0) {
         return Some((CorrectionTarget::Seq(seq), text));
     }
-    (head.matches(KEY_SEPARATOR).count() == 3)
+    matches!(head.matches(KEY_SEPARATOR).count(), 3 | 4)
         .then(|| (CorrectionTarget::Key(head.to_string()), text))
 }
 
@@ -901,10 +928,17 @@ fn log_entries_with_problems(source: &str) -> (Vec<LogEntry>, Vec<String>) {
         let index = match &target {
             CorrectionTarget::Seq(seq) => entries.iter().position(|entry| entry.seq == *seq),
             CorrectionTarget::Key(key) => {
+                let short = key.matches(KEY_SEPARATOR).count() == 3;
                 let found: Vec<usize> = entries
                     .iter()
                     .enumerate()
-                    .filter(|(_, entry)| log_key(entry) == *key)
+                    .filter(|(_, entry)| {
+                        if short {
+                            log_key_short(entry) == *key
+                        } else {
+                            log_key(entry) == *key
+                        }
+                    })
                     .map(|(index, _)| index)
                     .collect();
                 if found.len() == 1 {
@@ -1215,7 +1249,7 @@ pub fn log_correct(
         > 1
     {
         return Err(LiteError::Invalid(format!(
-            "log line {seq} has the same time, actor, target and kind as a different line; it cannot be corrected"
+            "log line {seq} is equal to a different line; it cannot be corrected"
         )));
     }
     let message = single_line(message);
@@ -1236,10 +1270,16 @@ pub fn log_correct(
         LOG_CORRECTION_KIND,
         &format!("#{key} {message}"),
     )?;
-    log_entries(&fs::read_to_string(&path)?)
+    let corrected = log_entries(&fs::read_to_string(&path)?)
         .into_iter()
         .find(|entry| log_key(entry) == key)
-        .ok_or_else(|| LiteError::NotFound(format!("log line {seq} after write")))
+        .ok_or_else(|| LiteError::NotFound(format!("log line {seq} after write")))?;
+    if corrected.message != message {
+        return Err(LiteError::Invalid(format!(
+            "the correction of log line {seq} was written, but it does not apply"
+        )));
+    }
+    Ok(corrected)
 }
 
 /// Explicit successful note mutation result; errors never imply a clear.
@@ -3634,7 +3674,8 @@ mod tests {
         let after = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
         assert!(after.starts_with(&before), "the log is append-only");
         assert!(after.contains("| M-01 | correction | #"));
-        assert!(after.contains("~lead~M-01~decision Short text."));
+        assert!(after.contains("~lead~M-01~decision~"));
+        assert!(after.contains(" Short text."));
         let entries = log_read(dir.path(), None);
         assert_eq!(entries.len(), 2, "correction lines do not show as entries");
         assert_eq!(entries[1].message, "Shorter.");
@@ -3679,6 +3720,46 @@ mod tests {
         )
         .unwrap();
         assert_eq!(log_correction_problems(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn a_correction_works_with_spaces_and_two_lines_in_one_minute() {
+        let dir = workspace();
+        log_append(
+            dir.path(),
+            "sub:asset review",
+            Some("M-01"),
+            "note",
+            "First",
+        )
+        .unwrap();
+        log_append(
+            dir.path(),
+            "sub:asset review",
+            Some("M-01"),
+            "note",
+            "Second",
+        )
+        .unwrap();
+        log_append(dir.path(), "lead", Some("free target"), "my kind", "Third").unwrap();
+        let first = log_correct(dir.path(), "lead", 1, "First, corrected.").unwrap();
+        assert_eq!(first.message, "First, corrected.");
+        let second = log_correct(dir.path(), "lead", 2, "Second, corrected.").unwrap();
+        assert_eq!(second.message, "Second, corrected.");
+        let third = log_correct(dir.path(), "lead", 3, "Third, corrected.").unwrap();
+        assert_eq!(third.message, "Third, corrected.");
+        // A second correction of one line still finds it.
+        let again = log_correct(dir.path(), "lead", 1, "First, again.").unwrap();
+        assert_eq!(again.original.as_deref(), Some("First"));
+        let messages: Vec<String> = log_read(dir.path(), None)
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect();
+        assert_eq!(
+            messages,
+            vec!["Third, corrected.", "Second, corrected.", "First, again."]
+        );
+        assert!(log_correction_problems(dir.path()).is_empty());
     }
 
     #[test]

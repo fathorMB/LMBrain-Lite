@@ -110,6 +110,7 @@ fn read_upstream_roadmap(root: &Path, commit: &str) -> (TaskStates, MaxIds) {
         root,
         &[
             "ls-tree",
+            "--full-name",
             "--name-only",
             commit,
             &format!("{MILESTONES_DIR}/"),

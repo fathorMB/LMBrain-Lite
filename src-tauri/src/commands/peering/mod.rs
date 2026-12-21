@@ -48,6 +48,12 @@ const POLL_INTERVAL: Duration = Duration::from_secs(10);
 /// A PIN is valid for this time.
 const PIN_LIFETIME_SECS: u64 = 120;
 const PIN_ATTEMPTS: u32 = 3;
+/// After this number of wrong PINs, from any computer, this instance refuses
+/// each new pairing for [`LOCKOUT_SECS`].
+const LOCKOUT_FAILURES: u32 = 5;
+const LOCKOUT_SECS: u64 = 300;
+/// The server remembers each request nonce for this time.
+const NONCE_MEMORY_SECS: u64 = 2 * crypto::MAX_CLOCK_SKEW_SECS + 10;
 const KEYRING_SERVICE: &str = "lmbrain-lite-peering";
 /// The event that tells the page to read the peering status again.
 pub const STATUS_EVENT: &str = "peering-changed";
@@ -205,7 +211,14 @@ pub struct LanInstance {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, TS)]
 pub struct PinRequest {
     pub machine: String,
-    pub pin: String,
+    /// The verification code. The other computer shows the same code.
+    pub check: String,
+    /// The operator accepted the request on this computer. Only then does
+    /// the PIN show, and only then can the other computer finish.
+    pub accepted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pin: Option<String>,
     #[ts(type = "number")]
     pub expires_in_secs: u64,
 }
@@ -214,6 +227,8 @@ pub struct PinRequest {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, TS)]
 pub struct PairingInProgress {
     pub machine: String,
+    /// The verification code. The other computer shows the same code.
+    pub check: String,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -266,6 +281,8 @@ struct Discovered {
 struct PendingResponder {
     machine: String,
     pin: String,
+    check: String,
+    accepted: bool,
     expires: u64,
     attempts: u32,
     shared: [u8; 32],
@@ -275,6 +292,7 @@ struct PendingResponder {
 
 struct PendingInitiator {
     machine: String,
+    check: String,
     address: SocketAddr,
     shared: [u8; 32],
     initiator_public: String,
@@ -295,6 +313,13 @@ pub(crate) struct Inner {
     listening: Mutex<bool>,
     error: Mutex<Option<String>>,
     mdns: Mutex<Option<(mdns_sd::ServiceDaemon, String)>>,
+    server: Mutex<Option<Arc<tiny_http::Server>>>,
+    /// Wrong PINs since the last lockout, and the end of the lockout.
+    lockout: Mutex<(u32, u64)>,
+    /// The nonces of the recent requests, with their time.
+    nonces: Mutex<BTreeMap<String, u64>>,
+    /// One `git fetch` at a time.
+    fetch_lock: Mutex<()>,
     wake: (Mutex<bool>, Condvar),
     notify: Mutex<Option<Notifier>>,
     app_version: String,
@@ -346,6 +371,10 @@ impl PeeringService {
                 listening: Mutex::new(false),
                 error: Mutex::new(None),
                 mdns: Mutex::new(None),
+                server: Mutex::new(None),
+                lockout: Mutex::new((0, 0)),
+                nonces: Mutex::new(BTreeMap::new()),
+                fetch_lock: Mutex::new(()),
                 wake: (Mutex::new(false), Condvar::new()),
                 notify: Mutex::new(None),
                 app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -480,21 +509,52 @@ impl PeeringService {
             let _ = daemon.stop_browse(SERVICE_TYPE);
             let _ = daemon.shutdown();
         }
+        self.stop_server();
         *self.inner.listening.lock().unwrap() = false;
     }
 
-    fn start_network(&self, generation: u64, workspace: &Workspace, settings: &PeeringSettings) {
-        match tiny_http::Server::http(("0.0.0.0", settings.port)) {
-            Ok(server) => {
-                *self.inner.listening.lock().unwrap() = true;
-                let service = self.clone();
-                thread::spawn(move || service.server_loop(generation, server));
+    /// Stop the HTTP server at once, so a new server can use the port.
+    fn stop_server(&self) {
+        if let Some(server) = self.inner.server.lock().unwrap().take() {
+            server.unblock();
+        }
+    }
+
+    /// Start the HTTP server on `port`. The server of the earlier generation
+    /// can still hold the port for a short time, so try again for 3 seconds.
+    pub(crate) fn start_server(
+        &self,
+        generation: u64,
+        address: (&str, u16),
+    ) -> Result<SocketAddr, String> {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let server = loop {
+            match tiny_http::Server::http(address) {
+                Ok(server) => break Arc::new(server),
+                Err(error) if Instant::now() >= deadline => {
+                    return Err(format!(
+                        "The app cannot listen on port {}: {error}",
+                        address.1
+                    ))
+                }
+                Err(_) => thread::sleep(Duration::from_millis(100)),
             }
+        };
+        let bound = server
+            .server_addr()
+            .to_ip()
+            .ok_or("The server has no IP address.")?;
+        *self.inner.server.lock().unwrap() = Some(Arc::clone(&server));
+        let service = self.clone();
+        thread::spawn(move || service.server_loop(generation, server));
+        Ok(bound)
+    }
+
+    fn start_network(&self, generation: u64, workspace: &Workspace, settings: &PeeringSettings) {
+        match self.start_server(generation, ("0.0.0.0", settings.port)) {
+            Ok(_) => *self.inner.listening.lock().unwrap() = true,
             Err(error) => {
-                self.set_error(Some(format!(
-                    "The app cannot listen on port {}: {error}",
-                    settings.port
-                )));
+                self.set_error(Some(error));
                 return;
             }
         }
@@ -544,6 +604,9 @@ impl PeeringService {
     fn browse_loop(&self, generation: u64, receiver: mdns_sd::Receiver<mdns_sd::ServiceEvent>) {
         let own = self.settings().machine_name;
         while self.current_generation() == generation {
+            if receiver.is_disconnected() {
+                break;
+            }
             let Ok(event) = receiver.recv_timeout(Duration::from_secs(1)) else {
                 continue;
             };
@@ -591,7 +654,7 @@ impl PeeringService {
         }
     }
 
-    fn server_loop(&self, generation: u64, server: tiny_http::Server) {
+    fn server_loop(&self, generation: u64, server: Arc<tiny_http::Server>) {
         while self.current_generation() == generation {
             match server.recv_timeout(Duration::from_millis(500)) {
                 Ok(Some(request)) => server::respond(self, request),
@@ -604,7 +667,7 @@ impl PeeringService {
     /// Read the snapshot of each paired peer on the same project.
     fn poll_loop(&self, generation: u64) {
         while self.current_generation() == generation {
-            self.poll_once();
+            self.poll_generation(generation);
             let deadline = Instant::now() + POLL_INTERVAL;
             while Instant::now() < deadline && self.current_generation() == generation {
                 thread::sleep(Duration::from_millis(250));
@@ -613,6 +676,12 @@ impl PeeringService {
     }
 
     pub(crate) fn poll_once(&self) {
+        self.poll_generation(self.current_generation());
+    }
+
+    /// Read the snapshots for `generation`. A loop of an earlier generation
+    /// writes nothing: the workspace or the settings can be different now.
+    fn poll_generation(&self, generation: u64) {
         let Some(workspace) = self.workspace() else {
             return;
         };
@@ -671,6 +740,9 @@ impl PeeringService {
                         snapshot,
                         received: now_secs(),
                     };
+                    if self.current_generation() != generation {
+                        return;
+                    }
                     let _ = peering::write_json(&path, &record);
                     changed |= !same;
                 }
@@ -682,6 +754,9 @@ impl PeeringService {
                         .insert(target.machine.clone(), error);
                 }
             }
+        }
+        if self.current_generation() != generation {
+            return;
         }
         self.write_state(&workspace, &settings);
         if changed {
@@ -736,12 +811,17 @@ impl PeeringService {
         let own = self.settings().machine_name;
         let path = "/v1/snapshot";
         let time = now_secs();
-        let signature = crypto::mac(&key, &crypto::request_message("GET", path, time, b""));
+        let nonce = crypto::new_nonce();
+        let signature = crypto::mac(
+            &key,
+            &crypto::request_message("GET", path, time, &nonce, b""),
+        );
         let response = ureq::get(&format!("http://{address}{path}"))
             .timeout(Duration::from_secs(5))
             .set("X-LMB-Machine", &own)
             .set("X-LMB-Project", project)
             .set("X-LMB-Time", &time.to_string())
+            .set("X-LMB-Nonce", &nonce)
             .set("X-LMB-Signature", &signature)
             .call()
             .map_err(|error| match error {
@@ -774,11 +854,13 @@ impl PeeringService {
         ) {
             return Err("The signature of the answer is not correct.".into());
         }
-        let snapshot: PeerSnapshot = serde_json::from_slice(&body)
+        let mut snapshot: PeerSnapshot = serde_json::from_slice(&body)
             .map_err(|error| format!("The snapshot is not valid: {error}"))?;
         if snapshot.project != project || snapshot.machine != machine {
             return Err("The peer has a different project open.".into());
         }
+        // The sender keeps the limits, but the receiver does not trust it.
+        snapshot.limit();
         Ok(snapshot)
     }
 
@@ -809,6 +891,12 @@ impl PeeringService {
 
     /// Fetch when `fetch` is true, then write `origin.json`.
     pub fn refresh_origin(&self, root: &Path, fetch: bool) {
+        // The loop and the Fetch now button never run git at the same time.
+        let _fetch = self
+            .inner
+            .fetch_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let path = peering_dir(root).join(ORIGIN_FILE);
         let previous: Option<OriginView> = peering::read_json(&path);
         let fetch_result = if fetch {
@@ -840,14 +928,34 @@ impl PeeringService {
     /// Start a pairing with an instance in the LAN. The other computer then
     /// shows a PIN; the operator types it in [`Self::confirm_pairing`].
     pub fn start_pairing(&self, machine: &str) -> Result<PeeringStatus, String> {
-        let found = self
+        if self
+            .settings()
+            .paired
+            .iter()
+            .any(|peer| peer.machine == machine)
+        {
+            return Err(format!(
+                "{machine} is already paired. Remove the pairing first."
+            ));
+        }
+        let candidates: Vec<Discovered> = self
             .inner
             .discovered
             .lock()
             .unwrap()
             .values()
-            .find(|found| found.machine == machine)
+            .filter(|found| found.machine == machine)
             .cloned()
+            .collect();
+        // Two announcements with one name: one of them can be false.
+        if candidates.len() > 1 {
+            return Err(format!(
+                "Two computers in the LAN announce the name {machine}. Give each computer a different name."
+            ));
+        }
+        let found = candidates
+            .into_iter()
+            .next()
             .ok_or_else(|| format!("{machine} is not in the LAN now."))?;
         let address = SocketAddr::new(found.address, found.port);
         let own = self.settings().machine_name;
@@ -857,7 +965,13 @@ impl PeeringService {
             .timeout(Duration::from_secs(5))
             .set("Content-Type", "application/json")
             .send_string(&body)
-            .map_err(|error| format!("{machine} refused the pairing: {error}"))?
+            .map_err(|error| match error {
+                ureq::Error::Status(_, response) => format!(
+                    "{machine} refused the pairing: {}",
+                    response.into_string().unwrap_or_default()
+                ),
+                other => format!("{machine} does not answer: {other}"),
+            })?
             .into_json()
             .map_err(|error| error.to_string())?;
         let responder_public = response
@@ -868,6 +982,7 @@ impl PeeringService {
         let shared = crypto::agree(secret, &responder_public)?;
         *self.inner.initiator.lock().unwrap() = Some(PendingInitiator {
             machine: machine.to_string(),
+            check: crypto::check_code(&shared, &public, &responder_public),
             address,
             shared,
             initiator_public: public,
@@ -900,16 +1015,25 @@ impl PeeringService {
         );
         let proof = crypto::pairing_proof(&key, "initiator", &own, &pending.machine);
         let body = serde_json::json!({ "machine": own, "proof": proof }).to_string();
-        let response = ureq::post(&format!("http://{}/v1/pair/confirm", pending.address))
+        let response = match ureq::post(&format!("http://{}/v1/pair/confirm", pending.address))
             .timeout(Duration::from_secs(5))
             .set("Content-Type", "application/json")
             .send_string(&body)
-            .map_err(|error| match error {
-                ureq::Error::Status(_, response) => response
+        {
+            Ok(response) => response,
+            Err(ureq::Error::Status(code, response)) => {
+                let text = response
                     .into_string()
-                    .unwrap_or_else(|_| "The PIN is not correct.".into()),
-                other => other.to_string(),
-            })?;
+                    .unwrap_or_else(|_| "The pairing failed.".into());
+                // A wrong PIN, or no acceptance yet: the operator can try again.
+                if code == 403 || code == 428 {
+                    *self.inner.initiator.lock().unwrap() = Some(pending);
+                }
+                self.emit();
+                return Err(text);
+            }
+            Err(other) => return Err(other.to_string()),
+        };
         let answer: serde_json::Value = response.into_json().map_err(|e| e.to_string())?;
         let their_proof = answer
             .get("proof")
@@ -920,6 +1044,23 @@ impl PeeringService {
             return Err("The other computer did not prove the key.".into());
         }
         self.store_pairing(&pending.machine, &key)?;
+        Ok(self.status())
+    }
+
+    /// The operator accepts the pairing request on this computer: the PIN
+    /// shows only now.
+    pub fn accept_pin_request(&self) -> Result<PeeringStatus, String> {
+        {
+            let mut slot = self.inner.responder.lock().unwrap();
+            let pending = slot
+                .as_mut()
+                .filter(|pending| pending.expires > now_secs())
+                .ok_or("No pairing request waits on this computer.")?;
+            pending.accepted = true;
+            // The PIN is valid for its full time from the acceptance.
+            pending.expires = now_secs() + PIN_LIFETIME_SECS;
+        }
+        self.emit();
         Ok(self.status())
     }
 
@@ -1020,7 +1161,9 @@ impl PeeringService {
             .and_then(|pending| {
                 (pending.expires > now).then(|| PinRequest {
                     machine: pending.machine.clone(),
-                    pin: pending.pin.clone(),
+                    check: pending.check.clone(),
+                    accepted: pending.accepted,
+                    pin: pending.accepted.then(|| pending.pin.clone()),
                     expires_in_secs: pending.expires - now,
                 })
             });
@@ -1032,6 +1175,7 @@ impl PeeringService {
             .as_ref()
             .map(|pending| PairingInProgress {
                 machine: pending.machine.clone(),
+                check: pending.check.clone(),
             });
         let origin = workspace.as_ref().and_then(|workspace| {
             peering::read_origin(&workspace.root).map(|view| lmbrain_core::peering::OriginSummary {

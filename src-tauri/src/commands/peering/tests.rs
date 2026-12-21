@@ -72,12 +72,9 @@ fn service(machine: &str) -> PeeringService {
 
 /// Start the HTTP server of a service on a free loopback port.
 fn listen(service: &PeeringService) -> SocketAddr {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let address = server.server_addr().to_ip().unwrap();
-    let generation = service.current_generation();
-    let clone = service.clone();
-    thread::spawn(move || clone.server_loop(generation, server));
-    address
+    service
+        .start_server(service.current_generation(), ("127.0.0.1", 0))
+        .unwrap()
 }
 
 fn discover(service: &PeeringService, machine: &str, address: SocketAddr, project: &str) {
@@ -132,17 +129,30 @@ fn two_instances_pair_and_read_snapshots() {
     let refused = ureq::get(&format!("http://{laptop_address}/v1/snapshot")).call();
     assert!(matches!(refused, Err(ureq::Error::Status(401, _))));
 
-    // Pairing with a wrong PIN, then with the PIN that the laptop shows.
-    studio.start_pairing("laptop").unwrap();
-    let pin = laptop
+    // The laptop shows the request, but no PIN until its operator accepts.
+    let started = studio.start_pairing("laptop").unwrap();
+    let request = laptop
         .status()
         .pin_request
-        .expect("the laptop shows a PIN")
-        .pin;
+        .expect("the laptop shows the request");
+    assert!(!request.accepted && request.pin.is_none());
+    // The two screens show the same verification code.
+    assert_eq!(started.pairing.unwrap().check, request.check);
+    assert!(studio
+        .confirm_pairing("123456")
+        .unwrap_err()
+        .contains("Accept"));
+    assert!(studio.status().pairing.is_some(), "the pairing waits");
+
+    // A wrong PIN, then the PIN that the laptop shows.
+    laptop.accept_pin_request().unwrap();
+    let pin = laptop.status().pin_request.unwrap().pin.unwrap();
     let wrong = if pin == "000000" { "111111" } else { "000000" };
     assert!(studio.confirm_pairing(wrong).is_err());
-    studio.start_pairing("laptop").unwrap();
-    let pin = laptop.status().pin_request.unwrap().pin;
+    assert!(
+        studio.status().pairing.is_some(),
+        "a wrong PIN can be typed again"
+    );
     studio.confirm_pairing(&pin).unwrap();
     assert!(studio
         .settings()
@@ -301,4 +311,128 @@ fn private_addresses_only() {
     for address in ["8.8.8.8", "2001:4860::1", "100.64.0.1"] {
         assert!(!is_private_address(address.parse().unwrap()), "{address}");
     }
+}
+
+/// Send a raw request to a server, as an attacker on the LAN can.
+fn raw(address: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> u16 {
+    let mut request = ureq::request(method, &format!("http://{address}{path}"));
+    for (name, value) in headers {
+        request = request.set(name, value);
+    }
+    match request.send_string(body) {
+        Ok(response) => response.status(),
+        Err(ureq::Error::Status(code, _)) => code,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+#[test]
+fn the_pairing_resists_a_computer_that_guesses_pins() {
+    let (_dir, _a, b) = repositories();
+    let laptop = service("laptop");
+    laptop.inner.settings.lock().unwrap().enabled = false;
+    laptop.open_workspace(None, &b);
+    laptop.inner.settings.lock().unwrap().enabled = true;
+    let address = listen(&laptop);
+    let (_, public) = crypto::new_key_pair();
+    let start = serde_json::json!({ "machine": "mallory", "public": public }).to_string();
+    let confirm = serde_json::json!({ "machine": "mallory", "proof": "00" }).to_string();
+
+    // Without the acceptance of the operator, no PIN can be tried.
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 428);
+    // The operator accepts by mistake. Wrong PINs then lock the pairing.
+    laptop.accept_pin_request().unwrap();
+    for _ in 0..3 {
+        assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 403);
+    }
+    // After three wrong PINs the request is gone; a new start needs a new acceptance.
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    laptop.accept_pin_request().unwrap();
+    for _ in 0..2 {
+        assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 403);
+    }
+    // Five wrong PINs from any computer: no new pairing for some minutes.
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 429);
+
+    // A paired name cannot pair again, so its key stays.
+    laptop.inner.lockout.lock().unwrap().1 = 0;
+    laptop.store_pairing("studio", &[1u8; 32]).unwrap();
+    let again = serde_json::json!({ "machine": "studio", "public": public }).to_string();
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &again), 409);
+    assert_eq!(laptop.inner.keys.get("studio"), Some([1u8; 32]));
+}
+
+#[test]
+fn web_pages_and_replays_are_refused() {
+    let (_dir, _a, b) = repositories();
+    let laptop = service("laptop");
+    laptop.inner.settings.lock().unwrap().enabled = false;
+    laptop.open_workspace(None, &b);
+    laptop.inner.settings.lock().unwrap().enabled = true;
+    let address = listen(&laptop);
+    assert_eq!(raw(address, "GET", "/v1/hello", &[], ""), 200);
+    assert_eq!(
+        raw(
+            address,
+            "GET",
+            "/v1/hello",
+            &[("Origin", "http://evil.example")],
+            ""
+        ),
+        403
+    );
+    assert_eq!(
+        raw(address, "GET", "/v1/hello", &[("Host", "evil.example")], ""),
+        403
+    );
+    assert_eq!(
+        raw(
+            address,
+            "GET",
+            "/v1/hello",
+            &[("Host", "laptop-lmbrain.local:47821")],
+            ""
+        ),
+        200
+    );
+    assert!(server::host_is_allowed("[fe80::1]:47821"));
+
+    // A signed snapshot request works one time only.
+    let key = [9u8; 32];
+    laptop.store_pairing("studio", &key).unwrap();
+    let project = laptop.inner.own_project().unwrap();
+    let time = now_secs().to_string();
+    let nonce = crypto::new_nonce();
+    let signature = crypto::mac(
+        &key,
+        &crypto::request_message("GET", "/v1/snapshot", time.parse().unwrap(), &nonce, b""),
+    );
+    let headers = [
+        ("X-LMB-Machine", "studio"),
+        ("X-LMB-Project", project.as_str()),
+        ("X-LMB-Time", time.as_str()),
+        ("X-LMB-Nonce", nonce.as_str()),
+        ("X-LMB-Signature", signature.as_str()),
+    ];
+    assert_eq!(raw(address, "GET", "/v1/snapshot", &headers, ""), 200);
+    assert_eq!(raw(address, "GET", "/v1/snapshot", &headers, ""), 401);
+}
+
+#[test]
+fn a_restart_frees_the_port_for_the_new_server() {
+    let laptop = service("laptop");
+    let first = laptop
+        .start_server(laptop.current_generation(), ("127.0.0.1", 0))
+        .unwrap();
+    // A restart stops the server, and a new server binds the same port at once.
+    laptop.restart();
+    let second = laptop
+        .start_server(laptop.current_generation(), ("127.0.0.1", first.port()))
+        .unwrap();
+    assert_eq!(first.port(), second.port());
+    laptop.restart();
+    laptop
+        .start_server(laptop.current_generation(), ("127.0.0.1", first.port()))
+        .unwrap();
 }
