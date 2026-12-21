@@ -401,7 +401,35 @@ fn a_key_must_agree_with_its_commitment_and_starts_are_limited() {
     assert!(laptop.status().pin_request.is_none());
     let reveal = serde_json::json!({ "machine": "mallory", "public": other }).to_string();
     assert_eq!(raw(address, "POST", "/v1/pair/reveal", &[], &reveal), 403);
-    assert!(laptop.inner.responder.lock().unwrap().is_none());
+    // A false reveal does not cancel the request: the real reveal still works.
+    let real = serde_json::json!({ "machine": "mallory", "public": public }).to_string();
+    assert_eq!(raw(address, "POST", "/v1/pair/reveal", &[], &real), 200);
+    assert!(laptop.status().pin_request.is_some());
+    laptop.decline_pin_request();
+
+    // A start with no reveal holds the slot for a few seconds only.
+    let (_, hidden) = crypto::new_key_pair();
+    let start =
+        serde_json::json!({ "machine": "mallory", "commitment": crypto::commitment(&hidden) })
+            .to_string();
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    let expires = laptop
+        .inner
+        .responder
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .expires;
+    assert!(expires <= now_secs() + REVEAL_SECS);
+    laptop
+        .inner
+        .responder
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .expires = now_secs() - 1;
 
     // Decline clears the request, but not a pairing that this computer started.
     assert_eq!(begin(address, "mallory"), 200);
@@ -409,8 +437,8 @@ fn a_key_must_agree_with_its_commitment_and_starts_are_limited() {
     assert!(laptop.status().pin_request.is_none());
 
     // One address can start at most five pairings in ten minutes.
-    // Two starts so far; three more reach the limit.
-    for _ in 0..3 {
+    // Three starts so far; two more reach the limit.
+    for _ in 0..2 {
         assert_eq!(begin(address, "mallory"), 200);
         laptop.decline_pin_request();
     }

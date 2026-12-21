@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use super::{
     crypto, PeeringService, PendingResponder, LOCKOUT_FAILURES, LOCKOUT_SECS, NONCE_MEMORY_SECS,
-    PIN_ATTEMPTS, PIN_LIFETIME_SECS, STARTS_PER_ADDRESS, START_WINDOW_SECS,
+    PIN_ATTEMPTS, PIN_LIFETIME_SECS, REVEAL_SECS, STARTS_PER_ADDRESS, START_WINDOW_SECS,
 };
 
 /// The largest request body that the server reads.
@@ -219,8 +219,11 @@ fn pair_start(service: &PeeringService, call: &Call<'_>) -> Answer {
     // stops a search for a code that agrees with a different screen.
     if let Some(address) = call.remote {
         let mut starts = service.inner.starts.lock().unwrap();
+        starts.retain(|_, times| {
+            times.retain(|at| now.saturating_sub(*at) < START_WINDOW_SECS);
+            !times.is_empty()
+        });
         let recent = starts.entry(address).or_default();
-        recent.retain(|at| now.saturating_sub(*at) < START_WINDOW_SECS);
         if recent.len() >= STARTS_PER_ADDRESS {
             return Answer::text(429, "Too many pairing requests. Try again later.");
         }
@@ -249,7 +252,7 @@ fn pair_start(service: &PeeringService, call: &Call<'_>) -> Answer {
         revealed: false,
         check: String::new(),
         accepted: false,
-        expires: now + PIN_LIFETIME_SECS,
+        expires: now + REVEAL_SECS,
         attempts: 0,
         shared: [0; 32],
         initiator_public: String::new(),
@@ -280,8 +283,8 @@ fn pair_reveal(service: &PeeringService, body: &[u8]) -> Answer {
     {
         return Answer::text(409, "A different computer started this pairing.");
     }
+    // A false reveal from a different device does not cancel the real one.
     if crypto::commitment(&reveal.public) != pending.commitment {
-        *slot = None;
         return Answer::text(403, "The key does not agree with the commitment.");
     }
     let Some(secret) = pending.secret.take() else {
@@ -298,6 +301,7 @@ fn pair_reveal(service: &PeeringService, body: &[u8]) -> Answer {
     pending.shared = shared;
     pending.initiator_public = reveal.public;
     pending.revealed = true;
+    pending.expires = now_secs() + PIN_LIFETIME_SECS;
     drop(slot);
     // Only now does the operator see the request.
     service.emit();
