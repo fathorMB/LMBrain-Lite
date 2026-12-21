@@ -48,6 +48,9 @@ const POLL_INTERVAL: Duration = Duration::from_secs(10);
 /// A PIN is valid for this time.
 const PIN_LIFETIME_SECS: u64 = 120;
 const PIN_ATTEMPTS: u32 = 3;
+/// A request with no reveal waits only this time: a real initiator sends the
+/// reveal at once, and the operator does not see a request before it.
+const REVEAL_SECS: u64 = 10;
 /// After this number of wrong PINs, from any computer, this instance refuses
 /// each new pairing for [`LOCKOUT_SECS`].
 const LOCKOUT_FAILURES: u32 = 5;
