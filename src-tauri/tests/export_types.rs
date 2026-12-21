@@ -3,8 +3,14 @@ use ts_rs::TS;
 
 use lmbrain_core::insights::{
     ActivityBucket, ActivitySeries, ActorCount, ActorSplit, ActorStat, BlockedTask, Cadence,
-    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MilestoneLeadTime, RangeTotals,
-    Reliability, StalledReport,
+    Exclusion, IdleMilestone, InsightsData, LeadTimeReport, MachineStat, MilestoneLeadTime,
+    RangeTotals, Reliability, StalledReport,
+};
+use lmbrain_core::peering::{
+    alerts::{Alert, AlertKind},
+    claims::{Claim, ClaimKind, Notice, NoticeKind},
+    snapshot::{MainHealth, MainHealthState, SnapshotMilestone, SnapshotTask},
+    OriginSummary, PeerSummary, PeeringDigest, PeeringMode,
 };
 use lmbrain_core::{
     ApprovedShot, ApprovedVersion, ArtDirection, ChecklistClass, ChecklistGroup, LookBoardData,
@@ -26,6 +32,10 @@ use lmbrain_core::{
     MemoryRememberInput, MemoryStatus, MemoryTrigger, Milestone, MilestoneSummary, Note,
     ProjectDigest, ProjectMemory, ProjectMemorySummary, Roadmap, Task, TaskKind, TaskRef,
     TaskState, VisualReviewData, WorkspaceCard,
+};
+use lmbrain_lib::commands::peering::{
+    LanInstance, PairedPeer, PairingInProgress, PeeringSettings, PeeringSettingsPatch,
+    PeeringStatus, PinRequest,
 };
 use lmbrain_lib::commands::scene_runner::{SceneLaunchResult, SceneRun};
 
@@ -200,11 +210,34 @@ fn generate_typescript() -> String {
         IdleMilestone::decl(),
         StalledReport::decl(),
         ActorStat::decl(),
+        MachineStat::decl(),
         ActorSplit::decl(),
         Cadence::decl(),
         Reliability::decl(),
         RangeTotals::decl(),
         InsightsData::decl(),
+        // Peering (1.4.0)
+        PeeringMode::decl(),
+        ClaimKind::decl(),
+        Claim::decl(),
+        NoticeKind::decl(),
+        Notice::decl(),
+        AlertKind::decl(),
+        Alert::decl(),
+        MainHealthState::decl(),
+        MainHealth::decl(),
+        SnapshotTask::decl(),
+        SnapshotMilestone::decl(),
+        PeerSummary::decl(),
+        OriginSummary::decl(),
+        PeeringDigest::decl(),
+        PairedPeer::decl(),
+        PeeringSettings::decl(),
+        PeeringSettingsPatch::decl(),
+        LanInstance::decl(),
+        PinRequest::decl(),
+        PairingInProgress::decl(),
+        PeeringStatus::decl(),
         // Tauri models
         Skill::decl(),
         DesignMockupKind::decl(),

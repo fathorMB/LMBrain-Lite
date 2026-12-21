@@ -190,7 +190,11 @@ fn is_relevant_path(path: &std::path::Path, brain_path: &std::path::Path) -> boo
 /// A path in `.lmbrain-lite/runtime/`, where each running MCP sidecar keeps
 /// its presence file.
 fn is_presence_path(path: &std::path::Path, brain_path: &std::path::Path) -> bool {
+    // The peering files (1.4.0) are in `runtime/` too, but the app writes
+    // them itself and sends its own event.
     path.starts_with(brain_path.join("runtime"))
+        && !path.starts_with(brain_path.join("runtime").join("peering"))
+        && path.file_name().and_then(|name| name.to_str()) != Some("machine.json")
 }
 
 #[cfg(test)]

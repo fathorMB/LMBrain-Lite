@@ -10,6 +10,7 @@ import { visualReviewFixture } from "./visualReviewFixture";
 import { lookBoardFixture } from "./lookBoardFixture";
 import { sceneRunFixture, scenesFixture } from "./scenesFixture";
 import { perfFixture } from "./perfFixture";
+import { peeringDigestFixture, peeringStatusFixture } from "./peeringFixture";
 import { assetsFixture } from "./assetsFixture";
 import { skillsFixture, skillsLogFixture } from "./skillsFixture";
 import { harnessUpdateFixture, kitChangelogFixture, kitVersionsFixture, updateStatusFixture } from "./settingsFixture";
@@ -58,8 +59,8 @@ import type {
   WikiTree,
 } from "../types";
 
-const milestone = (id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<[string, string, TaskState, string?]>): Milestone => {
-  const t = tasks.map(([tid, tt, state, reason], line) => ({ id: tid, title: tt, state, reason: reason ?? null, line }));
+const milestone = (id: string, title: string, status: string, priority: number, outcome: string, tasks: Array<[string, string, TaskState, string?, string[]?]>): Milestone => {
+  const t = tasks.map(([tid, tt, state, reason, waits], line) => ({ id: tid, title: tt, state, reason: reason ?? null, line, ...(waits ? { waits_for: waits } : {}) }));
   const done = t.filter((x) => x.state === "done").length;
   const blocked = t.filter((x) => x.state === "blocked").length;
   const total = t.filter((x) => x.state !== "dropped").length;
@@ -71,7 +72,7 @@ const milestone = (id: string, title: string, status: string, priority: number, 
 
 const milestones: Milestone[] = [
   milestone("M-01", "Project skeleton", "done", 1, "Fastify service boots, CI runs tests, Postgres migrations in place.", [["T-01", "Fastify app + health route", "done"], ["T-02", "Postgres + Kysely setup", "done"], ["T-03", "CI workflow with tests", "done"], ["T-04", "Migration runner", "done"]]),
-  milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY"], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"], ["T-09", "Support legacy login links", "dropped", "The old links are out of use."]]),
+  milestone("M-02", "Login flow", "active", 2, "Users can sign in, stay signed in, and sign out on every device.", [["T-01", "Login form + validation", "done"], ["T-02", "Password hashing (argon2)", "done"], ["T-03", "Access token issue", "done"], ["T-04", "Session table + repo", "done"], ["T-05", "Refresh endpoint with rotation", "done"], ["T-06", "Deploy to staging", "blocked", "needs ATLAS_STAGING_KEY", ["M-03/T-01"]], ["T-07", "Logout everywhere", "open"], ["T-08", "Rate limit login attempts", "open"], ["T-09", "Support legacy login links", "dropped", "The old links are out of use."]]),
   milestone("M-03", "Admin dashboard", "approved", 3, "Operators see users, sessions, and can revoke access.", [["T-01", "Admin role + policy", "open"], ["T-02", "Users list + search", "open"], ["T-03", "Session revoke action", "open"], ["T-04", "Audit log view", "open"]]),
   milestone("M-06", "SSO with SAML", "dropped", 6, "Enterprise sign-in through SAML.", [["T-01", "SAML metadata endpoint", "open"], ["T-02", "Assertion parser", "open"]]),
   milestone("M-05", "Audit trail", "approved", 5, "Every admin action is recorded and can be searched.", [["T-01", "Audit event table", "open"], ["T-02", "Write events from the admin API", "open"]]),
@@ -127,6 +128,7 @@ function digest(): ProjectDigest {
     return {
       project: "Atlas API", kit_version: "0.1.0", profile: "standard", engine: "custom", focus: [], milestones: [], active_milestone: null, active_milestones: [], next_milestone: null, open_tasks: [], blocked_tasks: [], recent_log: [], note: null,
       memory: { total: 0, active: 0, recent: [] }, diagnostics: [], total_tasks: 0, done_tasks: 0, progress: 0, writing_rules: "", kit_feedback_rule: "",
+      peering: { mode: "off" },
     };
   }
   const activeList = milestones.filter((m) => m.status === "active");
@@ -137,7 +139,7 @@ function digest(): ProjectDigest {
   const done = counted.reduce((a, m) => a + m.done, 0);
   const summary = (m: Milestone) => ({ id: m.id, title: m.title, status: m.status, priority: m.priority, total: m.total, done: m.done, blocked: m.blocked, progress: m.progress });
   const taskRefs = (m: Milestone, state: TaskState) => m.tasks.filter((t) => t.state === state)
-    .map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason }));
+    .map((t) => ({ milestone_id: m.id, task_id: t.id, title: t.title, state: t.state, reason: t.reason, waits_for: t.waits_for }));
   return {
     project: "Atlas API",
     kit_version: "0.1.0",
@@ -165,6 +167,7 @@ function digest(): ProjectDigest {
     progress: total ? done / total : 0,
     kit_feedback_rule: "When LMBrain Lite itself does not work as its documents say, record it at once with lmbrain_feedback_record.",
     writing_rules: "Talk to the operator in Italian or English. Write all brain text, code, code comments, documentation, commit messages and pull requests in ASD-STE100 Simplified Technical English.",
+    peering: peeringDigestFixture(),
   };
 }
 
@@ -408,6 +411,18 @@ export function installMockIpc() {
       }
       case "set_reduce_gpu": return { reduce_gpu: Boolean(a.enabled), web_view_supported: true, restart_required: Boolean(a.enabled) };
       case "restart_app": return null;
+      case "get_peering_status": case "refresh_origin_now": case "cancel_peer_pairing": return peeringStatusFixture();
+      case "get_peering_digest": return peeringDigestFixture();
+      case "update_peering_settings": {
+        const status = peeringStatusFixture();
+        return { ...status, settings: { ...status.settings, ...(a.patch as object) } };
+      }
+      case "start_peer_pairing": return { ...peeringStatusFixture(), pairing: { machine: String(a.machine) } };
+      case "confirm_peer_pairing": {
+        if (String(a.pin) !== "123456") throw new Error("The PIN is not correct.");
+        return peeringStatusFixture();
+      }
+      case "remove_peer_pairing": return peeringStatusFixture();
       case "probe_harnesses": return visualHarnesses;
       case "update_harness": {
         const host = (a.request as { host: string }).host;

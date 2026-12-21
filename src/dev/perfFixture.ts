@@ -22,7 +22,7 @@ const frame = (milestone: string, day: string, view: string, amount: number) => 
 /** The Performance page: `?mock&performance` for the full state, `?mock&performance=empty` for the empty state. */
 export function perfFixture(empty = false): PerfData {
   if (empty) {
-    return { budgets_found: false, reference_machine: "", budgets: [], triangle_budgets: {}, history: [], measurements: [], milestones: [], problems: [] };
+    return { budgets_found: false, reference_machine: "", budgets: [], triangle_budgets: {}, classes_without_mesh: [], history: [], measurements: [], milestones: [], problems: [] };
   }
   sequence = 0;
   return {
@@ -36,6 +36,7 @@ export function perfFixture(empty = false): PerfData {
       { key: "load_s", view: null, limit: 8, unit: "s", minimum: false, code_metric: null },
     ],
     triangle_budgets: { prop: 10000, hero: 50000, building: 80000, foliage: 2500 },
+    classes_without_mesh: ["ground_material"],
     history: [
       { key: "frame_time_p95_ms", view: null, from: 16.67, to: 33.3, reason: "The operator chose 30 FPS on the Steam Deck as the target.", by: "operator", changed: "2026-10-02T09:00:00+01:00", milestone: "M-03" },
       { key: "frame_time_p95_ms", view: "harbor-dawn", from: null, to: 20, reason: "The harbor has the heaviest lights. It gets its own limit.", by: "operator", changed: "2026-10-20T09:00:00+01:00", milestone: "M-04" },

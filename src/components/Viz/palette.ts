@@ -70,10 +70,25 @@ export function statusHex(status: string): string {
   return isStatus(status) ? STATUS_HEX[status] : NEUTRAL_HEX;
 }
 
+/** The role of an actor without its machine part (#91): `lead@studio` gives `lead`. */
+export function actorRole(actor: string): string {
+  const trimmed = actor.trim();
+  const at = trimmed.lastIndexOf("@");
+  if (at > 0 && /^[a-z0-9-]+$/.test(trimmed.slice(at + 1))) return trimmed.slice(0, at);
+  return trimmed;
+}
+
+/** The machine part of an actor (#91), or `null` when it has none. */
+export function actorMachine(actor: string): string | null {
+  const role = actorRole(actor);
+  return role.length < actor.trim().length ? actor.trim().slice(role.length + 1) : null;
+}
+
 /** `sub:<name>` and `sub` are the sub-agent actor; other unknown actors are `null`. */
 export function actorKind(actor: string): ActorName | null {
-  if (actor === "sub" || actor.startsWith("sub:")) return "sub";
-  if (actor === "lead" || actor === "operator") return actor;
+  const role = actorRole(actor);
+  if (role === "sub" || role.startsWith("sub:")) return "sub";
+  if (role === "lead" || role === "operator") return role;
   return null;
 }
 

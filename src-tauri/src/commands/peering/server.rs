@@ -1,0 +1,299 @@
+//! The HTTP server of an instance (#98).
+//!
+//! | Endpoint | Auth | Does |
+//! | --- | --- | --- |
+//! | `GET /v1/hello` | none | machine name, app version, project hash |
+//! | `POST /v1/pair/start` | none | makes a PIN that this computer shows |
+//! | `POST /v1/pair/confirm` | PIN | checks the proof, keeps the key |
+//! | `GET /v1/snapshot` | key | the signed snapshot of this checkout |
+//!
+//! The server accepts only private addresses.
+
+use std::{io::Read, net::IpAddr};
+
+use lmbrain_core::peering::{build_snapshot, now_secs};
+use serde::Deserialize;
+
+use super::{crypto, PeeringService, PendingResponder, PIN_ATTEMPTS, PIN_LIFETIME_SECS};
+
+/// The largest request body that the server reads.
+const MAX_BODY: u64 = 16 * 1024;
+
+/// True for loopback, private IPv4 (RFC 1918), link-local and IPv6 ULA
+/// addresses.
+pub fn is_private_address(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_private_address(IpAddr::V4(v4));
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// An answer: the status, the body, and extra headers.
+pub(crate) struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub headers: Vec<(String, String)>,
+}
+
+impl Answer {
+    fn json(status: u16, value: serde_json::Value) -> Self {
+        Self {
+            status,
+            body: value.to_string().into_bytes(),
+            headers: Vec::new(),
+        }
+    }
+
+    fn text(status: u16, text: &str) -> Self {
+        Self {
+            status,
+            body: text.as_bytes().to_vec(),
+            headers: Vec::new(),
+        }
+    }
+}
+
+/// A request, without the network.
+pub(crate) struct Call<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub header: &'a dyn Fn(&str) -> Option<String>,
+    pub body: &'a [u8],
+}
+
+pub(crate) fn respond(service: &PeeringService, mut request: tiny_http::Request) {
+    let private = request
+        .remote_addr()
+        .is_some_and(|address| is_private_address(address.ip()));
+    let answer = if !private {
+        Answer::text(403, "Only private addresses can connect.")
+    } else {
+        let mut body = Vec::new();
+        let _ = request.as_reader().take(MAX_BODY).read_to_end(&mut body);
+        let headers: Vec<(String, String)> = request
+            .headers()
+            .iter()
+            .map(|header| {
+                (
+                    header.field.as_str().as_str().to_ascii_lowercase(),
+                    header.value.as_str().to_string(),
+                )
+            })
+            .collect();
+        let header = |name: &str| {
+            let name = name.to_ascii_lowercase();
+            headers
+                .iter()
+                .find(|(field, _)| *field == name)
+                .map(|(_, value)| value.clone())
+        };
+        let method = request.method().as_str().to_string();
+        let path = request.url().split('?').next().unwrap_or("").to_string();
+        handle(
+            service,
+            &Call {
+                method: &method,
+                path: &path,
+                header: &header,
+                body: &body,
+            },
+        )
+    };
+    let mut response = tiny_http::Response::from_data(answer.body).with_status_code(answer.status);
+    let content_type =
+        tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
+    response.add_header(content_type);
+    for (name, value) in answer.headers {
+        if let Ok(header) = tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes()) {
+            response.add_header(header);
+        }
+    }
+    let _ = request.respond(response);
+}
+
+/// Answer one request. The network part calls it, and the tests too.
+pub(crate) fn handle(service: &PeeringService, call: &Call<'_>) -> Answer {
+    match (call.method, call.path) {
+        ("GET", "/v1/hello") => {
+            let settings = service.settings();
+            Answer::json(
+                200,
+                serde_json::json!({
+                    "v": 1,
+                    "machine": settings.machine_name,
+                    "project": service.inner.own_project().unwrap_or_else(|| "none".into()),
+                    "app": service.inner.app_version,
+                }),
+            )
+        }
+        ("POST", "/v1/pair/start") => pair_start(service, call.body),
+        ("POST", "/v1/pair/confirm") => pair_confirm(service, call.body),
+        ("GET", "/v1/snapshot") => snapshot(service, call),
+        _ => Answer::text(404, "Not found."),
+    }
+}
+
+#[derive(Deserialize)]
+struct PairStart {
+    machine: String,
+    public: String,
+}
+
+fn pair_start(service: &PeeringService, body: &[u8]) -> Answer {
+    let Ok(start) = serde_json::from_slice::<PairStart>(body) else {
+        return Answer::text(400, "The request is not valid.");
+    };
+    let Some(machine) = lmbrain_core::machine::normalize_machine_name(&start.machine) else {
+        return Answer::text(400, "The machine name is not valid.");
+    };
+    if machine == service.settings().machine_name {
+        return Answer::text(
+            409,
+            "The two computers have the same machine name. Change one in Settings.",
+        );
+    }
+    let now = now_secs();
+    {
+        let current = service.inner.responder.lock().unwrap();
+        if current
+            .as_ref()
+            .is_some_and(|pending| pending.expires > now && pending.machine != machine)
+        {
+            return Answer::text(
+                409,
+                "A different pairing waits for its PIN on this computer.",
+            );
+        }
+    }
+    let (secret, responder_public) = crypto::new_key_pair();
+    let shared = match crypto::agree(secret, &start.public) {
+        Ok(shared) => shared,
+        Err(error) => return Answer::text(400, &error),
+    };
+    *service.inner.responder.lock().unwrap() = Some(PendingResponder {
+        machine,
+        pin: crypto::new_pin(),
+        expires: now + PIN_LIFETIME_SECS,
+        attempts: 0,
+        shared,
+        initiator_public: start.public,
+        responder_public: responder_public.clone(),
+    });
+    service.emit();
+    Answer::json(200, serde_json::json!({ "public": responder_public }))
+}
+
+#[derive(Deserialize)]
+struct PairConfirm {
+    machine: String,
+    proof: String,
+}
+
+fn pair_confirm(service: &PeeringService, body: &[u8]) -> Answer {
+    let Ok(confirm) = serde_json::from_slice::<PairConfirm>(body) else {
+        return Answer::text(400, "The request is not valid.");
+    };
+    let own = service.settings().machine_name;
+    let mut slot = service.inner.responder.lock().unwrap();
+    let Some(pending) = slot.as_mut() else {
+        return Answer::text(409, "No pairing waits on this computer.");
+    };
+    if pending.expires <= now_secs() {
+        *slot = None;
+        drop(slot);
+        service.emit();
+        return Answer::text(409, "The PIN expired. Start the pairing again.");
+    }
+    if lmbrain_core::machine::normalize_machine_name(&confirm.machine).as_deref()
+        != Some(pending.machine.as_str())
+    {
+        return Answer::text(409, "A different computer started this pairing.");
+    }
+    let key = crypto::pairing_key(
+        &pending.shared,
+        &pending.pin,
+        &pending.initiator_public,
+        &pending.responder_public,
+    );
+    let expected = format!("pair-proof\ninitiator\n{}\n{own}", pending.machine);
+    if !crypto::verify_mac(&key, &expected, &confirm.proof) {
+        pending.attempts += 1;
+        if pending.attempts >= PIN_ATTEMPTS {
+            *slot = None;
+        }
+        drop(slot);
+        service.emit();
+        return Answer::text(403, "The PIN is not correct.");
+    }
+    let machine = pending.machine.clone();
+    *slot = None;
+    drop(slot);
+    if let Err(error) = service.store_pairing(&machine, &key) {
+        return Answer::text(500, &error);
+    }
+    let proof = crypto::pairing_proof(&key, "responder", &machine, &own);
+    Answer::json(200, serde_json::json!({ "proof": proof }))
+}
+
+fn snapshot(service: &PeeringService, call: &Call<'_>) -> Answer {
+    let settings = service.settings();
+    if !settings.enabled {
+        return Answer::text(403, "Peering is off on this computer.");
+    }
+    let Some(machine) = (call.header)("X-LMB-Machine") else {
+        return Answer::text(401, "The request has no machine.");
+    };
+    if !settings.paired.iter().any(|peer| peer.machine == machine) {
+        return Answer::text(401, "This computer is not paired with the caller.");
+    }
+    let Some(key) = service.inner.keys.get(&machine) else {
+        return Answer::text(401, "The pairing key is missing.");
+    };
+    let time: u64 = match (call.header)("X-LMB-Time").and_then(|value| value.parse().ok()) {
+        Some(time) => time,
+        None => return Answer::text(401, "The request has no time."),
+    };
+    if !crypto::time_is_fresh(time, now_secs()) {
+        return Answer::text(401, "The clocks of the two computers do not agree.");
+    }
+    let signature = (call.header)("X-LMB-Signature").unwrap_or_default();
+    if !crypto::verify_mac(
+        &key,
+        &crypto::request_message(call.method, call.path, time, call.body),
+        &signature,
+    ) {
+        return Answer::text(401, "The signature is not correct.");
+    }
+    let Some(workspace) = service.workspace() else {
+        return Answer::text(409, "No workspace is open on this computer.");
+    };
+    let Some(project) = workspace.project.clone() else {
+        return Answer::text(409, "The workspace on this computer has no origin.");
+    };
+    if (call.header)("X-LMB-Project").as_deref() != Some(project.as_str()) {
+        return Answer::text(409, "The two computers have different projects open.");
+    }
+    let snapshot = build_snapshot(
+        &workspace.root,
+        &settings.machine_name,
+        &service.inner.app_version,
+        &project,
+    );
+    let body = serde_json::to_vec(&snapshot).unwrap_or_default();
+    let time = now_secs();
+    let signature = crypto::mac(&key, &crypto::response_message(call.path, time, &body));
+    Answer {
+        status: 200,
+        body,
+        headers: vec![
+            ("X-LMB-Time".into(), time.to_string()),
+            ("X-LMB-Signature".into(), signature),
+        ],
+    }
+}
