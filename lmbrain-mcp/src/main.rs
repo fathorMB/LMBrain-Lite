@@ -10,6 +10,7 @@ fn main() {
     // The app reads this file to show the connection (#32). It is deleted
     // when the host closes stdin and the loop below ends.
     let mut presence = lmbrain_lite_mcp::presence::Presence::start(&root);
+    let mut alerts = lmbrain_lite_mcp::AlertCursor::default();
 
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         if line.trim().is_empty() {
@@ -27,7 +28,10 @@ fn main() {
         presence.observe(&request);
 
         if let Some(id) = request.get("id").cloned() {
-            lmbrain_lite_mcp::reply(id, lmbrain_lite_mcp::handle(&root, &request));
+            lmbrain_lite_mcp::reply(
+                id,
+                lmbrain_lite_mcp::handle_with_alerts(&root, &request, &mut alerts),
+            );
         } else {
             let _ = lmbrain_lite_mcp::handle(&root, &request);
         }

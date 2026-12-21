@@ -23,14 +23,20 @@ pub const BUDGETS_PATH: &str = ".lmbrain-lite/budgets.json";
 pub const PERF_DIR: &str = ".lmbrain-lite/perf";
 
 /// Keys of `budgets.json` that are not a budget value.
-const RESERVED_KEYS: [&str; 6] = [
+const RESERVED_KEYS: [&str; 7] = [
     "reference_machine",
     "views",
     "history",
     "triangles_by_asset_class",
     "code_metrics",
     "triangles",
+    "asset_classes_without_mesh",
 ];
+
+/// The key of `budgets.json` with the asset classes that have no mesh, for
+/// example textures, materials and sounds (#103). They have no triangle
+/// budget.
+pub const NO_MESH_KEY: &str = "asset_classes_without_mesh";
 
 /// One limit of `budgets.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -64,6 +70,15 @@ pub struct PerfBudgetChange {
     pub changed: String,
     /// The milestone that was active at the change.
     pub milestone: Option<String>,
+    /// For a change of text, for example of the reference machine (#104):
+    /// the text before the change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_text: Option<String>,
+    /// The text after the change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_text: Option<String>,
 }
 
 /// One measured value.
@@ -141,6 +156,11 @@ pub struct PerfBudgetInput {
     pub code_metric: Option<String>,
     #[serde(default)]
     pub milestone: Option<String>,
+    /// With key `triangles` and `asset_class`: `false` declares a class with
+    /// no mesh (no triangle budget); `true` removes the declaration (#103).
+    #[serde(default)]
+    #[ts(optional)]
+    pub mesh: Option<bool>,
     #[serde(default = "default_author")]
     pub by: String,
 }
@@ -152,6 +172,9 @@ pub struct PerfData {
     pub reference_machine: String,
     pub budgets: Vec<PerfBudget>,
     pub triangle_budgets: BTreeMap<String, f64>,
+    /// The asset classes with no mesh: they have no triangle budget (#103).
+    #[serde(default)]
+    pub classes_without_mesh: Vec<String>,
     pub history: Vec<PerfBudgetChange>,
     /// All measurements, oldest first.
     pub measurements: Vec<PerfMeasurement>,
@@ -270,6 +293,7 @@ struct ParsedBudgets {
     reference_machine: String,
     budgets: Vec<PerfBudget>,
     triangles: BTreeMap<String, f64>,
+    without_mesh: Vec<String>,
     history: Vec<PerfBudgetChange>,
     problems: Vec<String>,
 }
@@ -342,6 +366,23 @@ fn parse_budgets(map: &Map<String, Value>) -> ParsedBudgets {
             None => problems.push("triangles_by_asset_class must be an object".into()),
         }
     }
+    let without_mesh: Vec<String> = match map.get(NO_MESH_KEY) {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(|item| match item.as_str() {
+                Some(class) => Some(class.to_string()),
+                None => {
+                    problems.push(format!("{NO_MESH_KEY} must contain text values"));
+                    None
+                }
+            })
+            .collect(),
+        Some(_) => {
+            problems.push(format!("{NO_MESH_KEY} must be an array"));
+            Vec::new()
+        }
+    };
     let history = match map.get("history") {
         None => Vec::new(),
         Some(value) => serde_json::from_value(value.clone()).unwrap_or_else(|error| {
@@ -357,9 +398,19 @@ fn parse_budgets(map: &Map<String, Value>) -> ParsedBudgets {
             .to_string(),
         budgets,
         triangles,
+        without_mesh,
         history,
         problems,
     }
+}
+
+/// The asset classes that have no mesh (#103).
+pub fn classes_without_mesh(root: &Path) -> Vec<String> {
+    read_budgets_map(root)
+        .ok()
+        .flatten()
+        .map(|map| parse_budgets(&map).without_mesh)
+        .unwrap_or_default()
 }
 
 /// The triangle budget of each asset class. An unreadable file gives no budgets.
@@ -457,6 +508,7 @@ pub fn read_perf(root: impl AsRef<Path>) -> Result<PerfData, LiteError> {
             data.reference_machine = parsed.reference_machine;
             data.budgets = parsed.budgets;
             data.triangle_budgets = parsed.triangles;
+            data.classes_without_mesh = parsed.without_mesh;
             data.history = parsed.history;
             data.problems = parsed.problems;
         }
@@ -637,6 +689,19 @@ pub fn perf_budget_set(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
+    if let Some(mesh) = input.mesh {
+        let class = match (key == "triangles", asset_class) {
+            (true, Some(class)) => class,
+            _ => return Err(invalid("mesh needs the key triangles and an asset_class")),
+        };
+        if input.value.is_some() {
+            return Err(invalid(
+                "give mesh or value, not the two: a class with no mesh has no triangle budget",
+            ));
+        }
+        check_id(class, "asset_class")?;
+        return set_class_mesh(root, class, mesh, &input);
+    }
     match (key == "triangles", asset_class) {
         (true, None) => return Err(invalid("a triangles budget needs asset_class")),
         (false, Some(_)) => return Err(invalid("asset_class needs the key triangles")),
@@ -781,6 +846,8 @@ pub fn perf_budget_set(
         by: input.by.trim().to_string(),
         changed: now_second(),
         milestone: milestone.clone(),
+        from_text: None,
+        to_text: None,
     };
     let history = map
         .entry("history")
@@ -808,6 +875,194 @@ pub fn perf_budget_set(
             "{scope} from {} to {}: {}",
             show(change.from),
             show(change.to),
+            change.reason
+        ),
+    )?;
+    Ok(change)
+}
+
+/// The milestone of a budget change: the given one, or the only active one.
+fn change_milestone(
+    roadmap: &crate::lite::Roadmap,
+    requested: Option<&str>,
+) -> Result<Option<String>, LiteError> {
+    match requested.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(id) => {
+            check_milestone_id(id)?;
+            if !roadmap
+                .milestones
+                .iter()
+                .any(|milestone| milestone.id == id)
+            {
+                return Err(LiteError::NotFound(format!("milestone {id}")));
+            }
+            Ok(Some(id.to_string()))
+        }
+        None => {
+            let active: Vec<&str> = roadmap
+                .milestones
+                .iter()
+                .filter(|milestone| milestone.status == "active")
+                .map(|milestone| milestone.id.as_str())
+                .collect();
+            Ok((active.len() == 1).then(|| active[0].to_string()))
+        }
+    }
+}
+
+fn push_history(map: &mut Map<String, Value>, change: &PerfBudgetChange) -> Result<(), LiteError> {
+    let history = map
+        .entry("history")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(history) = history.as_array_mut() else {
+        return Err(invalid("history of budgets.json must be an array"));
+    };
+    history.push(
+        serde_json::to_value(change)
+            .map_err(|error| invalid(format!("cannot encode the change: {error}")))?,
+    );
+    Ok(())
+}
+
+/// Declare an asset class with no mesh, or remove the declaration (#103).
+/// A class with no mesh loses its triangle budget.
+fn set_class_mesh(
+    root: impl AsRef<Path>,
+    class: &str,
+    mesh: bool,
+    input: &PerfBudgetInput,
+) -> Result<PerfBudgetChange, LiteError> {
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let root = guard.root();
+    let _lock = WorkspaceLock::acquire(root)?;
+    let milestone = change_milestone(&read_roadmap(root), input.milestone.as_deref())?;
+    let mut map = read_budgets_map(root)?.unwrap_or_default();
+    let list = map
+        .entry(NO_MESH_KEY)
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(list) = list.as_array_mut() else {
+        return Err(invalid(format!(
+            "{NO_MESH_KEY} of budgets.json must be an array"
+        )));
+    };
+    let present = list.iter().any(|item| item.as_str() == Some(class));
+    if mesh == !present {
+        return Err(invalid(if mesh {
+            format!("asset class {class} is not declared without a mesh")
+        } else {
+            format!("asset class {class} is already declared without a mesh")
+        }));
+    }
+    if mesh {
+        list.retain(|item| item.as_str() != Some(class));
+    } else {
+        list.push(Value::from(class));
+    }
+    if list.is_empty() {
+        map.remove(NO_MESH_KEY);
+    }
+    let from = map
+        .get("triangles_by_asset_class")
+        .and_then(Value::as_object)
+        .and_then(|classes| classes.get(class))
+        .and_then(Value::as_f64);
+    if !mesh {
+        if let Some(classes) = map
+            .get_mut("triangles_by_asset_class")
+            .and_then(Value::as_object_mut)
+        {
+            classes.remove(class);
+        }
+    }
+    let change = PerfBudgetChange {
+        key: "triangles".into(),
+        view: Some(class.to_string()),
+        from,
+        to: None,
+        reason: input.reason.trim().to_string(),
+        by: input.by.trim().to_string(),
+        changed: now_second(),
+        milestone: milestone.clone(),
+        from_text: Some(if mesh { "no mesh" } else { "mesh" }.into()),
+        to_text: Some(if mesh { "mesh" } else { "no mesh" }.into()),
+    };
+    push_history(&mut map, &change)?;
+    write_pretty(&root.join(BUDGETS_PATH), &Value::Object(map))?;
+    append_log_line(
+        root,
+        &change.by,
+        milestone.as_deref(),
+        "budget",
+        &format!(
+            "asset class {class} {}: {}",
+            if mesh {
+                "has a mesh again"
+            } else {
+                "has no mesh"
+            },
+            change.reason
+        ),
+    )?;
+    Ok(change)
+}
+
+/// Set the reference machine of the budgets (#104). The change goes to the
+/// budget history with its reason, and to the log.
+pub fn perf_reference_set(
+    root: impl AsRef<Path>,
+    reference_machine: &str,
+    reason: &str,
+    by: &str,
+    milestone: Option<&str>,
+) -> Result<PerfBudgetChange, LiteError> {
+    required(by, "by")?;
+    required(reason, "reason")?;
+    let machine = reference_machine
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    required(&machine, "reference_machine")?;
+    if machine.chars().count() > 200 {
+        return Err(invalid("reference_machine is longer than 200 characters"));
+    }
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let root = guard.root();
+    let _lock = WorkspaceLock::acquire(root)?;
+    let milestone = change_milestone(&read_roadmap(root), milestone)?;
+    let mut map = read_budgets_map(root)?.unwrap_or_default();
+    let before = map
+        .get("reference_machine")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if before.as_deref() == Some(machine.as_str()) {
+        return Err(invalid("the reference machine already has this value"));
+    }
+    map.insert("reference_machine".into(), Value::from(machine.clone()));
+    let change = PerfBudgetChange {
+        key: "reference_machine".into(),
+        view: None,
+        from: None,
+        to: None,
+        reason: reason.trim().to_string(),
+        by: by.trim().to_string(),
+        changed: now_second(),
+        milestone: milestone.clone(),
+        from_text: before.clone(),
+        to_text: Some(machine.clone()),
+    };
+    push_history(&mut map, &change)?;
+    write_pretty(&root.join(BUDGETS_PATH), &Value::Object(map))?;
+    append_log_line(
+        root,
+        &change.by,
+        milestone.as_deref(),
+        "budget",
+        &format!(
+            "reference machine from {} to {machine}: {}",
+            before.as_deref().unwrap_or("none"),
             change.reason
         ),
     )?;
@@ -991,8 +1246,86 @@ mod tests {
             reason: reason.into(),
             code_metric: None,
             milestone: None,
+            mesh: None,
             by: "operator".into(),
         }
+    }
+
+    #[test]
+    fn an_asset_class_can_have_no_mesh() {
+        let dir = workspace();
+        let root = dir.path();
+        let mut input = budget_input("triangles", None, "Textures have no triangles.");
+        input.asset_class = Some("ground_material".into());
+        input.mesh = Some(false);
+        let change = perf_budget_set(root, input.clone()).unwrap();
+        assert_eq!(change.to_text.as_deref(), Some("no mesh"));
+        let data = read_perf(root).unwrap();
+        assert_eq!(
+            data.classes_without_mesh,
+            vec!["ground_material".to_string()]
+        );
+        assert!(!data.triangle_budgets.contains_key("ground_material"));
+        // The asset of the class has a record with no triangle budget.
+        crate::assets::asset_set(
+            root,
+            crate::assets::AssetSetInput {
+                id: "ground".into(),
+                class: Some("ground_material".into()),
+                source: Some(crate::assets::ASSET_SOURCES[0].into()),
+                by: "lead".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // A second declaration is refused, and mesh with a value too.
+        assert!(perf_budget_set(root, input.clone()).is_err());
+        let mut both = input.clone();
+        both.value = Some(1.0);
+        assert!(perf_budget_set(root, both).is_err());
+        // An unknown class tells how to declare it.
+        let error = crate::assets::asset_set(
+            root,
+            crate::assets::AssetSetInput {
+                id: "rock".into(),
+                class: Some("rock_material".into()),
+                source: Some(crate::assets::ASSET_SOURCES[0].into()),
+                by: "lead".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("mesh false"), "{error}");
+        // The declaration can go away again.
+        input.mesh = Some(true);
+        perf_budget_set(root, input).unwrap();
+        assert!(read_perf(root).unwrap().classes_without_mesh.is_empty());
+    }
+
+    #[test]
+    fn the_reference_machine_has_a_tool_and_a_history() {
+        let dir = workspace();
+        let root = dir.path();
+        let change = perf_reference_set(
+            root,
+            "RTX 4070, 16 GB",
+            "The team uses this card.",
+            "lead",
+            None,
+        )
+        .unwrap();
+        assert_eq!(change.from_text.as_deref(), Some("RTX 3060"));
+        assert_eq!(change.to_text.as_deref(), Some("RTX 4070, 16 GB"));
+        let data = read_perf(root).unwrap();
+        assert_eq!(data.reference_machine, "RTX 4070, 16 GB");
+        assert_eq!(data.budgets.len(), 3, "the budgets stay");
+        assert_eq!(data.triangle_budgets["prop"], 10000.0);
+        assert_eq!(data.history.len(), 1);
+        assert!(perf_reference_set(root, "  ", "Empty.", "lead", None).is_err());
+        assert!(perf_reference_set(root, "RTX 4070, 16 GB", "Same.", "lead", None).is_err());
+        let log = fs::read_to_string(root.join(crate::lite::LOG_PATH)).unwrap();
+        assert!(log.contains("reference machine from RTX 3060 to RTX 4070, 16 GB"));
     }
 
     #[test]

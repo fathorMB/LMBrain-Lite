@@ -330,27 +330,61 @@ fn words_of(text: &str) -> usize {
     words(text).len()
 }
 
+/// The words after a participle that keep the passive reading: a
+/// preposition, a conjunction, or a word of time or manner. When a different
+/// word comes after the participle, the participle is an adjective before a
+/// noun: "Its types are closed forest and open wood" is not passive (#105).
+const PASSIVE_FOLLOWERS: &[&str] = &[
+    "by", "to", "in", "on", "at", "for", "with", "from", "into", "onto", "over", "under", "after",
+    "before", "during", "through", "without", "within", "via", "of", "as", "and", "or", "but",
+    "nor", "so", "yet", "when", "if", "because", "while", "until", "unless", "where", "then",
+    "now", "again", "once", "twice", "here", "there", "every", "each", "today", "later", "first",
+    "last", "next", "always", "never", "also", "only", "not", "still", "already", "soon", "too",
+    "that", "which", "who", "than",
+];
+
 fn is_passive(sentence: &str) -> bool {
-    let words: Vec<String> = words(sentence)
-        .iter()
-        .map(|word| word.to_lowercase())
+    // Each token keeps its punctuation, so the end of a clause is visible.
+    let tokens: Vec<(String, bool)> = sentence
+        .split_whitespace()
+        .filter_map(|token| {
+            let word = token
+                .trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                .to_lowercase();
+            if !word.chars().any(char::is_alphabetic) {
+                return None;
+            }
+            let clause_end = token
+                .trim_end_matches(['"', '\'', ')', ']'])
+                .ends_with([',', ';', ':', '.', '!', '?']);
+            Some((word, clause_end))
+        })
         .collect();
-    words.windows(2).enumerate().any(|(index, pair)| {
+    tokens.windows(2).enumerate().any(|(index, pair)| {
         let auxiliary = matches!(
-            pair[0].as_str(),
+            pair[0].0.as_str(),
             "is" | "are" | "was" | "were" | "be" | "been" | "being"
         );
-        let participle = (pair[1].ends_with("ed")
-            && pair[1].len() > 3
-            && !NOT_PARTICIPLES.contains(&pair[1].as_str()))
-            || IRREGULAR_PARTICIPLES.contains(&pair[1].as_str());
+        let word = pair[1].0.as_str();
+        let participle =
+            (word.ends_with("ed") && word.len() > 3 && !NOT_PARTICIPLES.contains(&word))
+                || IRREGULAR_PARTICIPLES.contains(&word);
+        if !(auxiliary && participle) {
+            return false;
+        }
+        let next = tokens.get(index + 2).map(|(word, _)| word.as_str());
         // A bare "is done" describes a completed state. Keep the hint when
         // more words describe the action, such as "is done by the app".
-        let completion = pair[1] == "done"
-            && words
-                .get(index + 2)
-                .map_or(true, |next| matches!(next.as_str(), "and" | "or" | "but"));
-        auxiliary && participle && !completion
+        if word == "done" && next.map_or(true, |next| matches!(next, "and" | "or" | "but")) {
+            return false;
+        }
+        match next {
+            None => true,
+            Some(_) if pair[1].1 => true,
+            Some(next) => {
+                PASSIVE_FOLLOWERS.contains(&next) || (next.ends_with("ly") && next.len() > 3)
+            }
+        }
     })
 }
 
@@ -438,6 +472,28 @@ mod tests {
         assert!(
             !rules("The LED is red.", TextKind::Descriptive).contains(&WritingRule::PassiveVoice)
         );
+        // A participle before a noun is an adjective (#105).
+        for text in [
+            "Its types are closed forest, open wood, scrub, meadow, dry grass, wet ground, rock and sand.",
+            "The two rooms are painted walls with a red floor.",
+        ] {
+            assert!(
+                !rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
+        for text in [
+            "The file is written by the app.",
+            "The files are deleted.",
+            "Sub-agents are used for simple tasks.",
+            "The cache is cleared automatically.",
+            "The values are checked, and the app stops.",
+        ] {
+            assert!(
+                rules(text, TextKind::Descriptive).contains(&WritingRule::PassiveVoice),
+                "{text}"
+            );
+        }
     }
 
     #[test]

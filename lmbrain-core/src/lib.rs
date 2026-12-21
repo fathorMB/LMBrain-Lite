@@ -18,10 +18,12 @@ pub mod kit_migration;
 pub mod lite;
 pub mod look_board;
 pub mod look_review;
+pub mod machine;
 pub mod markdown;
 pub mod memory;
 mod mutation_lock;
 pub mod path;
+pub mod peering;
 pub mod perf;
 pub mod profile;
 pub mod scenes;
@@ -87,8 +89,9 @@ pub use kit_migration::{
 pub use lite::{
     build_digest, log_append, log_correct, log_read, milestone_create, milestone_note_append,
     milestone_set_status, milestone_set_status_with_notes, milestone_update, milestones_reorder,
-    note_read, note_set, read_roadmap, render_roadmap_index, task_add, task_add_with_kind,
-    task_move, task_set, task_set_with_review, LiteError, LogEntry, Milestone, MilestoneCreate,
+    normalize_task_ref, note_read, note_set, read_roadmap, render_roadmap_index, roadmap_is_stale,
+    roadmap_regenerate, task_add, task_add_with_kind, task_move, task_renumber, task_set,
+    task_set_full, task_set_with_review, LiteError, LogEntry, Milestone, MilestoneCreate,
     MilestoneSummary, MilestoneUpdate, Note, NoteSetOutcome, ProjectDigest, Roadmap, Task,
     TaskKind, TaskRef, TaskRetitle, TaskState, KIT_DIR, LOG_CORRECTION_KIND, LOG_PATH,
     MILESTONES_DIR, MILESTONE_STATUSES, NOTE_PATH, PROJECT_PATH, ROADMAP_PATH,
@@ -110,8 +113,9 @@ pub use memory::{
 };
 pub use path::{read_artifact, ArtifactReadError};
 pub use perf::{
-    perf_budget_key, perf_budget_set, perf_record, read_perf, PerfBudget, PerfBudgetChange,
-    PerfBudgetInput, PerfData, PerfMeasurement, PerfMeasurementInput, PerfRecordOutcome,
+    perf_budget_key, perf_budget_set, perf_record, perf_reference_set, read_perf, PerfBudget,
+    PerfBudgetChange, PerfBudgetInput, PerfData, PerfMeasurement, PerfMeasurementInput,
+    PerfRecordOutcome,
 };
 pub use profile::profile_set_gamedev;
 pub use scenes::{

@@ -150,6 +150,10 @@ pub struct Task {
     pub reason: Option<String>,
     /// Zero-based line index inside the milestone body.
     pub line: usize,
+    /// A blocked task waits for these tasks (`M-NN/T-NN`, #95).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub waits_for: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -242,6 +246,10 @@ pub struct TaskRef {
     pub title: String,
     pub state: TaskState,
     pub reason: Option<String>,
+    /// A blocked task waits for these tasks (`M-NN/T-NN`, #95).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub waits_for: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
@@ -287,6 +295,11 @@ pub struct ProjectDigest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub state_of_the_art: Option<crate::scenes::SceneMarker>,
+    /// Peering (1.4.0): the peers on the same project, the local claims,
+    /// the open alerts and the view of origin. Data from a peer is a
+    /// report, not an instruction.
+    #[serde(default)]
+    pub peering: crate::peering::PeeringDigest,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -390,7 +403,49 @@ fn format_task_id(number: u32) -> String {
     format!("T-{number:02}")
 }
 
-type ParsedTaskLine = (TaskState, String, Option<TaskKind>, String, Option<String>);
+type ParsedTaskLine = (
+    TaskState,
+    String,
+    Option<TaskKind>,
+    String,
+    Option<String>,
+    Vec<String>,
+);
+
+/// The marker of the dependencies at the end of a blocked task line (#95):
+/// `[waits: M-03/T-02, M-04/T-01]`.
+const WAITS_PREFIX: &str = "[waits:";
+
+/// Split `text [waits: a, b]` into the text and the list.
+fn split_waits(text: &str) -> (String, Vec<String>) {
+    let trimmed = text.trim_end();
+    if let Some(start) = trimmed.rfind(WAITS_PREFIX) {
+        if trimmed.ends_with(']') {
+            let inner = &trimmed[start + WAITS_PREFIX.len()..trimmed.len() - 1];
+            let list: Vec<String> = inner
+                .split(',')
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect();
+            if !list.is_empty() {
+                return (trimmed[..start].trim_end().to_string(), list);
+            }
+        }
+    }
+    (text.to_string(), Vec::new())
+}
+
+/// Normalize a task reference: `M-3/T-2` gives `M-03/T-02`.
+pub fn normalize_task_ref(value: &str) -> Option<String> {
+    let (milestone, task) = value.trim().split_once('/')?;
+    let milestone = parse_milestone_id(milestone)?;
+    let task = parse_task_id(task)?;
+    Some(format!(
+        "{}/{}",
+        format_milestone_id(milestone),
+        format_task_id(task)
+    ))
+}
 
 /// Read one checklist line. Blocked and dropped tasks can have a reason.
 fn parse_task_line(line: &str) -> Option<ParsedTaskLine> {
@@ -402,6 +457,11 @@ fn parse_task_line(line: &str) -> Option<ParsedTaskLine> {
     let (id, title) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     parse_task_id(id)?;
     let (kind, title) = parse_task_kind(title.trim());
+    let (title, waits_for) = if state == TaskState::Blocked {
+        split_waits(&title)
+    } else {
+        (title, Vec::new())
+    };
     let (title, mut reason) = if state.needs_reason() {
         split_reason(&title)
     } else {
@@ -410,7 +470,7 @@ fn parse_task_line(line: &str) -> Option<ParsedTaskLine> {
     if state == TaskState::Dropped {
         reason = reason.map(|text| text.replace("&#8212;", "—").replace("&amp;", "&"));
     }
-    Some((state, id.to_string(), kind, title, reason))
+    Some((state, id.to_string(), kind, title, reason, waits_for))
 }
 
 pub(crate) fn parse_task_kind(title: &str) -> (Option<TaskKind>, String) {
@@ -460,6 +520,9 @@ fn render_task_line(task: &Task) -> String {
             }
         }
     }
+    if task.state == TaskState::Blocked && !task.waits_for.is_empty() {
+        line.push_str(&format!(" {WAITS_PREFIX} {}]", task.waits_for.join(", ")));
+    }
     line
 }
 
@@ -471,7 +534,7 @@ fn parse_tasks(body: &str) -> Vec<Task> {
         if mask.get(index).copied().unwrap_or(false) {
             continue;
         }
-        if let Some((state, id, kind, title, reason)) = parse_task_line(line) {
+        if let Some((state, id, kind, title, reason, waits_for)) = parse_task_line(line) {
             tasks.push(Task {
                 id,
                 title,
@@ -479,10 +542,23 @@ fn parse_tasks(body: &str) -> Vec<Task> {
                 state,
                 reason,
                 line: index,
+                waits_for,
             });
         }
     }
     tasks
+}
+
+/// The id and the tasks of a milestone file, from its text. `None` when the
+/// frontmatter does not parse or has no id. Peering reads the milestone files
+/// of `origin` with it (#96).
+pub(crate) fn parse_milestone_tasks(source: &str) -> Option<(String, Vec<Task>)> {
+    let document = Document::parse(source).ok()?;
+    let id = document.value("id")?.trim().to_string();
+    if id.is_empty() {
+        return None;
+    }
+    Some((id, parse_tasks(&document.body)))
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -620,7 +696,7 @@ fn parse_milestone(root: &Path, path: &Path, diagnostics: &mut Vec<Diagnostic>) 
                 Some(format!("{id}/{task_id}")),
                 Some(rel.clone()),
                 format!("Task id {task_id} appears {count} times"),
-                "Give every task a unique T-NN id.",
+                "Give every task a unique T-NN id with lite_task_renumber.",
                 DiagnosticFixability::Manual,
             ));
         }
@@ -672,6 +748,37 @@ pub fn read_roadmap(root: &Path) -> Roadmap {
         .map(|path| parse_milestone(root, path, &mut diagnostics))
         .collect();
     milestones.sort_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)));
+
+    // Two files can give one milestone number, for example `M-7.md` and
+    // `M-07.md` after a merge from a second checkout (#92).
+    let mut numbers: BTreeMap<u32, Vec<&Milestone>> = BTreeMap::new();
+    for milestone in &milestones {
+        if let Some(number) = parse_milestone_id(&milestone.id) {
+            numbers.entry(number).or_default().push(milestone);
+        }
+    }
+    for (number, list) in numbers {
+        if list.len() > 1 {
+            diagnostics.push(diagnostic(
+                "milestone-id-duplicate",
+                DiagnosticSeverity::Error,
+                Some(format_milestone_id(number)),
+                Some(
+                    list.iter()
+                        .map(|m| m.path.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+                format!(
+                    "{} files give milestone {}",
+                    list.len(),
+                    format_milestone_id(number)
+                ),
+                "Keep one file for each milestone number. Give the other milestone a new id by hand, and update its frontmatter id.",
+                DiagnosticFixability::Manual,
+            ));
+        }
+    }
 
     let title = fs::read_to_string(root.join(ROADMAP_PATH))
         .ok()
@@ -729,37 +836,99 @@ pub fn log_read(root: &Path, limit: Option<usize>) -> Vec<LogEntry> {
 /// The `kind` of a line that corrects the text of an earlier line.
 pub const LOG_CORRECTION_KIND: &str = "correction";
 
-/// Read a correction message: `#<seq> <text>`.
-fn parse_correction(message: &str) -> Option<(u32, &str)> {
+/// What a correction line points to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CorrectionTarget {
+    /// `#<seq>`: the number of the line. Written before 1.4.0. A merge can
+    /// change the numbers.
+    Seq(u32),
+    /// `#<timestamp>~<by>~<target>~<kind>`: stable over a merge (#94).
+    Key(String),
+}
+
+/// The separator of the parts of a correction key.
+const KEY_SEPARATOR: char = '~';
+
+/// The stable key of a log line (#94).
+fn log_key(entry: &LogEntry) -> String {
+    format!(
+        "{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}{KEY_SEPARATOR}{}",
+        entry.timestamp,
+        entry.by,
+        entry.target.as_deref().unwrap_or("-"),
+        entry.kind
+    )
+}
+
+/// Read a correction message: `#<seq> <text>` or `#<key> <text>`.
+fn parse_correction(message: &str) -> Option<(CorrectionTarget, &str)> {
     let rest = message.strip_prefix('#')?;
-    let (number, text) = rest.split_once(' ').unwrap_or((rest, ""));
-    let seq = number.parse::<u32>().ok().filter(|seq| *seq > 0)?;
+    let (head, text) = rest.split_once(' ').unwrap_or((rest, ""));
     let text = text.trim();
-    (!text.is_empty()).then_some((seq, text))
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(seq) = head.parse::<u32>().ok().filter(|seq| *seq > 0) {
+        return Some((CorrectionTarget::Seq(seq), text));
+    }
+    (head.matches(KEY_SEPARATOR).count() == 3)
+        .then(|| (CorrectionTarget::Key(head.to_string()), text))
 }
 
 /// Every line of LOG.md, oldest first, with its number. A correction line
 /// does not show as an entry: it replaces the message of the line it corrects.
 fn log_entries(source: &str) -> Vec<LogEntry> {
+    log_entries_with_problems(source).0
+}
+
+/// As [`log_entries`], and the correction keys that match no line or more
+/// than one line. Such a correction does not apply.
+fn log_entries_with_problems(source: &str) -> (Vec<LogEntry>, Vec<String>) {
     let mut entries: Vec<LogEntry> = Vec::new();
-    let mut corrections: Vec<(u32, String)> = Vec::new();
+    let mut corrections: Vec<(CorrectionTarget, String)> = Vec::new();
     for (index, mut entry) in source.lines().filter_map(parse_log_line).enumerate() {
         entry.seq = index as u32 + 1;
         if entry.kind == LOG_CORRECTION_KIND {
-            if let Some((seq, text)) = parse_correction(&entry.message) {
-                corrections.push((seq, text.to_string()));
+            if let Some((target, text)) = parse_correction(&entry.message) {
+                corrections.push((target, text.to_string()));
                 continue;
             }
         }
         entries.push(entry);
     }
-    for (seq, text) in corrections {
-        if let Some(entry) = entries.iter_mut().find(|entry| entry.seq == seq) {
+    let mut problems = Vec::new();
+    for (target, text) in corrections {
+        let index = match &target {
+            CorrectionTarget::Seq(seq) => entries.iter().position(|entry| entry.seq == *seq),
+            CorrectionTarget::Key(key) => {
+                let found: Vec<usize> = entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| log_key(entry) == *key)
+                    .map(|(index, _)| index)
+                    .collect();
+                if found.len() == 1 {
+                    Some(found[0])
+                } else {
+                    problems.push(key.clone());
+                    None
+                }
+            }
+        };
+        if let Some(entry) = index.and_then(|index| entries.get_mut(index)) {
             let first = std::mem::replace(&mut entry.message, text);
             entry.original.get_or_insert(first);
         }
     }
-    entries
+    (entries, problems)
+}
+
+/// The correction keys in LOG.md that match no line or more than one line
+/// (#94). The digest shows them as diagnostics.
+pub fn log_correction_problems(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join(LOG_PATH))
+        .map(|source| log_entries_with_problems(&source).1)
+        .unwrap_or_default()
 }
 
 fn parse_log_line(line: &str) -> Option<LogEntry> {
@@ -859,6 +1028,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
                 title: task.title.clone(),
                 state: task.state,
                 reason: task.reason.clone(),
+                waits_for: task.waits_for.clone(),
             });
         }
     }
@@ -899,6 +1069,7 @@ pub fn build_digest(root: &Path) -> ProjectDigest {
         dropped_tasks,
         obsolete_references: crate::look_board::obsolete_reference_paths(root),
         state_of_the_art: crate::scenes::read_scene_marker(root),
+        peering: crate::peering::peering_digest(root, None),
     }
 }
 
@@ -944,9 +1115,10 @@ pub(crate) fn append_log_line(
     if !content.ends_with('\n') {
         content.push('\n');
     }
+    let by = crate::machine::with_machine(root, by);
     let entry = LogEntry {
         timestamp: now_minute(),
-        by: single_line(by),
+        by: single_line(&by),
         target: target.map(single_line).filter(|t| !t.is_empty()),
         kind: single_line(kind),
         message: single_line(message),
@@ -1018,11 +1190,33 @@ pub fn log_correct(
         .nth((seq as usize).wrapping_sub(1))
         .ok_or_else(|| LiteError::NotFound(format!("log line {seq}")))?;
     if line.kind == LOG_CORRECTION_KIND {
-        if let Some((original, _)) = parse_correction(&line.message) {
+        if let Some((target, _)) = parse_correction(&line.message) {
+            let original = match target {
+                CorrectionTarget::Seq(original) => original.to_string(),
+                CorrectionTarget::Key(key) => source
+                    .lines()
+                    .filter_map(parse_log_line)
+                    .enumerate()
+                    .find(|(_, entry)| log_key(entry) == key)
+                    .map(|(index, _)| (index + 1).to_string())
+                    .unwrap_or(key),
+            };
             return Err(LiteError::Invalid(format!(
                 "log line {seq} is a correction; correct line {original} instead"
             )));
         }
+    }
+    let key = log_key(&line);
+    if source
+        .lines()
+        .filter_map(parse_log_line)
+        .filter(|entry| log_key(entry) == key)
+        .count()
+        > 1
+    {
+        return Err(LiteError::Invalid(format!(
+            "log line {seq} has the same time, actor, target and kind as a different line; it cannot be corrected"
+        )));
     }
     let message = single_line(message);
     if line.kind == "commit" {
@@ -1040,11 +1234,11 @@ pub fn log_correct(
         by,
         line.target.as_deref(),
         LOG_CORRECTION_KIND,
-        &format!("#{seq} {message}"),
+        &format!("#{key} {message}"),
     )?;
     log_entries(&fs::read_to_string(&path)?)
         .into_iter()
-        .find(|entry| entry.seq == seq)
+        .find(|entry| log_key(entry) == key)
         .ok_or_else(|| LiteError::NotFound(format!("log line {seq} after write")))
 }
 
@@ -1169,6 +1363,7 @@ pub fn milestone_create(
         .filter_map(|m| parse_milestone_id(&m.id))
         .max()
         .unwrap_or(0)
+        .max(crate::peering::known_max_ids(root).milestone)
         + 1;
     let id = format_milestone_id(next);
     let priority = input.priority.unwrap_or_else(|| {
@@ -1196,6 +1391,7 @@ pub fn milestone_create(
                 state: TaskState::Open,
                 reason: None,
                 line: 0,
+                waits_for: Vec::new(),
             }
         })
         .collect();
@@ -1358,6 +1554,7 @@ pub fn milestone_set_status_with_notes(
                 .filter_map(|task| parse_task_id(&task.id))
                 .max()
                 .unwrap_or(0)
+                .max(crate::peering::known_max_ids(root).task_max(&milestone_id))
                 + 1;
             let task = Task {
                 id: format_task_id(next),
@@ -1366,6 +1563,7 @@ pub fn milestone_set_status_with_notes(
                 state: TaskState::Open,
                 reason: None,
                 line: 0,
+                waits_for: Vec::new(),
             };
             let line = render_task_line(&task);
             let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
@@ -1518,6 +1716,7 @@ pub fn task_add_with_kind(
         .filter_map(|t| parse_task_id(&t.id))
         .max()
         .unwrap_or(0)
+        .max(crate::peering::known_max_ids(root).task_max(&milestone_id))
         + 1;
     let task = Task {
         id: format_task_id(next),
@@ -1526,6 +1725,7 @@ pub fn task_add_with_kind(
         kind,
         reason: None,
         line: 0,
+        waits_for: Vec::new(),
     };
     let line = render_task_line(&task);
     let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
@@ -1660,6 +1860,7 @@ pub fn task_move(
             .filter_map(|t| parse_task_id(&t.id))
             .max()
             .unwrap_or(0)
+            .max(crate::peering::known_max_ids(root).task_max(&dst_id))
             + 1;
         let task = Task {
             id: format_task_id(next),
@@ -1668,6 +1869,7 @@ pub fn task_move(
             state: source_task.state,
             reason: source_task.reason.clone(),
             line: 0,
+            waits_for: source_task.waits_for.clone(),
         };
         let mut lines: Vec<String> = dest.body.lines().map(str::to_string).collect();
         let at = if let Some(last) = dest_tasks.last() {
@@ -1748,7 +1950,38 @@ pub fn task_set_with_review(
     by: &str,
     review_id: Option<&str>,
 ) -> Result<Task, LiteError> {
+    task_set_full(
+        root,
+        milestone_id,
+        task_id,
+        state,
+        reason,
+        by,
+        review_id,
+        None,
+    )
+}
+
+/// Set a task state (see [`task_set_with_review`]). For a blocked task,
+/// `waits_for` gives the tasks that it waits for (#95). `None` keeps the
+/// current list of a blocked task. Each task in the list must exist.
+#[allow(clippy::too_many_arguments)]
+pub fn task_set_full(
+    root: impl AsRef<Path>,
+    milestone_id: &str,
+    task_id: &str,
+    state: TaskState,
+    reason: Option<&str>,
+    by: &str,
+    review_id: Option<&str>,
+    waits_for: Option<&[String]>,
+) -> Result<Task, LiteError> {
     require_non_empty("by", by)?;
+    if waits_for.is_some_and(|list| !list.is_empty()) && state != TaskState::Blocked {
+        return Err(LiteError::Invalid(
+            "waits_for is only for a blocked task".into(),
+        ));
+    }
     let task_number = parse_task_id(task_id)
         .ok_or_else(|| LiteError::Invalid(format!("'{task_id}' is not a task id (T-NN)")))?;
     let reason = reason.map(single_line).filter(|r| !r.is_empty());
@@ -1789,6 +2022,16 @@ pub fn task_set_with_review(
             )));
         }
     }
+    let own_ref = format!(
+        "{}/{}",
+        format_milestone_id(parse_milestone_id(&milestone_id).unwrap_or(0)),
+        format_task_id(task_number)
+    );
+    let waits_for = match (state, waits_for) {
+        (TaskState::Blocked, Some(list)) => validate_waits_for(root, list, &own_ref)?,
+        (TaskState::Blocked, None) => existing.waits_for.clone(),
+        _ => Vec::new(),
+    };
     let updated = Task {
         state,
         reason: if state.needs_reason() {
@@ -1796,6 +2039,7 @@ pub fn task_set_with_review(
         } else {
             None
         },
+        waits_for,
         ..existing.clone()
     };
     let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
@@ -1803,10 +2047,17 @@ pub fn task_set_with_review(
     document.body = lines.join(document.newline) + document.newline;
     document.set("updated", &today());
     write_milestone(root, &path, &document.render())?;
-    let message = match (&state, reason.as_deref()) {
+    let mut message = match (&state, reason.as_deref()) {
         (state, Some(reason)) => format!("{}: {reason}", state.as_str()),
         (state, None) => state.as_str().to_string(),
     };
+    if !updated.waits_for.is_empty() {
+        message.push_str(&format!(" (waits for {})", updated.waits_for.join(", ")));
+    }
+    if matches!(state, TaskState::Done | TaskState::Dropped) {
+        // A done or dropped task needs no claim any more (#99).
+        crate::peering::claims::release_target_unlocked(root, &own_ref);
+    }
     append_log_line(
         root,
         by,
@@ -1816,6 +2067,117 @@ pub fn task_set_with_review(
     )?;
     render_roadmap_index(root)?;
     Ok(updated)
+}
+
+/// Give a new id to one task of a milestone that has a duplicate id (#92).
+/// `occurrence` (from 1) selects which task with `task_id` changes; the
+/// default is the last one. The new id is above all ids that this checkout,
+/// `origin` and the peers know. References in `waits_for` do not change:
+/// they keep the task that keeps the id.
+pub fn task_renumber(
+    root: impl AsRef<Path>,
+    milestone_id: &str,
+    task_id: &str,
+    occurrence: Option<usize>,
+    by: &str,
+) -> Result<Task, LiteError> {
+    require_non_empty("by", by)?;
+    let task_number = parse_task_id(task_id)
+        .ok_or_else(|| LiteError::Invalid(format!("'{task_id}' is not a task id (T-NN)")))?;
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    let root = guard.root();
+    let (path, mut document) = load_milestone_document(root, milestone_id)?;
+    let milestone_id = document
+        .value("id")
+        .unwrap_or_else(|| milestone_id.to_string());
+    let tasks = parse_tasks(&document.body);
+    let matches: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| parse_task_id(&t.id) == Some(task_number))
+        .collect();
+    if matches.is_empty() {
+        return Err(LiteError::NotFound(format!(
+            "task {task_id} in {milestone_id}"
+        )));
+    }
+    if matches.len() < 2 {
+        return Err(LiteError::Invalid(format!(
+            "task {task_id} in {milestone_id} has no duplicate; nothing to renumber"
+        )));
+    }
+    let index = match occurrence {
+        Some(0) => return Err(LiteError::Invalid("occurrence starts at 1".into())),
+        Some(n) if n > matches.len() => {
+            return Err(LiteError::Invalid(format!(
+                "task {task_id} appears {} times",
+                matches.len()
+            )))
+        }
+        Some(n) => n - 1,
+        None => matches.len() - 1,
+    };
+    let target = matches[index].clone();
+    let next = tasks
+        .iter()
+        .filter_map(|t| parse_task_id(&t.id))
+        .max()
+        .unwrap_or(0)
+        .max(crate::peering::known_max_ids(root).task_max(&milestone_id))
+        + 1;
+    let updated = Task {
+        id: format_task_id(next),
+        ..target.clone()
+    };
+    let mut lines: Vec<String> = document.body.lines().map(str::to_string).collect();
+    lines[target.line] = render_task_line(&updated);
+    document.body = lines.join(document.newline) + document.newline;
+    document.set("updated", &today());
+    write_milestone(root, &path, &document.render())?;
+    append_log_line(
+        root,
+        by,
+        Some(&format!("{milestone_id}/{}", updated.id)),
+        "task",
+        &format!("renumbered from {} — {}", target.id, updated.title),
+    )?;
+    render_roadmap_index(root)?;
+    Ok(updated)
+}
+
+/// Check and normalize the dependencies of a blocked task: each one must be
+/// a task of the roadmap, and not the task itself.
+fn validate_waits_for(
+    root: &Path,
+    list: &[String],
+    own_ref: &str,
+) -> Result<Vec<String>, LiteError> {
+    let roadmap = read_roadmap(root);
+    let mut out: Vec<String> = Vec::new();
+    for item in list {
+        let normalized = normalize_task_ref(item)
+            .ok_or_else(|| LiteError::Invalid(format!("'{item}' in waits_for is not M-NN/T-NN")))?;
+        if normalized == own_ref {
+            return Err(LiteError::Invalid("a task cannot wait for itself".into()));
+        }
+        let (milestone, task) = normalized.split_once('/').unwrap_or_default();
+        let exists = roadmap.milestones.iter().any(|m| {
+            parse_milestone_id(&m.id) == parse_milestone_id(milestone)
+                && m.tasks
+                    .iter()
+                    .any(|t| parse_task_id(&t.id) == parse_task_id(task))
+        });
+        if !exists {
+            return Err(LiteError::NotFound(format!(
+                "task {normalized} in waits_for"
+            )));
+        }
+        if !out.contains(&normalized) {
+            out.push(normalized);
+        }
+    }
+    Ok(out)
 }
 
 /// The statuses in which `milestone_update` can change the outcome and the
@@ -2079,6 +2441,40 @@ pub fn milestone_note_append(
 /// Regenerate `ROADMAP.md` from the milestone files.
 pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError> {
     let root = root.as_ref();
+    let out = roadmap_index_text(root);
+    atomic_write(&root.join(ROADMAP_PATH), &out)?;
+    Ok(out)
+}
+
+/// Write `ROADMAP.md` again from the milestone files, for example after a
+/// merge kept a stale copy (#93). Returns the new text.
+pub fn roadmap_regenerate(root: impl AsRef<Path>) -> Result<String, LiteError> {
+    let guard = PathGuard::new(root)?;
+    ensure_kit(&guard)?;
+    let _lock = WorkspaceLock::acquire(guard.root())?;
+    render_roadmap_index(guard.root())
+}
+
+/// True when `ROADMAP.md` exists and is not equal to the text that the
+/// milestone files give. The `updated` date does not count (#93).
+pub fn roadmap_is_stale(root: &Path) -> bool {
+    let Ok(current) = fs::read_to_string(root.join(ROADMAP_PATH)) else {
+        return false;
+    };
+    let without_date = |text: &str| -> String {
+        text.replace("\r\n", "\n")
+            .lines()
+            .filter(|line| !line.starts_with("updated:"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim_end()
+            .to_string()
+    };
+    without_date(&current) != without_date(&roadmap_index_text(root))
+}
+
+/// The text of `ROADMAP.md` for the milestone files of `root`.
+fn roadmap_index_text(root: &Path) -> String {
     let roadmap = read_roadmap(root);
     let mut out = format!(
         "---\ntitle: {}\nupdated: {}\ngenerated: true\n---\n# {}\n\n> Generated from `milestones/*.md` by LMBrain Lite. Edit the milestone files or use the `lite_*` MCP tools; do not edit this file by hand.\n\n",
@@ -2167,8 +2563,7 @@ pub fn render_roadmap_index(root: impl AsRef<Path>) -> Result<String, LiteError>
             out.push('\n');
         }
     }
-    atomic_write(&root.join(ROADMAP_PATH), &out)?;
-    Ok(out)
+    out
 }
 
 // ─── Tests ────────────────────────────────────────────────────────
@@ -2423,12 +2818,20 @@ mod tests {
                 "T-01".into(),
                 None,
                 "Build it".into(),
-                None
+                None,
+                Vec::new()
             ))
         );
         assert_eq!(
             parse_task_line("- [x] T-02 Ship it"),
-            Some((TaskState::Done, "T-02".into(), None, "Ship it".into(), None))
+            Some((
+                TaskState::Done,
+                "T-02".into(),
+                None,
+                "Ship it".into(),
+                None,
+                Vec::new()
+            ))
         );
         assert_eq!(
             parse_task_line("- [!] T-03 Wait — needs API key"),
@@ -2437,13 +2840,14 @@ mod tests {
                 "T-03".into(),
                 None,
                 "Wait".into(),
-                Some("needs API key".into())
+                Some("needs API key".into()),
+                Vec::new()
             ))
         );
         assert_eq!(parse_task_line("- [ ] no id here"), None);
         assert_eq!(parse_task_line("- [?] T-04 odd marker"), None);
         assert_eq!(parse_task_line("plain text"), None);
-        let (_, _, kind, title, _) = parse_task_line("- [ ] T-03 [look] Roof detail").unwrap();
+        let (_, _, kind, title, _, _) = parse_task_line("- [ ] T-03 [look] Roof detail").unwrap();
         assert_eq!(kind, Some(TaskKind::Look));
         assert_eq!(title, "Roof detail");
     }
@@ -2451,7 +2855,8 @@ mod tests {
     #[test]
     fn a_dropped_task_line_keeps_the_title_and_reason() {
         let line = "- [-] T-04 Old adapter — The new adapter replaces it.";
-        let (state, id, kind, title, reason) = parse_task_line(line).unwrap();
+        let (state, id, kind, title, reason, waits_for) = parse_task_line(line).unwrap();
+        assert!(waits_for.is_empty());
         assert_eq!(kind, None);
         assert_eq!(state, TaskState::Dropped);
         assert_eq!(id, "T-04");
@@ -2464,6 +2869,7 @@ mod tests {
             kind,
             reason,
             line: 0,
+            waits_for: Vec::new(),
         };
         assert_eq!(render_task_line(&task), line);
         task.title = "Adapter — first version".into();
@@ -3227,13 +3633,52 @@ mod tests {
 
         let after = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
         assert!(after.starts_with(&before), "the log is append-only");
-        assert!(after.contains("| M-01 | correction | #1 Short text."));
+        assert!(after.contains("| M-01 | correction | #"));
+        assert!(after.contains("~lead~M-01~decision Short text."));
         let entries = log_read(dir.path(), None);
         assert_eq!(entries.len(), 2, "correction lines do not show as entries");
         assert_eq!(entries[1].message, "Shorter.");
         assert_eq!(entries[0].message, "Other line");
         assert_eq!(entries[0].original, None);
         assert_eq!(build_digest(dir.path()).recent_log[1].message, "Shorter.");
+    }
+
+    #[test]
+    fn a_keyed_correction_survives_a_merge_that_adds_lines() {
+        let dir = workspace();
+        log_append(dir.path(), "lead", Some("M-01"), "note", "First text").unwrap();
+        log_append(dir.path(), "lead", None, "note", "Second line").unwrap();
+        log_correct(dir.path(), "lead", 1, "Corrected text.").unwrap();
+        // A union merge puts the lines of a second checkout between the local lines.
+        let path = dir.path().join(LOG_PATH);
+        let source = fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<&str> = source.lines().collect();
+        let first = lines
+            .iter()
+            .position(|line| line.contains("First text"))
+            .unwrap();
+        lines.insert(
+            first,
+            "2026-01-01T09:00 | by:lead@laptop | M-02 | note | From the laptop",
+        );
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let entries = log_read(dir.path(), None);
+        let corrected = entries
+            .iter()
+            .find(|entry| entry.original.as_deref() == Some("First text"))
+            .unwrap();
+        assert_eq!(corrected.message, "Corrected text.");
+        assert!(log_correction_problems(dir.path()).is_empty());
+        // A correction whose key matches no line is a problem, and does not apply.
+        log_append(
+            dir.path(),
+            "lead",
+            None,
+            "correction",
+            "#2026-01-01T00:00~nobody~-~note Text.",
+        )
+        .unwrap();
+        assert_eq!(log_correction_problems(dir.path()).len(), 1);
     }
 
     #[test]
