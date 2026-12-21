@@ -54,6 +54,9 @@ const LOCKOUT_FAILURES: u32 = 5;
 const LOCKOUT_SECS: u64 = 300;
 /// The server remembers each request nonce for this time.
 const NONCE_MEMORY_SECS: u64 = 2 * crypto::MAX_CLOCK_SKEW_SECS + 10;
+/// At most this number of pairing starts from one address in [`START_WINDOW_SECS`].
+const STARTS_PER_ADDRESS: usize = 5;
+const START_WINDOW_SECS: u64 = 600;
 const KEYRING_SERVICE: &str = "lmbrain-lite-peering";
 /// The event that tells the page to read the peering status again.
 pub const STATUS_EVENT: &str = "peering-changed";
@@ -281,6 +284,12 @@ struct Discovered {
 struct PendingResponder {
     machine: String,
     pin: String,
+    /// The hash of the public key of the initiator, from `pair/start`.
+    commitment: String,
+    /// The key of this side, until `pair/reveal` uses it.
+    secret: Option<x25519_dalek::EphemeralSecret>,
+    /// The initiator sent its public key, and it agrees with the commitment.
+    revealed: bool,
     check: String,
     accepted: bool,
     expires: u64,
@@ -320,6 +329,8 @@ pub(crate) struct Inner {
     nonces: Mutex<BTreeMap<String, u64>>,
     /// One `git fetch` at a time.
     fetch_lock: Mutex<()>,
+    /// The times of the recent pairing starts, for each address.
+    starts: Mutex<BTreeMap<IpAddr, Vec<u64>>>,
     wake: (Mutex<bool>, Condvar),
     notify: Mutex<Option<Notifier>>,
     app_version: String,
@@ -375,6 +386,7 @@ impl PeeringService {
                 lockout: Mutex::new((0, 0)),
                 nonces: Mutex::new(BTreeMap::new()),
                 fetch_lock: Mutex::new(()),
+                starts: Mutex::new(BTreeMap::new()),
                 wake: (Mutex::new(false), Condvar::new()),
                 notify: Mutex::new(None),
                 app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -960,7 +972,9 @@ impl PeeringService {
         let address = SocketAddr::new(found.address, found.port);
         let own = self.settings().machine_name;
         let (secret, public) = crypto::new_key_pair();
-        let body = serde_json::json!({ "machine": own, "public": public }).to_string();
+        // First the hash of the key, then the key (see `crypto::commitment`).
+        let body = serde_json::json!({ "machine": own, "commitment": crypto::commitment(&public) })
+            .to_string();
         let response: serde_json::Value = ureq::post(&format!("http://{address}/v1/pair/start"))
             .timeout(Duration::from_secs(5))
             .set("Content-Type", "application/json")
@@ -980,6 +994,18 @@ impl PeeringService {
             .ok_or("The answer has no public key.")?
             .to_string();
         let shared = crypto::agree(secret, &responder_public)?;
+        let reveal = serde_json::json!({ "machine": own, "public": public }).to_string();
+        ureq::post(&format!("http://{address}/v1/pair/reveal"))
+            .timeout(Duration::from_secs(5))
+            .set("Content-Type", "application/json")
+            .send_string(&reveal)
+            .map_err(|error| match error {
+                ureq::Error::Status(_, response) => format!(
+                    "{machine} refused the pairing: {}",
+                    response.into_string().unwrap_or_default()
+                ),
+                other => format!("{machine} does not answer: {other}"),
+            })?;
         *self.inner.initiator.lock().unwrap() = Some(PendingInitiator {
             machine: machine.to_string(),
             check: crypto::check_code(&shared, &public, &responder_public),
@@ -1054,7 +1080,7 @@ impl PeeringService {
             let mut slot = self.inner.responder.lock().unwrap();
             let pending = slot
                 .as_mut()
-                .filter(|pending| pending.expires > now_secs())
+                .filter(|pending| pending.revealed && pending.expires > now_secs())
                 .ok_or("No pairing request waits on this computer.")?;
             pending.accepted = true;
             // The PIN is valid for its full time from the acceptance.
@@ -1062,6 +1088,14 @@ impl PeeringService {
         }
         self.emit();
         Ok(self.status())
+    }
+
+    /// The operator declines the request of a different computer. A pairing
+    /// that this computer started stays.
+    pub fn decline_pin_request(&self) -> PeeringStatus {
+        *self.inner.responder.lock().unwrap() = None;
+        self.emit();
+        self.status()
     }
 
     pub fn cancel_pairing(&self) -> PeeringStatus {
@@ -1073,6 +1107,8 @@ impl PeeringService {
 
     fn store_pairing(&self, machine: &str, key: &[u8; 32]) -> Result<(), String> {
         self.inner.keys.set(machine, key)?;
+        // A successful pairing clears the count of wrong PINs.
+        self.inner.lockout.lock().unwrap().0 = 0;
         {
             let mut settings = self.inner.settings.lock().unwrap();
             settings.paired.retain(|peer| peer.machine != machine);
@@ -1159,7 +1195,7 @@ impl PeeringService {
             .unwrap()
             .as_ref()
             .and_then(|pending| {
-                (pending.expires > now).then(|| PinRequest {
+                (pending.revealed && pending.expires > now).then(|| PinRequest {
                     machine: pending.machine.clone(),
                     check: pending.check.clone(),
                     accepted: pending.accepted,

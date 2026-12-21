@@ -326,51 +326,100 @@ fn raw(address: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], 
     }
 }
 
+/// Start and reveal a pairing as a different computer, with raw requests.
+fn begin(address: SocketAddr, machine: &str) -> u16 {
+    let (_, public) = crypto::new_key_pair();
+    let start =
+        serde_json::json!({ "machine": machine, "commitment": crypto::commitment(&public) })
+            .to_string();
+    let code = raw(address, "POST", "/v1/pair/start", &[], &start);
+    if code != 200 {
+        return code;
+    }
+    let reveal = serde_json::json!({ "machine": machine, "public": public }).to_string();
+    raw(address, "POST", "/v1/pair/reveal", &[], &reveal)
+}
+
+fn workspace_service(machine: &str) -> (tempfile::TempDir, PeeringService, SocketAddr) {
+    let (dir, _a, b) = repositories();
+    let service = service(machine);
+    service.inner.settings.lock().unwrap().enabled = false;
+    service.open_workspace(None, &b);
+    service.inner.settings.lock().unwrap().enabled = true;
+    let address = listen(&service);
+    (dir, service, address)
+}
+
 #[test]
 fn the_pairing_resists_a_computer_that_guesses_pins() {
-    let (_dir, _a, b) = repositories();
-    let laptop = service("laptop");
-    laptop.inner.settings.lock().unwrap().enabled = false;
-    laptop.open_workspace(None, &b);
-    laptop.inner.settings.lock().unwrap().enabled = true;
-    let address = listen(&laptop);
-    let (_, public) = crypto::new_key_pair();
-    let start = serde_json::json!({ "machine": "mallory", "public": public }).to_string();
+    let (_dir, laptop, address) = workspace_service("laptop");
     let confirm = serde_json::json!({ "machine": "mallory", "proof": "00" }).to_string();
 
     // Without the acceptance of the operator, no PIN can be tried.
-    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    assert_eq!(begin(address, "mallory"), 200);
+    assert!(laptop.status().pin_request.is_some());
     assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 428);
-    // The operator accepts by mistake. Wrong PINs then lock the pairing.
+    // A request that waits is never replaced, also by the same name.
+    assert_eq!(begin(address, "mallory"), 409);
+    // The operator accepts by mistake. Wrong PINs then stop the request.
     laptop.accept_pin_request().unwrap();
     for _ in 0..3 {
         assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 403);
     }
-    // After three wrong PINs the request is gone; a new start needs a new acceptance.
-    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    assert!(laptop.status().pin_request.is_none());
+    assert_eq!(begin(address, "mallory"), 200);
     laptop.accept_pin_request().unwrap();
     for _ in 0..2 {
         assert_eq!(raw(address, "POST", "/v1/pair/confirm", &[], &confirm), 403);
     }
     // Five wrong PINs from any computer: no new pairing for some minutes.
-    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 429);
+    assert_eq!(begin(address, "mallory"), 429);
 
     // A paired name cannot pair again, so its key stays.
     laptop.inner.lockout.lock().unwrap().1 = 0;
     laptop.store_pairing("studio", &[1u8; 32]).unwrap();
-    let again = serde_json::json!({ "machine": "studio", "public": public }).to_string();
-    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &again), 409);
+    assert_eq!(
+        laptop.inner.lockout.lock().unwrap().0,
+        0,
+        "a success clears the count"
+    );
+    assert_eq!(begin(address, "studio"), 409);
     assert_eq!(laptop.inner.keys.get("studio"), Some([1u8; 32]));
 }
 
 #[test]
+fn a_key_must_agree_with_its_commitment_and_starts_are_limited() {
+    let (_dir, laptop, address) = workspace_service("laptop");
+    // The initiator cannot change its key after it saw the key of this side.
+    let (_, public) = crypto::new_key_pair();
+    let (_, other) = crypto::new_key_pair();
+    let start =
+        serde_json::json!({ "machine": "mallory", "commitment": crypto::commitment(&public) })
+            .to_string();
+    assert_eq!(raw(address, "POST", "/v1/pair/start", &[], &start), 200);
+    // The operator sees nothing before the reveal.
+    assert!(laptop.status().pin_request.is_none());
+    let reveal = serde_json::json!({ "machine": "mallory", "public": other }).to_string();
+    assert_eq!(raw(address, "POST", "/v1/pair/reveal", &[], &reveal), 403);
+    assert!(laptop.inner.responder.lock().unwrap().is_none());
+
+    // Decline clears the request, but not a pairing that this computer started.
+    assert_eq!(begin(address, "mallory"), 200);
+    laptop.decline_pin_request();
+    assert!(laptop.status().pin_request.is_none());
+
+    // One address can start at most five pairings in ten minutes.
+    // Two starts so far; three more reach the limit.
+    for _ in 0..3 {
+        assert_eq!(begin(address, "mallory"), 200);
+        laptop.decline_pin_request();
+    }
+    assert_eq!(begin(address, "mallory"), 429);
+}
+
+#[test]
 fn web_pages_and_replays_are_refused() {
-    let (_dir, _a, b) = repositories();
-    let laptop = service("laptop");
-    laptop.inner.settings.lock().unwrap().enabled = false;
-    laptop.open_workspace(None, &b);
-    laptop.inner.settings.lock().unwrap().enabled = true;
-    let address = listen(&laptop);
+    let (_dir, laptop, address) = workspace_service("laptop");
     assert_eq!(raw(address, "GET", "/v1/hello", &[], ""), 200);
     assert_eq!(
         raw(

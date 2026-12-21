@@ -19,6 +19,7 @@ vi.mock("../lib/commands", () => ({
   confirmPeerPairing: vi.fn(),
   cancelPeerPairing: vi.fn(),
   acceptPeerRequest: vi.fn(),
+  declinePeerRequest: vi.fn(),
   removePeerPairing: vi.fn(),
   refreshOriginNow: vi.fn(),
 }));
