@@ -5,6 +5,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 ## 1.4.1 — 2026-12-22
 
 - The kit version matches LMBrain Lite 1.4.1.
+- The migration replaces `.gitattributes`, and the manual procedure in `UPGRADING.md` lists it. A project on 1.4.0 can be without the merge rules for `LOG.md` and `ROADMAP.md` (#108).
 
 ## 1.4.0 — 2026-12-21
 

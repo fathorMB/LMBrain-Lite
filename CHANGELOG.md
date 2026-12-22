@@ -5,6 +5,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 ## 1.4.1 — 2026-12-22
 
 - The app, the sidecar, and the kit use version 1.4.1.
+- **Kit migration.** The migration, its preview and its prompt now include `.lmbrain-lite/.gitattributes`. The migration to 1.4.0 kept the old file, thus the merge rules for `LOG.md` and `ROADMAP.md` did not apply (#108).
 
 ## 1.4.0 — 2026-12-21
 

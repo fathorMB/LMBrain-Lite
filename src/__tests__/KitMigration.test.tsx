@@ -102,9 +102,10 @@ describe("migration prompt", () => {
     expect(prompt).not.toContain("`WRITING.md`");
   });
 
-  it("names profiles/ and .gitignore without a preview (#87)", () => {
+  it("names profiles/, .gitignore and .gitattributes without a preview (#87, #108)", () => {
     const prompt = buildMigrationPrompt({ ...base, status: "migration-available", preview: null });
     expect(prompt).toContain("`.gitignore`");
+    expect(prompt).toContain("`.gitattributes`");
     expect(prompt).toContain("`profiles/`");
     expect(prompt).toContain("`templates/`");
   });

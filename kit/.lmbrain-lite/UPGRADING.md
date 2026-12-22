@@ -28,6 +28,13 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.4.1
+
+The migration to 1.4.0 did not replace `.gitattributes`. Thus a project that you migrated to 1.4.0 can be without the merge rules for `LOG.md` and `ROADMAP.md`. The migration to 1.4.1 replaces the file.
+
+- If you changed `.lmbrain-lite/.gitattributes`, the preview shows a local change. Use the migration prompt, and keep the two merge rules.
+- If you work with two computers, commit and push the new file. Then pull it on the other computer.
+
 ## Upgrade to 1.4.0
 
 The migration replaces `AGENT.md`, `mcp/README.md`, `.gitattributes` and the unchanged kit skills. Nothing in the project state changes.
@@ -93,7 +100,7 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 
 1. Read `CHANGELOG.md` in the kit of the app. Read the versions between your version and the version of the app.
 2. Copy the kit files that you did not change over the copies in your project:
-   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `.gitignore`, `templates/*`, `profiles/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
+   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `.gitignore`, `.gitattributes`, `templates/*`, `profiles/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
 
    Copy `profiles/` with all its subdirectories, also in a standard project. `lite_profile_set` reads the gamedev templates from it.
 

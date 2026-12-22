@@ -46,6 +46,7 @@ const KIT_OWNED_FILES: &[&str] = &[
     "UPGRADING.md",
     "CHANGELOG.md",
     ".gitignore",
+    ".gitattributes",
 ];
 
 /// Directories whose README the kit owns. The pages beside them belong to the
@@ -1404,6 +1405,82 @@ mod tests {
             ),
             owned
         );
+    }
+
+    /// #108: each file of the bundled kit is owned by the kit, owned by the
+    /// project, or a named exception. The lists of #87 agree with each other
+    /// also when all of them omit a file; this test finds that file.
+    #[test]
+    fn each_file_of_the_bundled_kit_has_an_owner() {
+        // The planner writes VERSION itself, after every other file.
+        const WRITTEN_LAST: &[&str] = &["VERSION"];
+
+        let kit = real_kit();
+        let mut files = Vec::new();
+        for entry in fs::read_dir(&kit).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.path().is_dir() {
+                collect_tree(&kit, &name, &mut files);
+            } else {
+                files.push(name);
+            }
+        }
+        assert!(files.len() > 20, "the bundled kit is not complete");
+
+        let owned = kit_owned_paths(&kit);
+        let without_owner: Vec<&String> = files
+            .iter()
+            .filter(|path| {
+                !owned.contains(path)
+                    && !is_protected(path)
+                    && !WRITTEN_LAST.contains(&path.as_str())
+            })
+            .collect();
+        assert!(
+            without_owner.is_empty(),
+            "add these kit files to KIT_OWNED_FILES or to PROTECTED: {without_owner:?}"
+        );
+    }
+
+    /// #108: the merge rules of 1.4.0 get to a project that has the
+    /// `.gitattributes` of an earlier kit.
+    #[test]
+    fn the_migration_replaces_the_git_attributes_of_the_kit() {
+        const PATH: &str = ".lmbrain-lite/.gitattributes";
+        const BEFORE_1_4_0: &str =
+            "# Enforce LF line endings for all text files inside .lmbrain-lite\n* text=auto eol=lf\n";
+        let bundled_copy = fs::read(real_kit().join(".gitattributes")).unwrap();
+
+        // 1.4.0: the app migration set the version, but kept the old file.
+        for version in ["1.3.1", "1.4.0"] {
+            let project = project(version);
+            write(&project.path().join(PATH), BEFORE_1_4_0);
+            let preview = kit_migration_preview(project.path(), &real_kit()).unwrap();
+            let planned = item(&preview, PATH).expect("the file is planned");
+            assert_eq!(planned.action, "update", "{version}");
+            assert_eq!(planned.classification, CLASS_KIT_OWNED, "{version}");
+
+            kit_migrate(project.path(), &real_kit(), &preview.digest, true).unwrap();
+            assert_eq!(
+                normalized(&fs::read(project.path().join(PATH)).unwrap()),
+                normalized(&bundled_copy),
+                "{version}"
+            );
+        }
+
+        let edited = project("1.4.0");
+        write(
+            &edited.path().join(PATH),
+            &format!("{BEFORE_1_4_0}*.png binary\n"),
+        );
+        let preview = kit_migration_preview(edited.path(), &real_kit()).unwrap();
+        assert_eq!(
+            item(&preview, PATH).unwrap().classification,
+            CLASS_KIT_OWNED_MODIFIED
+        );
+        assert!(preview
+            .locally_modified
+            .contains(&".gitattributes".to_string()));
     }
 
     /// #83: the bundled kit has a full Unreal profile, and a project gets its
