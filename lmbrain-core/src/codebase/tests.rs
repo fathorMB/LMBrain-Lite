@@ -858,6 +858,9 @@ fn print_the_snapshot_of_a_real_workspace() {
         "dependencies {}",
         serde_json::to_string(&snapshot.dependencies).unwrap()
     );
+    for row in snapshot.quality.iter().flat_map(|quality| &quality.dead) {
+        println!("dead,{},{},{}", row.name, row.file, row.line);
+    }
     println!(
         "quality {}",
         snapshot.quality.as_ref().map_or_else(

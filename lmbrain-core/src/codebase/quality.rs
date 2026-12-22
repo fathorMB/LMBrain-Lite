@@ -346,6 +346,7 @@ const DEAD_CODE_SQL: &str =
                 'MenuItem','MenuItemAttribute')))))";
 
 struct DeadRow {
+    id: String,
     name: String,
     file: String,
     start_line: u32,
@@ -364,21 +365,24 @@ fn count(value: Option<i64>) -> u32 {
 fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
     let mut statement = sql(connection.prepare(DEAD_CODE_SQL))?;
     let rows = sql(statement.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            DeadRow {
-                name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                file: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                start_line: count(row.get(3)?),
-                parent_id: row.get(4)?,
-                signature: row.get(5)?,
-            },
-        ))
+        Ok(DeadRow {
+            id: row.get(0)?,
+            name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            file: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            start_line: count(row.get(3)?),
+            parent_id: row.get(4)?,
+            signature: row.get(5)?,
+        })
     }))?;
-    let mut dead: Vec<(String, DeadRow)> = sql(rows.collect())?;
+    let mut dead: Vec<DeadRow> = sql(rows.collect())?;
+    let reachable = ambiguous_targets(connection);
+    dead.retain(|row| !reachable.contains(&row.id));
+    Ok(dead)
+}
 
-    // A function that an ambiguous call can reach is not dead. An old index
-    // does not have this table.
+/// The functions that an ambiguous call can reach. They are not dead. An old
+/// index does not have this table.
+fn ambiguous_targets(connection: &Connection) -> HashSet<String> {
     let mut reachable: HashSet<String> = HashSet::new();
     if let Ok(mut statement) = connection.prepare("SELECT candidate_node_ids FROM ambiguous_calls")
     {
@@ -395,8 +399,7 @@ fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
             }
         }
     }
-    dead.retain(|(id, _)| !reachable.contains(id));
-    Ok(dead.into_iter().map(|(_, row)| row).collect())
+    reachable
 }
 
 // Unity dispatches these messages without a source-level call. Restrict the
@@ -695,6 +698,218 @@ fn exclude_unreal_entry_points(
     });
 }
 
+/// The class scope in front of the name in the signature of a C++ definition:
+/// `["A", "B"]` for `int A<T>::B::Name(int X)`. `None` without a scope.
+fn cpp_definition_scope(signature: &str, name: &str) -> Option<Vec<String>> {
+    let needle = format!("::{name}");
+    let at = signature
+        .match_indices(&needle)
+        .find(|(at, _)| signature[at + needle.len()..].trim_start().starts_with('('))?
+        .0;
+    // Read back to the start of the scope. Template arguments are not a part
+    // of the name of a class.
+    let mut scope = Vec::new();
+    let mut part = String::new();
+    let mut depth = 0usize;
+    for character in signature[..at].chars().rev() {
+        match character {
+            '>' => depth += 1,
+            '<' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            ':' => {
+                if !part.is_empty() {
+                    scope.push(part.chars().rev().collect());
+                    part.clear();
+                }
+            }
+            c if c.is_alphanumeric() || c == '_' => part.push(c),
+            _ => break,
+        }
+    }
+    if !part.is_empty() {
+        scope.push(part.chars().rev().collect());
+    }
+    scope.reverse();
+    (!scope.is_empty()).then_some(scope)
+}
+
+/// The index has two nodes for a C++ member function that has its body out of
+/// the class: the declaration and the definition. The calls go to the
+/// definition only. Join the two (#110):
+/// - a declaration is not dead when a call reaches its definition;
+/// - when the two are dead, the row shows the place of the definition.
+///
+/// The visibility of a definition does not help: the index does not know that
+/// the member is private. Overloads have the same name, thus a call to one of
+/// them keeps all of them out of the list.
+///
+/// A prototype of a free function in the same file, for example `static int
+/// F();`, is a second node also. The same two rules apply to it.
+fn join_cpp_declarations(
+    connection: &Connection,
+    production: impl Fn(&str, u32) -> bool,
+    dead: &mut Vec<DeadRow>,
+) -> Result<(), String> {
+    struct Definition {
+        id: String,
+        file: String,
+        start_line: u32,
+        scope: Vec<String>,
+    }
+
+    let names: HashSet<String> = dead
+        .iter()
+        .filter(|row| is_cpp(&row.file))
+        .map(|row| row.name.clone())
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+
+    // The classes and namespaces: id, name, parent and kind.
+    let mut statement = sql(connection.prepare(
+        "SELECT id, name, parent_id, kind FROM nodes \
+         WHERE kind IN ('class','struct','union','namespace')",
+    ))?;
+    let rows = sql(statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            (
+                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, String>(3)?,
+            ),
+        ))
+    }))?;
+    let scopes: HashMap<String, (String, Option<String>, String)> = sql(rows.collect())?;
+    let scope_of = |parent: Option<&str>| {
+        let mut out: Vec<String> = Vec::new();
+        let mut next = parent;
+        // The limit stops a loop in a damaged index.
+        for _ in 0..32 {
+            let Some((name, parent, _)) = next.and_then(|id| scopes.get(id)) else {
+                break;
+            };
+            out.extend(name.rsplit("::").map(str::to_string));
+            next = parent.as_deref();
+        }
+        out.reverse();
+        out
+    };
+
+    let mut definitions: HashMap<String, Vec<Definition>> = HashMap::new();
+    let mut statement = sql(connection.prepare(
+        "SELECT id, name, file_path, start_line, parent_id, signature FROM nodes \
+         WHERE kind IN ('function','method') AND signature LIKE '%::%' \
+         ORDER BY file_path, start_line",
+    ))?;
+    let mut rows = sql(statement.query([]))?;
+    while let Some(row) = sql(rows.next())? {
+        let name: String = sql(row.get::<_, Option<String>>(1))?.unwrap_or_default();
+        let file: String = sql(row.get::<_, Option<String>>(2))?.unwrap_or_default();
+        if !names.contains(&name) || !is_cpp(&file) {
+            continue;
+        }
+        let signature: String = sql(row.get(5))?;
+        let Some(qualifier) = cpp_definition_scope(&signature, &name) else {
+            continue;
+        };
+        let parent: Option<String> = sql(row.get(4))?;
+        let mut scope = scope_of(parent.as_deref());
+        scope.extend(qualifier);
+        definitions.entry(name).or_default().push(Definition {
+            id: sql(row.get(0))?,
+            file,
+            start_line: count(sql(row.get(3))?),
+            scope,
+        });
+    }
+
+    let reachable = ambiguous_targets(connection);
+    let mut used = sql(connection.prepare(
+        "SELECT EXISTS (SELECT 1 FROM edges WHERE target = ?1 \
+         AND kind IN ('calls','implements','extends','type_of','returns','receives','uses'))",
+    ))?;
+    let mut is_live = |id: &str| -> Result<bool, String> {
+        Ok(reachable.contains(id) || sql(used.query_row([id], |row| row.get::<_, bool>(0)))?)
+    };
+    let mut same_name = sql(connection.prepare(
+        "SELECT id, start_line, parent_id, signature FROM nodes \
+         WHERE file_path = ?1 AND name = ?2 AND id != ?3 AND kind = 'function'",
+    ))?;
+    // Two dead overloads give two rows: each takes its own definition.
+    let mut shown: HashSet<String> = HashSet::new();
+    let mut kept = Vec::with_capacity(dead.len());
+    for mut row in std::mem::take(dead) {
+        let in_class = row
+            .parent_id
+            .as_ref()
+            .and_then(|parent| scopes.get(parent))
+            .is_some_and(|(_, _, kind)| kind != "namespace");
+        if !is_cpp(&row.file) {
+            kept.push(row);
+            continue;
+        }
+        let scope = scope_of(row.parent_id.as_deref());
+        if !in_class {
+            let others = sql(
+                same_name.query_map([&row.file, &row.name, &row.id], |other| {
+                    Ok((
+                        other.get::<_, String>(0)?,
+                        count(other.get(1)?),
+                        other.get::<_, Option<String>>(2)?,
+                        other.get::<_, Option<String>>(3)?,
+                    ))
+                }),
+            )?;
+            let mut hidden = false;
+            for other in others {
+                let (id, start_line, parent, signature) = sql(other)?;
+                let member = signature
+                    .as_deref()
+                    .is_some_and(|text| cpp_definition_scope(text, &row.name).is_some());
+                if member || scope_of(parent.as_deref()) != scope {
+                    continue;
+                }
+                // The definition comes after its prototype: show only that one.
+                let prototype = start_line > row.start_line && signature == row.signature;
+                hidden = hidden || prototype || is_live(&id)?;
+            }
+            if !hidden {
+                kept.push(row);
+            }
+            continue;
+        }
+        // A definition can omit the outer scope after `using namespace`.
+        let found: Vec<&Definition> = definitions
+            .get(&row.name)
+            .into_iter()
+            .flatten()
+            .filter(|definition| {
+                definition.id != row.id
+                    && (scope.ends_with(&definition.scope) || definition.scope.ends_with(&scope))
+            })
+            .collect();
+        let mut live = false;
+        for definition in &found {
+            live = live || is_live(&definition.id)?;
+        }
+        if live {
+            continue;
+        }
+        if let Some(definition) = found.iter().find(|definition| {
+            !shown.contains(&definition.id) && production(&definition.file, definition.start_line)
+        }) {
+            shown.insert(definition.id.clone());
+            row.file.clone_from(&definition.file);
+            row.start_line = definition.start_line;
+        }
+        kept.push(row);
+    }
+    *dead = kept;
+    Ok(())
+}
+
 const SERDE_FUNCTION_KEYS: &[&str] = &[
     "default",
     "with",
@@ -908,6 +1123,7 @@ pub(super) fn analyze_database(
     exclude_serde_functions(root, files, &mut candidates);
     exclude_unity_messages(&connection, &mut candidates)?;
     exclude_unreal_entry_points(root, files, &mut candidates);
+    join_cpp_declarations(&connection, production, &mut candidates)?;
     let redundancy = if total_functions > 0 {
         1.0 - candidates.len() as f64 / f64::from(total_functions)
     } else {
@@ -1493,6 +1709,172 @@ mod tests {
     }
 
     #[test]
+    fn the_scope_of_a_cpp_definition_comes_from_its_signature() {
+        let scope = |signature: &str, name: &str| {
+            cpp_definition_scope(signature, name).map(|parts| parts.join("/"))
+        };
+        assert_eq!(
+            scope("void AActor::Run()", "Run").as_deref(),
+            Some("AActor")
+        );
+        assert_eq!(
+            scope(
+                "const Game::FItem& Game::FBag::Find(int32 Id) const",
+                "Find"
+            )
+            .as_deref(),
+            Some("Game/FBag")
+        );
+        assert_eq!(
+            scope("T* FHeap<TArray<T>, 4>::Top ()", "Top").as_deref(),
+            Some("FHeap")
+        );
+        // A free function, and a scope that is only in the parameters.
+        assert_eq!(scope("static int Helper()", "Helper"), None);
+        assert_eq!(scope("void Run(EMode Mode = EMode::Walk)", "Run"), None);
+    }
+
+    /// #110: the index gives the calls to the definition in the `.cpp` file,
+    /// which is public there. The declaration in the header has no call.
+    #[test]
+    fn a_cpp_declaration_and_its_definition_are_one_function() {
+        const HEADER: &str = "Source/Game/Actor.h";
+        const SOURCE: &str = "Source/Game/Actor.cpp";
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let files = HashMap::from([
+            (HEADER.into(), quality_file(true, "C Header")),
+            (SOURCE.into(), quality_file(true, "C++")),
+        ]);
+        let set = |id: &str, kind: &str, name: &str, parent: &str, signature: &str| {
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = ?1, name = ?2, parent_id = NULLIF(?3, ''), \
+                     signature = ?4 WHERE id = ?5",
+                    [kind, name, parent, signature, id],
+                )
+                .unwrap();
+        };
+        let mut line = 0;
+        let mut node = |id: &str, file: &str, visibility: &str| {
+            line += 10;
+            function(&connection, id, file, line, line, visibility, 0, 0);
+        };
+        for (id, kind, parent) in [
+            ("Game", "namespace", ""),
+            ("FA", "class", "Game"),
+            ("FB", "class", "Game"),
+            ("FInner", "struct", "FA"),
+        ] {
+            node(id, HEADER, "public");
+            set(id, kind, id, parent, "");
+        }
+        // The declaration: id, name, class. The definition: id, signature.
+        for (declaration, name, class, definition, signature) in [
+            ("called", "Run", "FA", "called_body", "void Game::FA::Run()"),
+            ("same_name", "Run", "FB", "same_name_body", "void FB::Run()"),
+            ("unused", "Unused", "FA", "unused_body", "void FA::Unused()"),
+            (
+                "inner",
+                "Go",
+                "FInner",
+                "inner_body",
+                "void FA::FInner::Go()",
+            ),
+            ("maybe", "Maybe", "FA", "maybe_body", "void FA::Maybe()"),
+            (
+                "add_int",
+                "Add",
+                "FA",
+                "add_int_body",
+                "void FA::Add(int A)",
+            ),
+            (
+                "add_text",
+                "Add",
+                "FA",
+                "add_text_body",
+                "void FA::Add(FText A)",
+            ),
+            (
+                "old_int",
+                "Old",
+                "FB",
+                "old_int_body",
+                "void FB::Old(int A)",
+            ),
+            (
+                "old_text",
+                "Old",
+                "FB",
+                "old_text_body",
+                "void FB::Old(FText A)",
+            ),
+        ] {
+            node(declaration, HEADER, "private");
+            set(declaration, "method", name, class, "void Declaration()");
+            node(definition, SOURCE, "public");
+            set(definition, "function", name, "", signature);
+        }
+        // A body in the class has no separate definition.
+        node("inline", HEADER, "private");
+        set("inline", "method", "Inline", "FA", "void Inline()");
+
+        // Prototypes and definitions of free functions in one file.
+        for (id, name, signature) in [
+            ("free", "Free", "static void Free(int A = 1)"),
+            ("free_body", "Free", "static void Free(int A)"),
+            ("lost", "Lost", "static void Lost()"),
+            ("lost_body", "Lost", "static void Lost()"),
+            // A member with the same name does not keep a free function.
+            ("go", "Go", "static void Go()"),
+        ] {
+            node(id, SOURCE, "private");
+            set(id, "function", name, "", signature);
+        }
+
+        node("caller", SOURCE, "public");
+        for target in ["called_body", "inner_body", "add_int_body", "free_body"] {
+            edge(&connection, "calls", "caller", target);
+        }
+        connection
+            .execute(
+                "INSERT INTO ambiguous_calls VALUES ('caller', 'x', ?1, 3, '[\"maybe_body\"]')",
+                [SOURCE],
+            )
+            .unwrap();
+
+        let line_of = |id: &str| -> u32 {
+            connection
+                .query_row(
+                    "SELECT start_line + 1 FROM nodes WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+        let dead: Vec<(&str, &str, u32)> = quality
+            .dead
+            .iter()
+            .map(|row| (row.file.as_str(), row.name.as_str(), row.line))
+            .collect();
+        assert_eq!(
+            dead,
+            vec![
+                (SOURCE, "Run", line_of("same_name_body")),
+                (SOURCE, "Unused", line_of("unused_body")),
+                (SOURCE, "Old", line_of("old_int_body")),
+                (SOURCE, "Old", line_of("old_text_body")),
+                (SOURCE, "Lost", line_of("lost_body")),
+                (SOURCE, "Go", line_of("go")),
+                (HEADER, "Inline", line_of("inline")),
+            ]
+        );
+        assert_eq!(quality.dead_functions, 7);
+    }
+
+    #[test]
     #[ignore = "Requires LMBRAIN_UNREAL_FIXTURE_INDEX pointing to a tokensave-indexed fixture"]
     fn unreal_real_index_when_available() {
         let root = PathBuf::from(
@@ -1510,8 +1892,19 @@ mod tests {
             ),
         ]);
         let quality = analyze(&root, None, &files, &[]).unwrap().quality;
-        let names: Vec<_> = quality.dead.iter().map(|row| row.name.as_str()).collect();
-        assert_eq!(names, vec!["Helper", "Unused"]);
+        let dead: Vec<_> = quality
+            .dead
+            .iter()
+            .map(|row| (row.file.as_str(), row.name.as_str()))
+            .collect();
+        // The body of `Unused` is before `Helper` in the source file (#110).
+        assert_eq!(
+            dead,
+            vec![
+                ("Source/Fixture/FixtureActor.cpp", "Unused"),
+                ("Source/Fixture/FixtureActor.cpp", "Helper")
+            ]
+        );
     }
 
     #[test]
