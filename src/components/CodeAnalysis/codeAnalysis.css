@@ -396,6 +396,17 @@ button.lt-ca-crumb:not(:disabled):hover {
   pointer-events: none;
   transition: transform var(--dur-2) var(--ease);
 }
+/* The snapshots on the two sides count data files in a different way (#112). */
+.lt-ca-rule line,
+.lt-ca-scrub-rule {
+  stroke: var(--warn);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+.lt-ca-rule text {
+  fill: var(--warn-text);
+  font-size: 11px;
+}
 .lt-ca-cursor-line {
   stroke: var(--text);
   stroke-width: 1;

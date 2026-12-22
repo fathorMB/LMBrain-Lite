@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import * as commands from "../lib/commands";
 import { CodeAnalysisView } from "../components/CodeAnalysis/CodeAnalysisView";
 import { CodePulseCard, MilestoneCodeLine } from "../components/CodeAnalysis/CodeLinks";
-import { areaDeltas, buildPoints, hotFiles, notesPrompt, signed } from "../components/CodeAnalysis/model";
+import { areaDeltas, buildPoints, dataRuleChanges, hotFiles, notesPrompt, signed, type CodePoint } from "../components/CodeAnalysis/model";
 import { setCodeAnalysisFile, setCodeAnalysisTarget, takeCodeAnalysisFile, takeCodeAnalysisTarget } from "../components/CodeAnalysis/target";
 import { CODE_FIXTURE_LAST_MILESTONE, codeHistoryFixture, codeNoteFixture, codeSnapshotFixture } from "../dev/codeAnalysisFixture";
 import { renderWithWorkspace } from "../test/testUtils";
@@ -87,6 +87,31 @@ describe("Code analysis page", () => {
     await renderPage();
     expect(await screen.findByText(note)).toBeVisible();
     expect(screen.getByText("Not analysed.")).toBeVisible();
+  });
+
+  it("shows the data files apart from the code, and does not compare two rules (#112)", async () => {
+    const { slider } = await renderPage();
+    expect(screen.getByText("Data files")).toBeVisible();
+    expect(screen.queryByText("The rule for data files changed.")).toBeNull();
+    const kpi = (label: string) => screen.getByText(label).closest(".lt-kpi")!;
+    expect(kpi("Production code").querySelector(".lt-kpi-delta")).not.toBeNull();
+
+    // M-03 is the first snapshot of the fixture with a data total.
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(screen.queryByText("Data files")).toBeNull();
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(screen.getByText("The rule for data files changed.")).toBeVisible();
+    expect(document.querySelectorAll(".lt-ca-scrub-rule")).toHaveLength(1);
+    for (const label of ["Production code", "Test code", "Source files"]) {
+      expect(kpi(label).querySelector(".lt-kpi-delta")).toBeNull();
+    }
+    expect(kpi("Automated tests").querySelector(".lt-kpi-delta")).not.toBeNull();
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(screen.queryByText("The rule for data files changed.")).toBeNull();
+    // The mark stays in the chart when the note is gone.
+    fireEvent.click(screen.getByRole("tab", { name: /Growth/ }));
+    expect(screen.getByText("The rule for data files changed")).toBeInTheDocument();
   });
 
   it("shows the sync failure when the snapshot has no quality data", async () => {
@@ -220,6 +245,9 @@ describe("Code analysis links", () => {
     expect(link).toHaveTextContent(`${signed(added)} lines`);
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledWith("M-02");
+    // The rule for data files changes between the second and the third snapshot (#112).
+    rerender(<MilestoneCodeLine milestone={heads[2]!.milestone!} heads={heads} onOpen={onOpen} />);
+    expect(await screen.findByRole("button", { name: /Code:/ })).toHaveTextContent(`${heads[2]!.totals.prod_code.toLocaleString("en-US")} lines in total`);
     rerender(<MilestoneCodeLine milestone="M-99" heads={heads} onOpen={onOpen} />);
     expect(container.querySelector(".lt-code-link")).toBeNull();
   });
@@ -237,6 +265,13 @@ describe("Code analysis model", () => {
     const points = buildPoints([{ snapshot: last, note: null }], current, null);
     expect(points.length).toBeGreaterThanOrEqual(1);
     expect(points[0]?.milestone).toBe(CODE_FIXTURE_LAST_MILESTONE);
+  });
+
+  it("finds the snapshots where the rule for data files changes (#112)", () => {
+    const point = (data?: number) => ({ snapshot: { totals: data === undefined ? {} : { data_lines: data } } }) as CodePoint;
+    expect(dataRuleChanges([point(), point(), point(0), point(5)])).toEqual([2]);
+    expect(dataRuleChanges([point(1), point(2)])).toEqual([]);
+    expect(dataRuleChanges([])).toEqual([]);
   });
 
   it("computes the change of each area between two snapshots", () => {

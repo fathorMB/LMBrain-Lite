@@ -28,6 +28,31 @@ When the kit of your project is older than the kit in the app, Pulse offers an a
 
 The app migration keeps the state that the project owns. If the kit of the project is newer than the kit in the app, update the app. Do not downgrade the kit. If the app cannot read a version, use the migration prompt to examine the problem before you change it.
 
+## Upgrade to 1.4.1
+
+The migration to 1.4.0 did not replace `.gitattributes`. Thus a project that you migrated to 1.4.0 can be without the merge rules for `LOG.md` and `ROADMAP.md`. The migration to 1.4.1 replaces the file.
+
+- If you changed `.lmbrain-lite/.gitattributes`, the preview shows a local change. Use the migration prompt, and keep the two merge rules.
+- If you work with two computers, commit and push the new file. Then pull it on the other computer.
+
+`lite_log` now takes the `key` of a line in `corrects`, not the number `seq`. A number writes nothing, and the error gives the key. If a project skill or a note tells to use `seq`, change it.
+
+In a gamedev project, the review checklist now has one section for each kind of task: look, feel and audio. The project owns `look/checklist.md`, thus the migration does not change it. Do these steps by hand. The paths start at `.lmbrain-lite/`:
+
+1. Copy the sections *Feel classes* and *Audio classes* from `profiles/gamedev/overlay/look/checklist.md` into `look/checklist.md`.
+2. Change the title *General classes* to *Look classes*. Copy the first paragraph of the new file also.
+3. Keep your project classes. Write the kind after each one.
+
+Without these sections, the lead continues to use the old classes for a sound.
+
+The code analysis now counts data files, for example JSON, YAML and TOML, separately from the code. The production code, the test code and the source files can thus decrease in the next snapshot.
+
+- If you excluded data files in `codebase/areas.json` only to correct the code figures, you can remove these patterns.
+- If a data file is a part of the product code, add its pattern to `categories.prod`.
+- The app does not compare the lines of an old snapshot with the lines of a new one. A snapshot that has only lines gets the new rule with `rebuild_history: true`.
+
+In a project with C or C++ code, the next snapshot can also show a different health score. The list of dead functions and the references between areas can change too. A declaration and its definition are now one function, and a call counts only when the source file includes a declaration of its target.
+
 ## Upgrade to 1.4.0
 
 The migration replaces `AGENT.md`, `mcp/README.md`, `.gitattributes` and the unchanged kit skills. Nothing in the project state changes.
@@ -93,7 +118,7 @@ Use these steps to upgrade the kit manually or with an agent. First, make a back
 
 1. Read `CHANGELOG.md` in the kit of the app. Read the versions between your version and the version of the app.
 2. Copy the kit files that you did not change over the copies in your project:
-   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `.gitignore`, `templates/*`, `profiles/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
+   `AGENT.md`, `WRITING.md`, `OPERATOR.md`, `README.md`, `UPGRADING.md`, `CHANGELOG.md`, `.gitignore`, `.gitattributes`, `templates/*`, `profiles/*`, `mcp/README.md`, `milestones/README.md`, `knowledge/README.md`, `skills/README.md`, `design/README.md`, `reports/README.md`, `memory/README.md`.
 
    Copy `profiles/` with all its subdirectories, also in a standard project. `lite_profile_set` reads the gamedev templates from it.
 

@@ -346,6 +346,7 @@ const DEAD_CODE_SQL: &str =
                 'MenuItem','MenuItemAttribute')))))";
 
 struct DeadRow {
+    id: String,
     name: String,
     file: String,
     start_line: u32,
@@ -364,21 +365,24 @@ fn count(value: Option<i64>) -> u32 {
 fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
     let mut statement = sql(connection.prepare(DEAD_CODE_SQL))?;
     let rows = sql(statement.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            DeadRow {
-                name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                file: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                start_line: count(row.get(3)?),
-                parent_id: row.get(4)?,
-                signature: row.get(5)?,
-            },
-        ))
+        Ok(DeadRow {
+            id: row.get(0)?,
+            name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            file: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            start_line: count(row.get(3)?),
+            parent_id: row.get(4)?,
+            signature: row.get(5)?,
+        })
     }))?;
-    let mut dead: Vec<(String, DeadRow)> = sql(rows.collect())?;
+    let mut dead: Vec<DeadRow> = sql(rows.collect())?;
+    let reachable = ambiguous_targets(connection);
+    dead.retain(|row| !reachable.contains(&row.id));
+    Ok(dead)
+}
 
-    // A function that an ambiguous call can reach is not dead. An old index
-    // does not have this table.
+/// The functions that an ambiguous call can reach. They are not dead. An old
+/// index does not have this table.
+fn ambiguous_targets(connection: &Connection) -> HashSet<String> {
     let mut reachable: HashSet<String> = HashSet::new();
     if let Ok(mut statement) = connection.prepare("SELECT candidate_node_ids FROM ambiguous_calls")
     {
@@ -395,8 +399,7 @@ fn dead_functions(connection: &Connection) -> Result<Vec<DeadRow>, String> {
             }
         }
     }
-    dead.retain(|(id, _)| !reachable.contains(id));
-    Ok(dead.into_iter().map(|(_, row)| row).collect())
+    reachable
 }
 
 // Unity dispatches these messages without a source-level call. Restrict the
@@ -514,6 +517,18 @@ fn is_cpp(path: &str) -> bool {
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
             CPP_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+        })
+}
+
+/// A file that a compiler gets directly, not a header.
+fn is_cpp_source(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            ["c", "cc", "cpp", "cxx"]
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(extension))
         })
@@ -693,6 +708,559 @@ fn exclude_unreal_entry_points(
                 .as_deref()
                 .is_some_and(|signature| signature.contains(&format!("::{}(", row.name))))
     });
+}
+
+/// The name that tokensave gives to a function without a name of its own.
+const ANONYMOUS: &str = "<anonymous>";
+
+/// The class scope in front of the name in the signature of a C++ definition:
+/// `["A", "B"]` for `int A<T>::B::Name(int X)`. `None` without a scope.
+fn cpp_definition_scope(signature: &str, name: &str) -> Option<Vec<String>> {
+    let needle = format!("::{name}");
+    let at = signature
+        .match_indices(&needle)
+        .find(|(at, _)| signature[at + needle.len()..].trim_start().starts_with('('))?
+        .0;
+    // Read back to the start of the scope. Template arguments are not a part
+    // of the name of a class.
+    let mut scope = Vec::new();
+    let mut part = String::new();
+    let mut depth = 0usize;
+    for character in signature[..at].chars().rev() {
+        match character {
+            '>' => depth += 1,
+            '<' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            ':' => {
+                if !part.is_empty() {
+                    scope.push(part.chars().rev().collect());
+                    part.clear();
+                }
+            }
+            c if c.is_alphanumeric() || c == '_' => part.push(c),
+            _ => break,
+        }
+    }
+    if !part.is_empty() {
+        scope.push(part.chars().rev().collect());
+    }
+    scope.reverse();
+    (!scope.is_empty()).then_some(scope)
+}
+
+/// The name of a C++ node. tokensave names a definition with two or more
+/// qualifiers, for example `void A::B::Go()`, `<anonymous>`: the signature
+/// then gives the name.
+fn cpp_node_name(name: &str, signature: Option<&str>) -> String {
+    if name != ANONYMOUS {
+        return name.to_string();
+    }
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    signature
+        .and_then(|text| text.split_once('('))
+        .map(|(head, _)| head.trim_end())
+        .and_then(|head| {
+            let start = head.trim_end_matches(ident).len();
+            (start < head.len() && head[..start].ends_with("::")).then(|| head[start..].to_string())
+        })
+        .unwrap_or_else(|| name.to_string())
+}
+
+/// The functions that a C or C++ header declares outside a class. tokensave
+/// makes no node for a prototype in `extern "C" { }` or after a macro, such
+/// as `MY_API(int) f(int);`.
+fn header_functions(source: &str) -> HashSet<String> {
+    let text = blank_comments_and_strings(source);
+    let bytes = text.as_bytes();
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = HashSet::new();
+    // One flag for each open brace: true for `extern "C"` and a namespace.
+    let mut braces: Vec<bool> = Vec::new();
+    let mut parens = 0usize;
+    let mut start = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'#' if text[start..index].trim().is_empty() => {
+                // A preprocessor line, with its continuation lines.
+                while index < bytes.len() && bytes[index] != b'\n' {
+                    let escaped = bytes[index] == b'\\';
+                    index += 1;
+                    if escaped && bytes.get(index) == Some(&b'\r') {
+                        index += 1;
+                    }
+                    if escaped && bytes.get(index) == Some(&b'\n') {
+                        index += 1;
+                    }
+                }
+                start = index;
+                continue;
+            }
+            b'{' => {
+                let head = text[start..index].trim();
+                braces.push(
+                    !head.contains('(')
+                        && ((head.starts_with("extern") && head.contains('"'))
+                            || has_word(head, "namespace")),
+                );
+                parens = 0;
+                start = index + 1;
+            }
+            b'}' => {
+                braces.pop();
+                parens = 0;
+                start = index + 1;
+            }
+            b';' if parens == 0 => start = index + 1,
+            b'(' => {
+                if parens == 0 && braces.iter().all(|open| *open) {
+                    let head = text[start..index].trim_end();
+                    let at = head.trim_end_matches(ident).len();
+                    let before = head[..at].trim_end();
+                    if at < head.len()
+                        && !head.contains('=')
+                        && before.ends_with(|c: char| ident(c) || "*&>)".contains(c))
+                    {
+                        found.insert(head[at..].to_string());
+                    }
+                }
+                parens += 1;
+            }
+            b')' => parens = parens.saturating_sub(1),
+            _ => {}
+        }
+        index += 1;
+    }
+    found
+}
+
+/// The classes and namespaces of the index.
+struct CppScopes(HashMap<String, CppScope>);
+
+struct CppScope {
+    name: String,
+    parent: Option<String>,
+    class: bool,
+}
+
+impl CppScopes {
+    fn load(connection: &Connection) -> Result<Self, String> {
+        let mut statement = sql(connection.prepare(
+            "SELECT id, name, parent_id, kind FROM nodes \
+             WHERE kind IN ('class','struct','union','namespace')",
+        ))?;
+        let rows = sql(statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                CppScope {
+                    name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    parent: row.get(2)?,
+                    class: row.get::<_, String>(3)? != "namespace",
+                },
+            ))
+        }))?;
+        Ok(Self(sql(rows.collect())?))
+    }
+
+    fn is_class(&self, id: &str) -> bool {
+        self.0.get(id).is_some_and(|scope| scope.class)
+    }
+
+    /// The names from the outer namespace to the node `parent`.
+    fn of(&self, parent: Option<&str>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut next = parent;
+        // The limit stops a loop in a damaged index.
+        for _ in 0..32 {
+            let Some(scope) = next.and_then(|id| self.0.get(id)) else {
+                break;
+            };
+            out.extend(scope.name.rsplit("::").map(str::to_string));
+            next = scope.parent.as_deref();
+        }
+        out.reverse();
+        out
+    }
+}
+
+/// True when two scopes can be the same one. A definition can omit the outer
+/// scope after `using namespace`, but it always gives its class.
+fn same_cpp_scope(a: &[String], b: &[String]) -> bool {
+    a == b || (!a.is_empty() && !b.is_empty() && (a.ends_with(b) || b.ends_with(a)))
+}
+
+/// What each C++ file can see through its `#include` lines (#111).
+///
+/// tokensave joins some calls by the name only: a call to `TArray::Num` of
+/// the engine, which is not in the index, goes to any `Num` of the project.
+/// A true call needs a declaration that the source file can see.
+struct CppIncludes {
+    root: PathBuf,
+    files: Vec<String>,
+    ids: HashMap<String, usize>,
+    /// The files that each file includes directly.
+    direct: Vec<Vec<usize>>,
+    nodes: HashMap<String, CppNode>,
+    /// The nodes with each name: the file and the scope.
+    declared: HashMap<String, Vec<(usize, Vec<String>)>>,
+    /// The last source file, and the files that it can see.
+    seen: Option<(usize, HashSet<usize>)>,
+    /// The functions that the text of a header declares, read on demand.
+    header_functions: HashMap<usize, HashSet<String>>,
+}
+
+struct CppNode {
+    name: String,
+    scope: Vec<String>,
+    /// A function that is not a member, not `static` and not in an anonymous
+    /// namespace: a different file can declare it.
+    linkable: bool,
+}
+
+impl CppIncludes {
+    /// `None` when the index has no `#include` of a C or C++ file. Then there
+    /// is no information to refuse a call.
+    fn load(root: &Path, connection: &Connection) -> Result<Option<Self>, String> {
+        let mut statement =
+            sql(connection.prepare("SELECT file_path, name FROM nodes WHERE kind = 'include'"))?;
+        let rows = sql(statement.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            ))
+        }))?;
+        let mut includes: Vec<(String, String)> = sql(rows.collect())?;
+        includes.retain(|(file, _)| is_cpp(file));
+        if includes.is_empty() {
+            return Ok(None);
+        }
+
+        let mut statement = sql(connection.prepare("SELECT path FROM files"))?;
+        let paths = sql(statement.query_map([], |row| row.get::<_, String>(0)))?;
+        let mut files: Vec<String> = sql(paths.collect())?;
+        files.retain(|path| is_cpp(path));
+        let ids: HashMap<String, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(id, path)| (path.clone(), id))
+            .collect();
+        let file_name = |path: &str| {
+            path.rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+        };
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (id, path) in files.iter().enumerate() {
+            by_name.entry(file_name(path)).or_default().push(id);
+        }
+
+        let mut direct = vec![Vec::new(); files.len()];
+        for (file, include) in &includes {
+            let Some(&from) = ids.get(file) else {
+                continue;
+            };
+            let include = include
+                .trim_matches(|c: char| matches!(c, '"' | '<' | '>') || c.is_whitespace())
+                .replace('\\', "/");
+            if let Some(&to) = ids.get(&relative_to(file, &include)) {
+                direct[from].push(to);
+                continue;
+            }
+            // The include folders are not known: accept each file whose path
+            // ends with the path of the line.
+            let tail = format!(
+                "/{}",
+                include
+                    .split('/')
+                    .filter(|part| !matches!(*part, "" | "." | ".."))
+                    .collect::<Vec<_>>()
+                    .join("/")
+                    .to_ascii_lowercase()
+            );
+            direct[from].extend(
+                by_name
+                    .get(&file_name(&include))
+                    .into_iter()
+                    .flatten()
+                    .filter(|&&id| format!("/{}", files[id].to_ascii_lowercase()).ends_with(&tail)),
+            );
+        }
+
+        let scopes = CppScopes::load(connection)?;
+        let mut nodes = HashMap::new();
+        let mut declared: HashMap<String, Vec<(usize, Vec<String>)>> = HashMap::new();
+        let mut statement = sql(connection.prepare(
+            "SELECT id, name, file_path, parent_id, signature, kind FROM nodes \
+             WHERE kind NOT IN ('file','include')",
+        ))?;
+        let mut rows = sql(statement.query([]))?;
+        while let Some(row) = sql(rows.next())? {
+            let file: String = sql(row.get::<_, Option<String>>(2))?.unwrap_or_default();
+            let Some(&file) = ids.get(&file) else {
+                continue;
+            };
+            let name: String = sql(row.get::<_, Option<String>>(1))?.unwrap_or_default();
+            let parent: Option<String> = sql(row.get(3))?;
+            let signature: Option<String> = sql(row.get(4))?;
+            let name = cpp_node_name(&name, signature.as_deref());
+            let mut scope = scopes.of(parent.as_deref());
+            let qualifier = signature
+                .as_deref()
+                .and_then(|text| cpp_definition_scope(text, &name));
+            let linkable = sql(row.get::<_, String>(5))? == "function"
+                && qualifier.is_none()
+                && !parent.as_deref().is_some_and(|id| scopes.is_class(id))
+                && !scope.iter().any(|part| part == ANONYMOUS)
+                && !signature
+                    .as_deref()
+                    .is_some_and(|text| has_word(text, "static"));
+            scope.extend(qualifier.unwrap_or_default());
+            declared
+                .entry(name.clone())
+                .or_default()
+                .push((file, scope.clone()));
+            nodes.insert(
+                sql(row.get(0))?,
+                CppNode {
+                    name,
+                    scope,
+                    linkable,
+                },
+            );
+        }
+        Ok(Some(Self {
+            root: root.to_path_buf(),
+            files,
+            ids,
+            direct,
+            nodes,
+            declared,
+            seen: None,
+            header_functions: HashMap::new(),
+        }))
+    }
+
+    /// True when the source file can see the target: it includes the file of
+    /// the target or a file that declares it, directly or through other files.
+    fn sees(&mut self, source: &str, target: &str, node: &str) -> bool {
+        let (Some(&from), Some(&to)) = (self.ids.get(source), self.ids.get(target)) else {
+            return true;
+        };
+        // The edges come in the order of the source file.
+        if self.seen.as_ref().map(|(file, _)| *file) != Some(from) {
+            let mut seen = HashSet::from([from]);
+            let mut stack = vec![from];
+            while let Some(file) = stack.pop() {
+                for &next in &self.direct[file] {
+                    if seen.insert(next) {
+                        stack.push(next);
+                    }
+                }
+            }
+            self.seen = Some((from, seen));
+        }
+        let Some((_, seen)) = &self.seen else {
+            return true;
+        };
+        if seen.contains(&to) {
+            return true;
+        }
+        let Some(node) = self.nodes.get(node) else {
+            return false;
+        };
+        let declared = self
+            .declared
+            .get(&node.name)
+            .into_iter()
+            .flatten()
+            .any(|(file, declared)| seen.contains(file) && same_cpp_scope(&node.scope, declared));
+        if declared || !node.linkable {
+            return declared;
+        }
+        // The index can omit a prototype. Then the text of the headers that
+        // the source file sees tells it.
+        seen.iter()
+            .filter(|&&file| !is_cpp_source(&self.files[file]))
+            .any(|file| {
+                self.header_functions
+                    .entry(*file)
+                    .or_insert_with(|| {
+                        std::fs::read_to_string(self.root.join(&self.files[*file]))
+                            .map(|text| header_functions(&text))
+                            .unwrap_or_default()
+                    })
+                    .contains(&node.name)
+            })
+    }
+}
+
+/// The path of an `#include` line from the folder of its file.
+fn relative_to(file: &str, include: &str) -> String {
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for part in include.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// The index has two nodes for a C++ member function that has its body out of
+/// the class: the declaration and the definition. The calls go to the
+/// definition only. Join the two (#110):
+/// - a declaration is not dead when a call reaches its definition;
+/// - when the two are dead, the row shows the place of the definition.
+///
+/// The visibility of a definition does not help: the index does not know that
+/// the member is private. Overloads have the same name, thus a call to one of
+/// them keeps all of them out of the list.
+///
+/// A prototype of a free function in the same file, for example `static int
+/// F();`, is a second node also. The same two rules apply to it.
+fn join_cpp_declarations(
+    connection: &Connection,
+    production: impl Fn(&str, u32) -> bool,
+    dead: &mut Vec<DeadRow>,
+) -> Result<(), String> {
+    struct Definition {
+        id: String,
+        file: String,
+        start_line: u32,
+        scope: Vec<String>,
+    }
+
+    // The compiler calls a destructor, and the index gives no name to an
+    // operator: a missing call tells nothing about them.
+    dead.retain(|row| !(is_cpp(&row.file) && (row.name.starts_with('~') || row.name == ANONYMOUS)));
+    let names: HashSet<String> = dead
+        .iter()
+        .filter(|row| is_cpp(&row.file))
+        .map(|row| row.name.clone())
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+
+    let scopes = CppScopes::load(connection)?;
+
+    let mut definitions: HashMap<String, Vec<Definition>> = HashMap::new();
+    let mut statement = sql(connection.prepare(
+        "SELECT id, name, file_path, start_line, parent_id, signature FROM nodes \
+         WHERE kind IN ('function','method') AND signature LIKE '%::%' \
+         ORDER BY file_path, start_line",
+    ))?;
+    let mut rows = sql(statement.query([]))?;
+    while let Some(row) = sql(rows.next())? {
+        let name: String = sql(row.get::<_, Option<String>>(1))?.unwrap_or_default();
+        let file: String = sql(row.get::<_, Option<String>>(2))?.unwrap_or_default();
+        if !is_cpp(&file) {
+            continue;
+        }
+        let signature: String = sql(row.get(5))?;
+        let name = cpp_node_name(&name, Some(&signature));
+        if !names.contains(&name) {
+            continue;
+        }
+        let Some(qualifier) = cpp_definition_scope(&signature, &name) else {
+            continue;
+        };
+        let parent: Option<String> = sql(row.get(4))?;
+        let mut scope = scopes.of(parent.as_deref());
+        scope.extend(qualifier);
+        definitions.entry(name).or_default().push(Definition {
+            id: sql(row.get(0))?,
+            file,
+            start_line: count(sql(row.get(3))?),
+            scope,
+        });
+    }
+
+    let reachable = ambiguous_targets(connection);
+    let mut used = sql(connection.prepare(
+        "SELECT EXISTS (SELECT 1 FROM edges WHERE target = ?1 \
+         AND kind IN ('calls','implements','extends','type_of','returns','receives','uses'))",
+    ))?;
+    let mut is_live = |id: &str| -> Result<bool, String> {
+        Ok(reachable.contains(id) || sql(used.query_row([id], |row| row.get::<_, bool>(0)))?)
+    };
+    let mut same_name = sql(connection.prepare(
+        "SELECT id, start_line, parent_id, signature FROM nodes \
+         WHERE file_path = ?1 AND name = ?2 AND id != ?3 AND kind = 'function'",
+    ))?;
+    // Two dead overloads give two rows: each takes its own definition.
+    let mut shown: HashSet<String> = HashSet::new();
+    let mut kept = Vec::with_capacity(dead.len());
+    for mut row in std::mem::take(dead) {
+        let in_class = row
+            .parent_id
+            .as_ref()
+            .is_some_and(|parent| scopes.is_class(parent));
+        if !is_cpp(&row.file) {
+            kept.push(row);
+            continue;
+        }
+        let scope = scopes.of(row.parent_id.as_deref());
+        if !in_class {
+            let others = sql(
+                same_name.query_map([&row.file, &row.name, &row.id], |other| {
+                    Ok((
+                        other.get::<_, String>(0)?,
+                        count(other.get(1)?),
+                        other.get::<_, Option<String>>(2)?,
+                        other.get::<_, Option<String>>(3)?,
+                    ))
+                }),
+            )?;
+            let mut hidden = false;
+            for other in others {
+                let (id, start_line, parent, signature) = sql(other)?;
+                let member = signature
+                    .as_deref()
+                    .is_some_and(|text| cpp_definition_scope(text, &row.name).is_some());
+                if member || scopes.of(parent.as_deref()) != scope {
+                    continue;
+                }
+                // The definition comes after its prototype: show only that one.
+                let prototype = start_line > row.start_line && signature == row.signature;
+                hidden = hidden || prototype || is_live(&id)?;
+            }
+            if !hidden {
+                kept.push(row);
+            }
+            continue;
+        }
+        let found: Vec<&Definition> = definitions
+            .get(&row.name)
+            .into_iter()
+            .flatten()
+            .filter(|definition| {
+                definition.id != row.id && same_cpp_scope(&scope, &definition.scope)
+            })
+            .collect();
+        let mut live = false;
+        for definition in &found {
+            live = live || is_live(&definition.id)?;
+        }
+        if live {
+            continue;
+        }
+        if let Some(definition) = found.iter().find(|definition| {
+            !shown.contains(&definition.id) && production(&definition.file, definition.start_line)
+        }) {
+            shown.insert(definition.id.clone());
+            row.file.clone_from(&definition.file);
+            row.start_line = definition.start_line;
+        }
+        kept.push(row);
+    }
+    *dead = kept;
+    Ok(())
 }
 
 const SERDE_FUNCTION_KEYS: &[&str] = &[
@@ -908,6 +1476,7 @@ pub(super) fn analyze_database(
     exclude_serde_functions(root, files, &mut candidates);
     exclude_unity_messages(&connection, &mut candidates)?;
     exclude_unreal_entry_points(root, files, &mut candidates);
+    join_cpp_declarations(&connection, production, &mut candidates)?;
     let redundancy = if total_functions > 0 {
         1.0 - candidates.len() as f64 / f64::from(total_functions)
     } else {
@@ -939,12 +1508,13 @@ pub(super) fn analyze_database(
     let mut graph = FileGraph {
         out: vec![Vec::new(); index.len()],
     };
+    let mut includes = CppIncludes::load(root, &connection)?;
     let mut matrix = vec![vec![0u32; areas.len()]; areas.len()];
     let mut statement = sql(connection.prepare(
-        "SELECT n1.file_path, n2.file_path, n1.start_line, n2.start_line, COUNT(*) FROM edges e \
+        "SELECT n1.file_path, n2.file_path, n1.start_line, n2.start_line, COUNT(*), n2.id FROM edges e \
          JOIN nodes n1 ON e.source = n1.id JOIN nodes n2 ON e.target = n2.id \
          WHERE e.kind IN ('calls','uses') AND n1.file_path != n2.file_path \
-         GROUP BY n1.file_path, n2.file_path, n1.start_line, n2.start_line \
+         GROUP BY n1.file_path, n2.file_path, n1.start_line, n2.start_line, n2.id \
          ORDER BY n1.file_path, n2.file_path",
     ))?;
     let rows = sql(statement.query_map([], |row| {
@@ -954,10 +1524,11 @@ pub(super) fn analyze_database(
             count(row.get(2)?),
             count(row.get(3)?),
             count(row.get(4)?),
+            row.get::<_, String>(5)?,
         ))
     }))?;
     for row in rows {
-        let (source, target, source_line, target_line, edges) = sql(row)?;
+        let (source, target, source_line, target_line, edges, node) = sql(row)?;
         let (Some(&from), Some(&to)) = (index.get(&source), index.get(&target)) else {
             continue;
         };
@@ -968,6 +1539,11 @@ pub(super) fn analyze_database(
             || in_test_lines(target_file, target_line)
         {
             continue;
+        }
+        if let Some(includes) = &mut includes {
+            if is_cpp(&source) && is_cpp(&target) && !includes.sees(&source, &target, &node) {
+                continue;
+            }
         }
         if graph.out[from].last() != Some(&to) {
             graph.out[from].push(to);
@@ -1493,6 +2069,380 @@ mod tests {
     }
 
     #[test]
+    fn the_scope_of_a_cpp_definition_comes_from_its_signature() {
+        let scope = |signature: &str, name: &str| {
+            cpp_definition_scope(signature, name).map(|parts| parts.join("/"))
+        };
+        assert_eq!(
+            scope("void AActor::Run()", "Run").as_deref(),
+            Some("AActor")
+        );
+        assert_eq!(
+            scope(
+                "const Game::FItem& Game::FBag::Find(int32 Id) const",
+                "Find"
+            )
+            .as_deref(),
+            Some("Game/FBag")
+        );
+        assert_eq!(
+            scope("T* FHeap<TArray<T>, 4>::Top ()", "Top").as_deref(),
+            Some("FHeap")
+        );
+        // A free function, and a scope that is only in the parameters.
+        assert_eq!(scope("static int Helper()", "Helper"), None);
+        assert_eq!(scope("void Run(EMode Mode = EMode::Walk)", "Run"), None);
+    }
+
+    /// #110: the index gives the calls to the definition in the `.cpp` file,
+    /// which is public there. The declaration in the header has no call.
+    #[test]
+    fn a_cpp_declaration_and_its_definition_are_one_function() {
+        const HEADER: &str = "Source/Game/Actor.h";
+        const SOURCE: &str = "Source/Game/Actor.cpp";
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let files = HashMap::from([
+            (HEADER.into(), quality_file(true, "C Header")),
+            (SOURCE.into(), quality_file(true, "C++")),
+        ]);
+        let set = |id: &str, kind: &str, name: &str, parent: &str, signature: &str| {
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = ?1, name = ?2, parent_id = NULLIF(?3, ''), \
+                     signature = ?4 WHERE id = ?5",
+                    [kind, name, parent, signature, id],
+                )
+                .unwrap();
+        };
+        let mut line = 0;
+        let mut node = |id: &str, file: &str, visibility: &str| {
+            line += 10;
+            function(&connection, id, file, line, line, visibility, 0, 0);
+        };
+        for (id, kind, parent) in [
+            ("Game", "namespace", ""),
+            ("FA", "class", "Game"),
+            ("FB", "class", "Game"),
+            ("FInner", "struct", "FA"),
+        ] {
+            node(id, HEADER, "public");
+            set(id, kind, id, parent, "");
+        }
+        // The declaration: id, name, class. The definition: id, signature.
+        for (declaration, name, class, definition, signature) in [
+            ("called", "Run", "FA", "called_body", "void Game::FA::Run()"),
+            ("same_name", "Run", "FB", "same_name_body", "void FB::Run()"),
+            ("unused", "Unused", "FA", "unused_body", "void FA::Unused()"),
+            (
+                "inner",
+                "Go",
+                "FInner",
+                "inner_body",
+                "void FA::FInner::Go()",
+            ),
+            ("maybe", "Maybe", "FA", "maybe_body", "void FA::Maybe()"),
+            (
+                "add_int",
+                "Add",
+                "FA",
+                "add_int_body",
+                "void FA::Add(int A)",
+            ),
+            (
+                "add_text",
+                "Add",
+                "FA",
+                "add_text_body",
+                "void FA::Add(FText A)",
+            ),
+            (
+                "old_int",
+                "Old",
+                "FB",
+                "old_int_body",
+                "void FB::Old(int A)",
+            ),
+            (
+                "old_text",
+                "Old",
+                "FB",
+                "old_text_body",
+                "void FB::Old(FText A)",
+            ),
+        ] {
+            node(declaration, HEADER, "private");
+            set(declaration, "method", name, class, "void Declaration()");
+            node(definition, SOURCE, "public");
+            // tokensave 7.16.0 gives no name to a definition with two qualifiers.
+            let name = if signature.matches("::").count() > 1 {
+                ANONYMOUS
+            } else {
+                name
+            };
+            set(definition, "function", name, "", signature);
+        }
+        // Neither of these can be dead for certain.
+        node("destructor", HEADER, "private");
+        set("destructor", "method", "~FA", "FA", "~FA()");
+        node("operator", HEADER, "private");
+        set(
+            "operator",
+            "method",
+            ANONYMOUS,
+            "FA",
+            "bool operator<(const FA& O) const",
+        );
+        // A body in the class has no separate definition.
+        node("inline", HEADER, "private");
+        set("inline", "method", "Inline", "FA", "void Inline()");
+
+        // Prototypes and definitions of free functions in one file.
+        for (id, name, signature) in [
+            ("free", "Free", "static void Free(int A = 1)"),
+            ("free_body", "Free", "static void Free(int A)"),
+            ("lost", "Lost", "static void Lost()"),
+            ("lost_body", "Lost", "static void Lost()"),
+            // A member with the same name does not keep a free function.
+            ("go", "Go", "static void Go()"),
+        ] {
+            node(id, SOURCE, "private");
+            set(id, "function", name, "", signature);
+        }
+
+        node("caller", SOURCE, "public");
+        for target in ["called_body", "inner_body", "add_int_body", "free_body"] {
+            edge(&connection, "calls", "caller", target);
+        }
+        connection
+            .execute(
+                "INSERT INTO ambiguous_calls VALUES ('caller', 'x', ?1, 3, '[\"maybe_body\"]')",
+                [SOURCE],
+            )
+            .unwrap();
+
+        let line_of = |id: &str| -> u32 {
+            connection
+                .query_row(
+                    "SELECT start_line + 1 FROM nodes WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let quality = analyze(dir.path(), None, &files, &[]).unwrap().quality;
+        let dead: Vec<(&str, &str, u32)> = quality
+            .dead
+            .iter()
+            .map(|row| (row.file.as_str(), row.name.as_str(), row.line))
+            .collect();
+        assert_eq!(
+            dead,
+            vec![
+                (SOURCE, "Run", line_of("same_name_body")),
+                (SOURCE, "Unused", line_of("unused_body")),
+                (SOURCE, "Old", line_of("old_int_body")),
+                (SOURCE, "Old", line_of("old_text_body")),
+                (SOURCE, "Lost", line_of("lost_body")),
+                (SOURCE, "Go", line_of("go")),
+                (HEADER, "Inline", line_of("inline")),
+            ]
+        );
+        assert_eq!(quality.dead_functions, 7);
+    }
+
+    #[test]
+    fn the_text_of_a_header_gives_the_functions_that_it_declares() {
+        let mut found: Vec<String> = header_functions(
+            r#"
+#ifndef UTIL_H
+#define UTIL_H
+#define SQUARE(a) \
+    mul(a, a)
+#ifdef __cplusplus
+extern "C" {
+#endif
+int util_add(int a, int b); // not_this(int)
+MY_API(char *) util_name(void);
+static inline int twice(int a) { return helper(a); }
+#ifdef __cplusplus
+}
+#endif
+extern "C" int one(int a);
+namespace Tools { FThing* Make(int Size = Count(3)); }
+class FHeap { int Num() const; };
+int Value = Compute(1);
+"#,
+        )
+        .into_iter()
+        .collect();
+        found.sort();
+        assert_eq!(found, vec!["Make", "one", "twice", "util_add", "util_name"]);
+    }
+
+    /// The index has no node for a prototype in `extern "C"`: the text of the
+    /// header must keep the call. A private name in the target does not.
+    #[test]
+    fn a_call_through_an_extern_c_header_stays() {
+        const MAIN: &str = "app/main.c";
+        const HEADER: &str = "lib/util.h";
+        const SOURCE: &str = "lib/util.c";
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        for (path, text) in [
+            (MAIN, "#include \"../lib/util.h\"\n"),
+            (
+                HEADER,
+                "extern \"C\" {\nint util_add(int a);\nint hidden(int a);\n}\n",
+            ),
+            (SOURCE, "#include \"util.h\"\n"),
+        ] {
+            let full = dir.path().join(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, text).unwrap();
+            connection
+                .execute("INSERT INTO files VALUES (?1)", [path])
+                .unwrap();
+        }
+        for (id, kind, name, path, line, signature) in [
+            ("main", "function", "main", MAIN, 1, "int main(void)"),
+            ("inc", "include", "../lib/util.h", MAIN, 0, ""),
+            (
+                "add",
+                "function",
+                "util_add",
+                SOURCE,
+                2,
+                "int util_add(int a)",
+            ),
+            (
+                "hidden",
+                "function",
+                "hidden",
+                SOURCE,
+                5,
+                "static int hidden(int a)",
+            ),
+            ("other", "function", "other", SOURCE, 8, "int other(int a)"),
+        ] {
+            function(&connection, id, path, line, line, "public", 0, 0);
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = ?1, name = ?2, signature = ?3 WHERE id = ?4",
+                    [kind, name, signature, id],
+                )
+                .unwrap();
+        }
+        for target in ["add", "hidden", "other"] {
+            edge(&connection, "calls", "main", target);
+        }
+        let mut files: HashMap<String, QualityFile> = [MAIN, SOURCE]
+            .iter()
+            .map(|path| ((*path).to_string(), quality_file(true, "C")))
+            .collect();
+        files.get_mut(SOURCE).unwrap().area = Some(1);
+        let areas = ["app".to_string(), "lib".to_string()];
+        let quality = analyze(dir.path(), None, &files, &areas).unwrap().quality;
+        assert_eq!(quality.area_matrix.unwrap().counts[0][1], 1);
+    }
+
+    #[test]
+    fn an_include_path_starts_at_the_folder_of_its_file() {
+        assert_eq!(relative_to("a/b/c.cpp", "d.h"), "a/b/d.h");
+        assert_eq!(relative_to("a/b/c.cpp", "../x/./d.h"), "a/x/d.h");
+        assert_eq!(relative_to("c.cpp", "d.h"), "d.h");
+    }
+
+    /// #111: a call counts only when the source file can see a declaration
+    /// of its target.
+    #[test]
+    fn a_cpp_call_needs_an_include_of_its_target() {
+        const MAP: &str = "Source/Map/Private/Map.cpp";
+        const MAP_H: &str = "Source/Map/Public/Map.h";
+        const ROAD: &str = "Source/Road/Private/RoadDesign.cpp";
+        const ROAD_H: &str = "Source/Road/Public/Road.h";
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let paths = [MAP, MAP_H, ROAD, ROAD_H];
+        for path in paths {
+            connection
+                .execute("INSERT INTO files VALUES (?1)", [path])
+                .unwrap();
+        }
+        let mut line = 0;
+        let mut node = |id: &str, kind: &str, name: &str, path: &str, parent: &str, text: &str| {
+            line += 1;
+            function(&connection, id, path, line, line, "public", 0, 0);
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = ?1, name = ?2, parent_id = NULLIF(?3, ''), \
+                     signature = ?4 WHERE id = ?5",
+                    [kind, name, parent, text, id],
+                )
+                .unwrap();
+        };
+        node("caller", "function", "Make", MAP, "", "void Make()");
+        // `Draw` is in a file with a different name from its header.
+        node("FRoad", "class", "FRoad", ROAD_H, "", "");
+        node("draw", "method", "Draw", ROAD_H, "FRoad", "void Draw()");
+        node(
+            "draw_body",
+            "function",
+            "Draw",
+            ROAD,
+            "",
+            "void FRoad::Draw()",
+        );
+        // `Num` is only in the source file. The call is for the engine.
+        node("FHeap", "class", "FHeap", ROAD, "", "");
+        node("num", "method", "Num", ROAD, "FHeap", "int32 Num() const");
+        // A class that Map.h declares has the same function name.
+        node("FMap", "class", "FMap", MAP_H, "", "");
+        node(
+            "map_num",
+            "method",
+            "Num",
+            MAP_H,
+            "FMap",
+            "int32 Num() const",
+        );
+        edge(&connection, "calls", "caller", "draw_body");
+        edge(&connection, "calls", "caller", "num");
+
+        let measure = |language: &str| {
+            let mut files: HashMap<String, QualityFile> = paths
+                .iter()
+                .map(|path| ((*path).to_string(), quality_file(true, language)))
+                .collect();
+            for path in [ROAD, ROAD_H] {
+                files.get_mut(path).unwrap().area = Some(1);
+            }
+            let areas = ["map".to_string(), "road".to_string()];
+            let quality = analyze(dir.path(), None, &files, &areas).unwrap().quality;
+            quality.area_matrix.unwrap().counts[0][1]
+        };
+        assert_eq!(measure("C++"), 2, "an index with no include has no filter");
+
+        let mut include = |id: &str, path: &str, name: &str| {
+            node(id, "include", name, path, "", "");
+        };
+        include("engine", MAP, "CoreMinimal.h");
+        assert_eq!(measure("C++"), 0, "Map.cpp does not include the road");
+        include("own", MAP, "Map.h");
+        include("indirect", MAP_H, "../../Road/Public/Road.h");
+        assert_eq!(measure("C++"), 1, "an indirect include shows Draw, not Num");
+        connection
+            .execute("DELETE FROM nodes WHERE id IN ('own', 'indirect')", [])
+            .unwrap();
+        node("direct", "include", "Public/Road.h", MAP, "", "");
+        assert_eq!(
+            measure("C++"),
+            1,
+            "a direct include, from an include folder"
+        );
+    }
+
+    #[test]
     #[ignore = "Requires LMBRAIN_UNREAL_FIXTURE_INDEX pointing to a tokensave-indexed fixture"]
     fn unreal_real_index_when_available() {
         let root = PathBuf::from(
@@ -1510,8 +2460,19 @@ mod tests {
             ),
         ]);
         let quality = analyze(&root, None, &files, &[]).unwrap().quality;
-        let names: Vec<_> = quality.dead.iter().map(|row| row.name.as_str()).collect();
-        assert_eq!(names, vec!["Helper", "Unused"]);
+        let dead: Vec<_> = quality
+            .dead
+            .iter()
+            .map(|row| (row.file.as_str(), row.name.as_str()))
+            .collect();
+        // The body of `Unused` is before `Helper` in the source file (#110).
+        assert_eq!(
+            dead,
+            vec![
+                ("Source/Fixture/FixtureActor.cpp", "Unused"),
+                ("Source/Fixture/FixtureActor.cpp", "Helper")
+            ]
+        );
     }
 
     #[test]

@@ -268,6 +268,8 @@ export function installMockIpc() {
   if (visualQuery.has("visual-review")) {
     if (!milestones.some((item) => item.id === "M-07")) {
       milestones.push(milestone("M-07", "Harbor look", "review", 7, "The harbor matches the approved visual target.", [["T-01", "Capture the harbor", "done"], ["T-02", "Review the harbor look", "done"]]));
+      // No visual review: its verdict is on the Roadmap (#113).
+      milestones.push(milestone("M-08", "Save system", "review", 8, "The player can save and load the harbor.", [["T-01", "Save file format", "done"], ["T-02", "Load at start", "done"]]));
     }
   }
   const visualData = visualReviewFixture(visualQuery.get("visual-review") === "empty");

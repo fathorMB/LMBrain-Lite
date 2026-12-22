@@ -3,7 +3,7 @@ import { scaleLinear } from "d3-scale";
 import { area as areaShape, curveMonotoneX } from "d3-shape";
 import { Icon } from "../Shared/Icon";
 import { formatInteger, useElementSize } from "../Viz";
-import type { CodePoint } from "./model";
+import { dataRuleChanges, type CodePoint } from "./model";
 
 interface ScrubberProps {
   points: CodePoint[];
@@ -93,6 +93,9 @@ export function Scrubber({ points, index, playing, onIndex, onPlay }: ScrubberPr
           <path className="lt-ca-scrub-area" d={shape ?? ""} />
           {points.map((item, position) => (
             <line key={item.key} className="lt-ca-scrub-tick" data-past={position <= index || undefined} x1={x(position)} x2={x(position)} y1={HEIGHT - 10} y2={HEIGHT - 3} />
+          ))}
+          {dataRuleChanges(points).map((position) => (
+            <line key={position} className="lt-ca-scrub-rule" x1={x(position - 0.5)} x2={x(position - 0.5)} y1={2} y2={HEIGHT - 3} />
           ))}
           <g className="lt-ca-scrub-handle" style={{ transform: `translateX(${x(index)}px)` }}>
             <line x1={0} x2={0} y1={2} y2={HEIGHT - 2} />

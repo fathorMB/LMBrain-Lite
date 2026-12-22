@@ -220,8 +220,13 @@ pub struct LogEntry {
     pub target: Option<String>,
     pub kind: String,
     pub message: String,
-    /// The number of the line in LOG.md, from 1. `lite_log` takes it in
-    /// `corrects`. The numbers do not change, because the log is append-only.
+    /// The stable key of the line (#94). `lite_log` takes it in `corrects`. A
+    /// merge does not change it (#109).
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub key: String,
+    /// The number of the line in LOG.md, from 1. A merge can change it, so it
+    /// does not identify a line.
     #[serde(default)]
     #[ts(as = "Option<u32>", optional)]
     pub seq: u32,
@@ -936,7 +941,7 @@ fn log_entries_with_problems(source: &str) -> (Vec<LogEntry>, Vec<String>) {
                         if short {
                             log_key_short(entry) == *key
                         } else {
-                            log_key(entry) == *key
+                            entry.key == *key
                         }
                     })
                     .map(|(index, _)| index)
@@ -979,15 +984,18 @@ fn parse_log_line(line: &str) -> Option<LogEntry> {
         "-" | "" => None,
         value => Some(value.to_string()),
     };
-    Some(LogEntry {
+    let mut entry = LogEntry {
         timestamp: parts[0].to_string(),
         by,
         target,
         kind: parts[3].to_string(),
         message: parts[4..].join(" | "),
+        key: String::new(),
         seq: 0,
         original: None,
-    })
+    };
+    entry.key = log_key(&entry);
+    Some(entry)
 }
 
 pub fn note_read(root: &Path) -> Option<Note> {
@@ -1150,15 +1158,17 @@ pub(crate) fn append_log_line(
         content.push('\n');
     }
     let by = crate::machine::with_machine(root, by);
-    let entry = LogEntry {
+    let mut entry = LogEntry {
         timestamp: now_minute(),
         by: single_line(&by),
         target: target.map(single_line).filter(|t| !t.is_empty()),
         kind: single_line(kind),
         message: single_line(message),
+        key: String::new(),
         seq: content.lines().filter_map(parse_log_line).count() as u32 + 1,
         original: None,
     };
+    entry.key = log_key(&entry);
     content.push_str(&format!(
         "{} | by:{} | {} | {} | {}\n",
         entry.timestamp,
@@ -1201,16 +1211,40 @@ fn commit_hashes(message: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Correct the text of log line `seq`. LOG.md stays append-only: the tool
-/// appends a `correction` line, and `log_read` shows the new text in place of
-/// the old one. Returns the corrected entry.
+/// The error for a line number in place of a key. It names the line that has
+/// this number now, so that the caller can examine it and use its key.
+fn number_is_not_a_key(source: &str, number: &str) -> LiteError {
+    let line = number.parse::<u32>().ok().and_then(|seq| {
+        log_entries(source)
+            .into_iter()
+            .find(|entry| entry.seq == seq)
+    });
+    let hint = match line {
+        Some(line) => format!(
+            "Line {number} is now \"{}\". If this is the correct line, use its key: {}",
+            line.message, line.key
+        ),
+        None => format!("No entry has the number {number}. Get the key from lite_log_read"),
+    };
+    LiteError::Invalid(format!(
+        "corrects takes the key of the line, not its number, because a merge changes the numbers. Nothing was written. {hint}"
+    ))
+}
+
+/// Correct the text of the log line with the stable `key` (#94). LOG.md stays
+/// append-only: the tool appends a `correction` line, and `log_read` shows the
+/// new text in place of the old one. Returns the corrected entry.
+///
+/// A line number writes nothing: a merge can give the number to a different
+/// line (#109). The error then gives the key and the text of that line.
 pub fn log_correct(
     root: impl AsRef<Path>,
     by: &str,
-    seq: u32,
+    key: &str,
     message: &str,
 ) -> Result<LogEntry, LiteError> {
     require_non_empty("by", by)?;
+    require_non_empty("corrects", key)?;
     require_non_empty("message", message)?;
     let guard = PathGuard::new(root)?;
     ensure_kit(&guard)?;
@@ -1218,39 +1252,39 @@ pub fn log_correct(
     let root = guard.root();
     let path = root.join(LOG_PATH);
     let source = fs::read_to_string(&path).unwrap_or_default();
-    let line = source
+    let key = key.trim();
+    let key = key.strip_prefix('#').unwrap_or(key);
+    if !key.is_empty() && key.chars().all(|c| c.is_ascii_digit()) {
+        return Err(number_is_not_a_key(&source, key));
+    }
+    let mut found = source
         .lines()
         .filter_map(parse_log_line)
-        .nth((seq as usize).wrapping_sub(1))
-        .ok_or_else(|| LiteError::NotFound(format!("log line {seq}")))?;
+        .filter(|entry| entry.key == key);
+    let line = found.next().ok_or_else(|| {
+        LiteError::NotFound(format!(
+            "log line with the key {key}; get the key from lite_log_read"
+        ))
+    })?;
+    if found.next().is_some() {
+        return Err(LiteError::Invalid(format!(
+            "two log lines have the key {key}; they are equal, so neither can be corrected"
+        )));
+    }
     if line.kind == LOG_CORRECTION_KIND {
         if let Some((target, _)) = parse_correction(&line.message) {
             let original = match target {
-                CorrectionTarget::Seq(original) => original.to_string(),
-                CorrectionTarget::Key(key) => source
-                    .lines()
-                    .filter_map(parse_log_line)
-                    .enumerate()
-                    .find(|(_, entry)| log_key(entry) == key)
-                    .map(|(index, _)| (index + 1).to_string())
-                    .unwrap_or(key),
+                CorrectionTarget::Seq(seq) => log_entries(&source)
+                    .into_iter()
+                    .find(|entry| entry.seq == seq)
+                    .map(|entry| entry.key)
+                    .unwrap_or_else(|| format!("#{seq}")),
+                CorrectionTarget::Key(key) => key,
             };
             return Err(LiteError::Invalid(format!(
-                "log line {seq} is a correction; correct line {original} instead"
+                "{key} is a correction; correct the first line instead: {original}"
             )));
         }
-    }
-    let key = log_key(&line);
-    if source
-        .lines()
-        .filter_map(parse_log_line)
-        .filter(|entry| log_key(entry) == key)
-        .count()
-        > 1
-    {
-        return Err(LiteError::Invalid(format!(
-            "log line {seq} is equal to a different line; it cannot be corrected"
-        )));
     }
     let message = single_line(message);
     if line.kind == "commit" {
@@ -1272,11 +1306,11 @@ pub fn log_correct(
     )?;
     let corrected = log_entries(&fs::read_to_string(&path)?)
         .into_iter()
-        .find(|entry| log_key(entry) == key)
-        .ok_or_else(|| LiteError::NotFound(format!("log line {seq} after write")))?;
+        .find(|entry| entry.key == key)
+        .ok_or_else(|| LiteError::NotFound(format!("log line {key} after write")))?;
     if corrected.message != message {
         return Err(LiteError::Invalid(format!(
-            "the correction of log line {seq} was written, but it does not apply"
+            "the correction of log line {key} was written, but it does not apply"
         )));
     }
     Ok(corrected)
@@ -3632,6 +3666,39 @@ mod tests {
         assert!(after.contains("T-01"));
     }
 
+    /// #113: a gamedev milestone without sensory tasks has no visual review,
+    /// and the operator can still accept it or return it.
+    #[test]
+    fn the_operator_gives_a_verdict_on_a_game_milestone_without_a_review() {
+        let dir = workspace();
+        fs::write(
+            dir.path().join(KIT_DIR).join("PROFILE.json"),
+            r#"{"profile":"gamedev","engine":"custom","focus":[]}"#,
+        )
+        .unwrap();
+        create(&dir, "Save system", &["Save file"]);
+        let set = |status: &str, by: &str| {
+            milestone_set_status(dir.path(), "M-01", status, by, None).unwrap()
+        };
+        set("approved", "operator");
+        set("active", "lead");
+        task_set(dir.path(), "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
+        set("review", "lead");
+        let returned = milestone_set_status_with_notes(
+            dir.path(),
+            "M-01",
+            "active",
+            "operator",
+            None,
+            &["Save on exit".to_string()],
+        )
+        .unwrap();
+        assert_eq!(returned.tasks.last().unwrap().title, "Save on exit");
+        task_set(dir.path(), "M-01", "T-02", TaskState::Done, None, "lead").unwrap();
+        set("review", "lead");
+        assert_eq!(set("done", "operator").status, "done");
+    }
+
     #[test]
     fn log_lines_have_stable_numbers() {
         let dir = workspace();
@@ -3642,6 +3709,15 @@ mod tests {
         assert_eq!(last.seq, 3);
         let seqs: Vec<u32> = log_read(dir.path(), None).iter().map(|e| e.seq).collect();
         assert_eq!(seqs, vec![3, 2, 1]);
+    }
+
+    /// The key of the entry with this number now.
+    fn key_of(dir: &tempfile::TempDir, seq: u32) -> String {
+        log_read(dir.path(), None)
+            .into_iter()
+            .find(|entry| entry.seq == seq)
+            .unwrap()
+            .key
     }
 
     #[test]
@@ -3658,7 +3734,7 @@ mod tests {
         log_append(dir.path(), "lead", None, "note", "Other line").unwrap();
         let before = fs::read_to_string(dir.path().join(LOG_PATH)).unwrap();
 
-        let corrected = log_correct(dir.path(), "lead", 1, "Short text.").unwrap();
+        let corrected = log_correct(dir.path(), "lead", &key_of(&dir, 1), "Short text.").unwrap();
         assert_eq!(corrected.seq, 1);
         assert_eq!(corrected.kind, "decision");
         assert_eq!(corrected.target.as_deref(), Some("M-01"));
@@ -3667,7 +3743,7 @@ mod tests {
             corrected.original.as_deref(),
             Some("A very long first text")
         );
-        let again = log_correct(dir.path(), "lead", 1, "Shorter.").unwrap();
+        let again = log_correct(dir.path(), "lead", &key_of(&dir, 1), "Shorter.").unwrap();
         assert_eq!(again.message, "Shorter.");
         assert_eq!(again.original.as_deref(), Some("A very long first text"));
 
@@ -3689,7 +3765,7 @@ mod tests {
         let dir = workspace();
         log_append(dir.path(), "lead", Some("M-01"), "note", "First text").unwrap();
         log_append(dir.path(), "lead", None, "note", "Second line").unwrap();
-        log_correct(dir.path(), "lead", 1, "Corrected text.").unwrap();
+        log_correct(dir.path(), "lead", &key_of(&dir, 1), "Corrected text.").unwrap();
         // A union merge puts the lines of a second checkout between the local lines.
         let path = dir.path().join(LOG_PATH);
         let source = fs::read_to_string(&path).unwrap();
@@ -3742,14 +3818,15 @@ mod tests {
         )
         .unwrap();
         log_append(dir.path(), "lead", Some("free target"), "my kind", "Third").unwrap();
-        let first = log_correct(dir.path(), "lead", 1, "First, corrected.").unwrap();
+        let first = log_correct(dir.path(), "lead", &key_of(&dir, 1), "First, corrected.").unwrap();
         assert_eq!(first.message, "First, corrected.");
-        let second = log_correct(dir.path(), "lead", 2, "Second, corrected.").unwrap();
+        let second =
+            log_correct(dir.path(), "lead", &key_of(&dir, 2), "Second, corrected.").unwrap();
         assert_eq!(second.message, "Second, corrected.");
-        let third = log_correct(dir.path(), "lead", 3, "Third, corrected.").unwrap();
+        let third = log_correct(dir.path(), "lead", &key_of(&dir, 3), "Third, corrected.").unwrap();
         assert_eq!(third.message, "Third, corrected.");
         // A second correction of one line still finds it.
-        let again = log_correct(dir.path(), "lead", 1, "First, again.").unwrap();
+        let again = log_correct(dir.path(), "lead", &key_of(&dir, 1), "First, again.").unwrap();
         assert_eq!(again.original.as_deref(), Some("First"));
         let messages: Vec<String> = log_read(dir.path(), None)
             .into_iter()
@@ -3773,19 +3850,107 @@ mod tests {
             "Made commit 9b45630 on main.",
         )
         .unwrap();
-        log_correct(dir.path(), "lead", 1, "Made commit 9b45630.").unwrap();
+        log_correct(dir.path(), "lead", &key_of(&dir, 1), "Made commit 9b45630.").unwrap();
         let before = fs::read(dir.path().join(LOG_PATH)).unwrap();
-        for (seq, message, expected) in [
-            (0, "Text.", "not found"),
-            (9, "Text.", "not found"),
-            (2, "Text.", "correct line 1 instead"),
-            (1, "Made a commit.", "keep the commit hash 9b45630"),
-            (1, "  ", "message is required"),
+        let line = key_of(&dir, 1);
+        let correction = parse_log_line(
+            fs::read_to_string(dir.path().join(LOG_PATH))
+                .unwrap()
+                .lines()
+                .last()
+                .unwrap(),
+        )
+        .unwrap()
+        .key;
+        for (key, message, expected) in [
+            (
+                "2026-01-01T00:00~lead~-~note~00000000",
+                "Text.",
+                "not found",
+            ),
+            ("text", "Text.", "not found"),
+            ("#", "Text.", "not found"),
+            (" ", "Text.", "corrects is required"),
+            (correction.as_str(), "Text.", line.as_str()),
+            (
+                line.as_str(),
+                "Made a commit.",
+                "keep the commit hash 9b45630",
+            ),
+            (line.as_str(), "  ", "message is required"),
         ] {
-            let error = log_correct(dir.path(), "lead", seq, message).unwrap_err();
+            let error = log_correct(dir.path(), "lead", key, message).unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
         }
         assert_eq!(fs::read(dir.path().join(LOG_PATH)).unwrap(), before);
+    }
+
+    /// #109: the number that `lite_log` returned can be the number of a
+    /// different line after a merge.
+    #[test]
+    fn a_correction_after_a_merge_uses_the_key_and_refuses_the_number() {
+        let dir = workspace();
+        log_append(dir.path(), "lead", None, "note", "Before").unwrap();
+        let mine = log_append(
+            dir.path(),
+            "lead",
+            Some("M-14/T-17"),
+            "commit",
+            "Made commit 9b45630 on main.",
+        )
+        .unwrap();
+        assert_eq!(mine.key, key_of(&dir, 2), "a read gives the same key");
+
+        // A pull puts a line of the peer before the line.
+        let path = dir.path().join(LOG_PATH);
+        let source = fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<&str> = source.lines().collect();
+        let position = lines.len() - 1;
+        lines.insert(
+            position,
+            "2026-12-21T19:55 | by:lead@studio | M-14/T-26 | finding | From the peer",
+        );
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let before = fs::read(&path).unwrap();
+
+        for number in [mine.seq.to_string(), format!("#{}", mine.seq)] {
+            let error = log_correct(dir.path(), "lead", &number, "Wrong line.")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("Nothing was written"), "{error}");
+            assert!(error.contains("From the peer"), "{error}");
+            assert!(error.contains(&key_of(&dir, 2)), "{error}");
+        }
+        let missing = log_correct(dir.path(), "lead", "99", "Text.").unwrap_err();
+        assert!(missing.to_string().contains("No entry has the number 99"));
+        assert_eq!(fs::read(&path).unwrap(), before);
+
+        let corrected = log_correct(dir.path(), "lead", &mine.key, "Made commit 9b45630.").unwrap();
+        assert_eq!(corrected.seq, 3);
+        assert_eq!(corrected.key, mine.key, "a correction keeps the key");
+        let entries = log_read(dir.path(), None);
+        assert_eq!(entries[0].message, "Made commit 9b45630.");
+        assert_eq!(entries[1].message, "From the peer");
+        assert_eq!(build_digest(dir.path()).recent_log[0].key, mine.key);
+    }
+
+    #[test]
+    fn an_old_correction_with_a_number_still_applies() {
+        let dir = workspace();
+        log_append(dir.path(), "lead", None, "note", "First text").unwrap();
+        log_append(dir.path(), "lead", None, "correction", "#1 New text.").unwrap();
+        let entries = log_read(dir.path(), None);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].message, "New text.");
+    }
+
+    #[test]
+    fn two_equal_lines_cannot_be_corrected() {
+        let dir = workspace();
+        let line = "2026-12-21T10:00 | by:lead | - | note | Same\n";
+        fs::write(dir.path().join(LOG_PATH), format!("# Log\n\n{line}{line}")).unwrap();
+        let error = log_correct(dir.path(), "lead", &key_of(&dir, 1), "Text.").unwrap_err();
+        assert!(error.to_string().contains("two log lines"), "{error}");
     }
 
     #[test]

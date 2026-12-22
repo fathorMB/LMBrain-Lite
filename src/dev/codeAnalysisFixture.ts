@@ -109,6 +109,8 @@ function snapshotAt(index: number, current: boolean): CodeSnapshot {
       docs_lines: 0,
       source_files: point.files,
       tests: point.tests,
+      // The first snapshots are from before 1.4.1: they have no data total.
+      ...(index >= 2 ? { data_lines: 1840 + index * 60 } : {}),
     },
     languages: [...languages].map(([language, row]) => ({
       language,

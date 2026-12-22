@@ -31,6 +31,7 @@ const KIT_OWNED_PATHS = [
   "UPGRADING.md",
   "CHANGELOG.md",
   ".gitignore",
+  ".gitattributes",
   "templates/",
   "profiles/",
   "mcp/README.md",

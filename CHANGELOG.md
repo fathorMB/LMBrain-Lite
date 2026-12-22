@@ -2,6 +2,19 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.4.1 — 2026-12-22
+
+- The app, the sidecar, and the kit use version 1.4.1.
+- **Kit migration.** The migration, its preview and its prompt now include `.lmbrain-lite/.gitattributes`. The migration to 1.4.0 kept the old file, thus the merge rules for `LOG.md` and `ROADMAP.md` did not apply (#108).
+- **Log corrections.** Each log entry has its stable `key`, and `corrects` of `lite_log` takes the key. A line number writes nothing, because a merge can give the number to a different line. The error then shows the key and the text of that line (#109).
+- **Dead functions in C++.** The code analysis joins the declaration of a member function to its definition. A private function that has a call is no longer in the list, and a dead one shows the place of its definition (#110).
+- **Area matrix in C++.** A call between two C or C++ files counts only when the source file includes a file that declares its target, directly or through other files. Calls to engine functions no longer show as calls to a project function with the same name. The file graph uses the same rule, thus the health score of a C++ project can change (#111).
+- **Data files.** The code analysis counts JSON, YAML, TOML, INI, XML and other data files as data, not as production or test code. The page shows their lines apart from the code. It does not compare the lines of two snapshots when only one of them has the new rule (#112).
+- **Verdict in a gamedev project.** The Roadmap shows **Accept** and **Request changes** for a milestone in review that has no visual review. A milestone with a visual review has **Open Visual review**, which opens that milestone. Pulse gives the correct link for each milestone that waits for you (#113).
+- **Audio and feel reviews.** `lite_look_review` accepts an audio task with a sound file or a video, without a picture and without a reference. The Visual review page plays sounds and videos, and takes notes about them. The gamedev checklist has classes for look, feel and audio (#114).
+- **Review records.** One review file that cannot be read no longer hides the other reviews. A diagnostic names the file.
+- **Low windows.** The page list of the sidebar scrolls when the window is too low for it. Before, a gamedev project cut the bottom of each page.
+
 ## 1.4.0 — 2026-12-21
 
 - The app, the sidecar, and the kit use version 1.4.0.

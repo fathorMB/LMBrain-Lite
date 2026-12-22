@@ -107,6 +107,10 @@ export interface MilestoneCardProps {
   onOpenCode: (milestone: string) => void;
   onApproveLook?: () => void;
   onRequestLookChanges?: () => void;
+  /** Gamedev: the milestone has a visual review, and that page takes the verdict. */
+  onOpenLookReview?: () => void;
+  /** Gamedev: why a milestone with look, feel or audio tasks shows no visual review. */
+  lookReviewNote?: string;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
@@ -160,6 +164,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
         </button>
         <Pill kind={m.status}>{m.status}</Pill>
         {m.status === "waiting" && m.waiting_reason && <span className="lt-flow-reason">{m.waiting_reason}</span>}
+        {props.lookReviewNote && <span className="lt-flow-reason">{props.lookReviewNote}</span>}
         {m.malformed && <Pill kind="crit">malformed</Pill>}
 
         <div className="lt-mscard-progress">
@@ -182,6 +187,11 @@ export function MilestoneCard(props: MilestoneCardProps) {
               <button type="button" className="lt-btn lt-btn--ghost" disabled={busy} onClick={props.onRequestLookChanges}>Request changes</button>
               <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onApproveLook}>Accept</button>
             </>
+          )}
+          {props.onOpenLookReview && (
+            <button type="button" className="lt-btn lt-btn--primary" disabled={busy} onClick={props.onOpenLookReview}>
+              <Icon name="visibility" size={14} /> Open Visual review
+            </button>
           )}
           {canReorder && (
             <>

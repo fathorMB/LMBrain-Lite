@@ -18,6 +18,7 @@ LMBrain Lite is for projects with **one lead agent**. The lead can give the simp
 2. The agent makes a milestone with tasks (status `proposed`) and tells you the ID.
 3. Approve it on the **Roadmap** page. You can also change the priorities there.
 4. The agent does the work. Monitor **Pulse**: the progress bar, the blocked tasks, the last log lines, and the agent note.
+5. When the work is complete, the agent sets the milestone to `review`. Accept it or request changes on the **Roadmap** page. In a gamedev project, a milestone that has a visual review gets your verdict on the **Visual review** page.
 
 To change a task, a priority, or the scope, tell the agent. The app does not edit tasks. When only one actor changes the files, there are no conflicts.
 
@@ -44,7 +45,7 @@ The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card
 ## How to read the status
 
 - **Pulse**: the active milestone, the progress, the blocked tasks, the last log lines, the agent note, and the diagnostics.
-- **Roadmap**: all milestones with their tasks. Approve and change the order here.
+- **Roadmap**: all milestones with their tasks. Approve, change the order, and accept or return a milestone in review here.
 - **Wiki**: `knowledge/`, the milestone files, the skills, and the root documents.
 - **Project Memory**: read-only records about other repositories that the lead examined.
   - Say "remember this repository" to record one.
@@ -52,7 +53,7 @@ The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card
   - On a different machine, the local paths can be unavailable.
 - **Code analysis**: the size of the code, its areas, its growth through the milestones, and its risk. The lead keeps the data in `codebase/`, and each completed milestone adds one snapshot.
 - **Environment**: the toolchain, the Code Index and the harness manifest. Each tool has a tile: Claude Code, Codex, tokensave, git and the manifest. A tile that is not ready tells what makes it ready.
-- **Visual review**: gamedev captures, references and critic records. Compare pictures, add pins with notes, approve the look or request changes. Pulse shows the milestones that wait for your verdict.
+- **Visual review**: gamedev captures, references and critic records. Compare pictures, play sounds and videos, add notes, approve the look or request changes. Pulse shows the milestones that wait for your verdict.
 
 All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository. Then the status moves with the code.
 

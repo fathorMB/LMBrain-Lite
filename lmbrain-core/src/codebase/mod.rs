@@ -76,13 +76,18 @@ pub struct CodeTotals {
     /// The production and test files.
     pub source_files: u32,
     pub tests: u32,
+    /// Lines of the data files, without the blank lines. `None` in a snapshot
+    /// from before 1.4.1: it counted these files as code (#112).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub data_lines: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 #[serde(default)]
 pub struct CodeLanguageRow {
     pub language: String,
-    /// `prod`, `test`, `spike`, `tooling` or `docs`.
+    /// `prod`, `test`, `spike`, `tooling`, `docs` or `data`.
     pub category: String,
     pub files: u32,
     pub code: u32,
@@ -577,7 +582,10 @@ fn count_tree(
     let mut counted = Counted {
         files: Vec::new(),
         languages: Vec::new(),
-        totals: CodeTotals::default(),
+        totals: CodeTotals {
+            data_lines: Some(0),
+            ..CodeTotals::default()
+        },
         test_lines: HashMap::new(),
     };
     let mut languages: BTreeMap<(String, Category), CodeLanguageRow> = BTreeMap::new();
@@ -615,6 +623,9 @@ fn count_tree(
             Category::Spike => totals.spike_code += count.code,
             Category::Tooling => totals.tooling_code += count.code,
             Category::Docs => totals.docs_lines += count.code + count.comments,
+            Category::Data => {
+                *totals.data_lines.get_or_insert(0) += count.code + count.comments;
+            }
             Category::Prod | Category::Test => {
                 let inline = count.inline_test_code;
                 if inline + count.inline_test_comments + count.inline_test_blanks > 0 {
@@ -1034,6 +1045,9 @@ fn code_snapshot_with_sync(
         "Code snapshot: {} production lines, {} test lines, {} tests, {} source files",
         totals.prod_code, totals.test_code, totals.tests, totals.source_files
     );
+    if let Some(lines) = totals.data_lines.filter(|lines| *lines > 0) {
+        message.push_str(&format!(", {lines} data lines"));
+    }
     if snapshot.unmapped_count > 0 {
         message.push_str(&format!(", {} files with no area", snapshot.unmapped_count));
     }

@@ -41,6 +41,10 @@ pub struct CodeCategoryPatterns {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prod: Option<Vec<String>>,
+    /// Data files that the language does not show (#112).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub data: Option<Vec<String>>,
     #[serde(default)]
     pub spike: Vec<String>,
     #[serde(default)]
@@ -142,6 +146,8 @@ pub enum Category {
     Spike,
     Tooling,
     Docs,
+    /// Data formats, for example JSON. They are not code (#112).
+    Data,
 }
 
 impl Category {
@@ -152,6 +158,7 @@ impl Category {
             Category::Spike => "spike",
             Category::Tooling => "tooling",
             Category::Docs => "docs",
+            Category::Data => "data",
         }
     }
 }
@@ -231,6 +238,22 @@ const DOC_LANGUAGES: &[&str] = &[
     "TeX",
 ];
 
+/// Languages that hold data or settings, not code. `tokei` gives the names.
+const DATA_LANGUAGES: &[&str] = &[
+    "JSON",
+    "YAML",
+    "TOML",
+    "INI",
+    "XML",
+    ".NET Resource",
+    "Rusty Object Notation",
+    "Edn",
+    "PO File",
+    // JSON files with a different extension.
+    "Unreal Project",
+    "Unreal Plugin",
+];
+
 /// The compiled configuration.
 pub struct Classifier {
     areas: Vec<(String, Vec<Regex>)>,
@@ -238,6 +261,7 @@ pub struct Classifier {
     spike: Vec<Regex>,
     tooling: Vec<Regex>,
     docs: Vec<Regex>,
+    data: Vec<Regex>,
     tests: Vec<Regex>,
     exclude: Vec<Regex>,
     counters: Vec<(Regex, Regex)>,
@@ -270,6 +294,7 @@ impl Classifier {
             spike: globs(&config.categories.spike)?,
             tooling: globs(&config.categories.tooling)?,
             docs: globs(&config.categories.docs)?,
+            data: globs(config.categories.data.as_deref().unwrap_or_default())?,
             tests: globs(&config.test_patterns)?,
             exclude: globs(&config.exclude)?,
             counters,
@@ -287,6 +312,9 @@ impl Classifier {
         }
         if any(&self.spike, path) {
             return Category::Spike;
+        }
+        if any(&self.data, path) {
+            return Category::Data;
         }
         if any(&self.docs, path)
             || DOC_LANGUAGES.contains(&language)
@@ -308,6 +336,9 @@ impl Classifier {
                 .any(|segment| TOOLING_DIRS.contains(&segment))
         {
             return Category::Tooling;
+        }
+        if DATA_LANGUAGES.contains(&language) {
+            return Category::Data;
         }
         if any(&self.tests, path) || is_test_path(path) {
             return Category::Test;
@@ -578,6 +609,57 @@ mod tests {
             classifier(r#"{}"#).category("game/scripts/player.gd", "GDScript"),
             Category::Tooling
         );
+    }
+
+    /// #112: a data file is not code, also in a test folder.
+    #[test]
+    fn data_files_have_their_own_category() {
+        let default = classifier("{}");
+        for (path, language) in [
+            ("Tests/Data/city.json", "JSON"),
+            ("package.json", "JSON"),
+            ("engine/Cargo.toml", "TOML"),
+            ("Config/DefaultEngine.ini", "INI"),
+            ("Game.uproject", "Unreal Project"),
+            ("Plugins/Sea/Sea.uplugin", "Unreal Plugin"),
+        ] {
+            assert_eq!(default.category(path, language), Category::Data, "{path}");
+        }
+        // The documentation and tooling rules come before the data languages.
+        assert_eq!(default.category("docs/api.json", "JSON"), Category::Docs);
+        assert_eq!(
+            default.category(".github/workflows/ci.yml", "YAML"),
+            Category::Tooling
+        );
+
+        let configured = classifier(
+            r#"{"categories":{"prod":["game/levels/**"],"data":["game/tables/**","tools/seed/**"]}}"#,
+        );
+        assert_eq!(
+            configured.category("game/levels/one.json", "JSON"),
+            Category::Prod
+        );
+        assert_eq!(
+            configured.category("game/tables/items.rs", "Rust"),
+            Category::Data
+        );
+        assert_eq!(
+            configured.category("tools/seed/users.sql", "SQL"),
+            Category::Data
+        );
+    }
+
+    /// An area map without `categories.data` keeps its identity, thus the
+    /// history of an earlier version does not become old.
+    #[test]
+    fn the_data_key_changes_the_identity_only_when_it_is_there() {
+        let hash = |text: &str| {
+            serde_json::from_str::<CodeAreasConfig>(text)
+                .unwrap()
+                .hash()
+        };
+        assert!(!CodeAreasConfig::empty_text().contains("data"));
+        assert_ne!(hash("{}"), hash(r#"{"categories":{"data":["a/**"]}}"#));
     }
 
     #[test]

@@ -1,19 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../../lib/commands";
-import { lookImageUrl } from "../../lib/lookImage";
+import { lookImageUrl, lookMediaType } from "../../lib/lookImage";
 import type { LookReview, VisualReviewData } from "../../types";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { ChipFilter, EmptyState, Skeleton } from "../Viz";
 import { Icon } from "../Shared/Icon";
+import { takeVisualReviewTarget } from "./target";
 import "./visualReview.css";
 
 type CompareMode = "side" | "slider" | "loupe";
 
 function Picture({ path, alt, className = "" }: { path: string; alt: string; className?: string }) {
-  return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} />;
+  const [failed, setFailed] = useState<string | null>(null);
+  // An old record can name a file that is gone, in a different folder or in a different format.
+  if (failed === path) return <span className="lt-vr-missing">The app cannot show {path}.</span>;
+  return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} onError={() => setFailed(path)} />;
 }
 
-function previousApprovedPath(data: VisualReviewData, milestoneId: string, shotId: string): string | null {
+/** A picture, or a player for a sound or a video (#114). The files have no captions: the critic record is their text. */
+function Evidence({ path, alt }: { path: string; alt: string }) {
+  const type = lookMediaType(path);
+  if (type === "image") return <Picture path={path} alt={alt} />;
+  const src = lookImageUrl(path);
+  return type === "sound" ? (
+    // eslint-disable-next-line jsx-a11y/media-has-caption
+    <audio className="lt-vr-sound" controls preload="metadata" src={src} aria-label={alt} />
+  ) : (
+    // eslint-disable-next-line jsx-a11y/media-has-caption
+    <video className="lt-vr-image" controls preload="metadata" src={src} aria-label={alt} />
+  );
+}
+
+const CAPTION_NOUN = { image: "capture", sound: "sound", video: "video" } as const;
+
+/** The word for a file in its caption. One shot can change from a video to a picture. */
+function noun(path: string): string {
+  return CAPTION_NOUN[lookMediaType(path)];
+}
+
+function previousApprovedPath(data: Pick<VisualReviewData, "milestones" | "approved">, milestoneId: string, shotId: string): string | null {
   const current = data.milestones.find((item) => item.id === milestoneId);
   if (!current) return null;
   const candidate = Object.entries(data.approved)
@@ -29,12 +54,18 @@ function previousApprovedPath(data: VisualReviewData, milestoneId: string, shotI
   return candidate?.[1]?.[shotId] ?? null;
 }
 
+/** The milestone that the page opens first: one in review that has a record, then the newest record (#113). */
+function firstMilestone(data: VisualReviewData): string {
+  const recorded = new Set(data.reviews.map((review) => review.milestone_id));
+  return data.milestones.find((item) => item.status === "review" && recorded.has(item.id))?.id ?? data.reviews[0]?.milestone_id ?? "";
+}
+
 export function VisualReviewView() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const [reviews, setReviews] = useState<LookReview[] | null>(null);
   const [milestones, setMilestones] = useState<VisualReviewData["milestones"]>([]);
   const [approved, setApproved] = useState<VisualReviewData["approved"]>({});
-  const [milestoneId, setMilestoneId] = useState("");
+  const [milestoneId, setMilestoneId] = useState(() => takeVisualReviewTarget() ?? "");
   const [reviewId, setReviewId] = useState("");
   const [shotId, setShotId] = useState("");
   const [mode, setMode] = useState<CompareMode>("side");
@@ -53,7 +84,7 @@ export function VisualReviewView() {
       setMilestones(data.milestones);
       setApproved(data.approved);
       setError(null);
-      setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+      setMilestoneId((current) => current || firstMilestone(data));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setReviews([]);
@@ -70,7 +101,7 @@ export function VisualReviewView() {
         setMilestones(data.milestones);
         setApproved(data.approved);
         setError(null);
-        setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+        setMilestoneId((current) => current || firstMilestone(data));
       })
       .catch((reason: unknown) => {
         if (!alive) return;
@@ -90,7 +121,10 @@ export function VisualReviewView() {
   const previous = review && shot
     ? (reviews ?? []).find((item) => item.milestone_id === review.milestone_id && item.created < review.created && item.shots.some((candidate) => candidate.id === shot.id))?.shots.find((candidate) => candidate.id === shot.id)?.path ?? null
     : null;
-  const approvedPath = milestoneId && shot ? previousApprovedPath({ reviews: reviews ?? [], milestones, approved }, milestoneId, shot.id) : null;
+  const approvedPath = milestoneId && shot ? previousApprovedPath({ milestones, approved }, milestoneId, shot.id) : null;
+  const media = shot ? lookMediaType(shot.path) : "image";
+  // The slider lays one picture on the other: a reference of a different type cannot be there.
+  const referencePicture = reference && lookMediaType(reference) === "image" ? reference : null;
   const annotations = review?.annotations.filter((item) => item.shot_id === shot?.id) ?? [];
 
   useEffect(() => {
@@ -175,24 +209,37 @@ export function VisualReviewView() {
             {review?.shots.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
           </select>
         </label>
-        <ChipFilter className="lt-vr-modes" label="Compare mode" hideLabel value={mode} onChange={(value) => setMode(value as CompareMode)} options={[{ value: "side", label: "Side by side" }, { value: "slider", label: "Slider" }, { value: "loupe", label: "Native loupe" }]} />
+        {media === "image" && <ChipFilter className="lt-vr-modes" label="Compare mode" hideLabel value={mode} onChange={(value) => setMode(value as CompareMode)} options={[{ value: "side", label: "Side by side" }, { value: "slider", label: "Slider" }, { value: "loupe", label: "Native loupe" }]} />}
       </div>
 
       {error ? <div className="lt-critbox" role="alert">{error}</div> : reviews === null ? <Skeleton variant="block" height={340} label="Loading visual reviews" /> : !review || !shot ? (
-        <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here." />
+        <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here. Give the verdict of a milestone without a visual review on the Roadmap." />
       ) : (
         <>
-          <section className="lt-vr-stage" aria-label={`Capture ${shot.id}`}>
-            {mode === "side" ? (
+          <section className={`lt-vr-stage${media === "sound" ? " lt-vr-stage--sound" : ""}`} aria-label={`Capture ${shot.id}`}>
+            {media !== "image" ? (
+              <div className="lt-vr-grid">
+                <figure>
+                  <figcaption>Current {media}</figcaption>
+                  <Evidence path={shot.path} alt={`Current ${media} ${shot.id}`} />
+                  <button type="button" className="lt-btn lt-btn--ghost lt-vr-add-note" onClick={() => setDraft({ x: 500, y: 500 })}>
+                    Add a note
+                  </button>
+                </figure>
+                {reference && <figure><figcaption>Reference</figcaption><Evidence path={reference} alt={`Reference for ${shot.id}`} /></figure>}
+                {previous && <figure><figcaption>Previous {noun(previous)}</figcaption><Evidence path={previous} alt={`Previous ${noun(previous)} ${shot.id}`} /></figure>}
+                {approvedPath && <figure><figcaption>Approved {noun(approvedPath)}</figcaption><Evidence path={approvedPath} alt={`Approved ${noun(approvedPath)} ${shot.id}`} /></figure>}
+              </div>
+            ) : mode === "side" ? (
               <div className="lt-vr-grid">
                 <figure><figcaption>Current capture</figcaption><CaptureWithPins path={shot.path} alt={`Current capture ${shot.id}`} annotations={annotations} onPin={pin} draft={draft} /></figure>
-                <figure><figcaption>Reference</figcaption>{reference ? <Picture path={reference} alt={`Reference for ${shot.id}`} /> : <span>No reference</span>}</figure>
-                <figure><figcaption>Previous capture</figcaption>{previous ? <Picture path={previous} alt={`Previous capture ${shot.id}`} /> : <span>No previous capture</span>}</figure>
-                <figure><figcaption>Approved look</figcaption>{approvedPath ? <Picture path={approvedPath} alt={`Approved look ${shot.id}`} /> : <span>No approved capture</span>}</figure>
+                <figure><figcaption>Reference</figcaption>{reference ? <Evidence path={reference} alt={`Reference for ${shot.id}`} /> : <span>No reference</span>}</figure>
+                <figure><figcaption>Previous {previous ? noun(previous) : "capture"}</figcaption>{previous ? <Evidence path={previous} alt={`Previous ${noun(previous)} ${shot.id}`} /> : <span>No previous capture</span>}</figure>
+                <figure><figcaption>Approved look</figcaption>{approvedPath ? <Evidence path={approvedPath} alt={`Approved look ${shot.id}`} /> : <span>No approved capture</span>}</figure>
               </div>
             ) : mode === "slider" ? (
               <div className="lt-vr-slider">
-                <Picture path={reference ?? shot.path} alt={`Reference for ${shot.id}`} />
+                <Picture path={referencePicture ?? shot.path} alt={`Reference for ${shot.id}`} />
                 <div className="lt-vr-slider-top" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}><Picture path={shot.path} alt={`Current capture ${shot.id}`} /></div>
                 <input type="range" min="0" max="100" value={split} aria-label="Capture and reference split" onChange={(event) => setSplit(Number(event.target.value))} />
               </div>
@@ -208,13 +255,13 @@ export function VisualReviewView() {
           <div className="lt-vr-details">
             <section className="lt-vr-panel">
               <h2>Operator annotations</h2>
-              <p>Select the current capture to place a pin. Request changes turns every note into a task.</p>
+              <p>{media === "image" ? "Select the current capture to place a pin." : `Add a note about the ${media}. Write the time if it is important.`} Request changes turns every note into a task.</p>
               {draft && <form onSubmit={(event) => { event.preventDefault(); void saveNote(); }} className="lt-vr-note-form">
-                <label htmlFor="look-note">Note at {(draft.x / 10).toFixed(1)}%, {(draft.y / 10).toFixed(1)}%</label>
+                <label htmlFor="look-note">{media === "image" ? `Note at ${(draft.x / 10).toFixed(1)}%, ${(draft.y / 10).toFixed(1)}%` : `Note on ${shot.id}`}</label>
                 <textarea ref={noteRef} id="look-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Describe the change" />
                 <div><button type="submit" className="lt-btn lt-btn--primary" disabled={busy || !note.trim()}>Save annotation</button><button type="button" className="lt-btn lt-btn--ghost" onClick={() => setDraft(null)}>Cancel</button></div>
               </form>}
-              {annotations.length === 0 ? <p className="lt-dim">No annotations on this shot.</p> : <ul className="lt-vr-notes">{annotations.map((item) => <li key={item.id}><strong>{item.id}</strong><span>{item.note}</span><small>{(item.x / 10).toFixed(1)}%, {(item.y / 10).toFixed(1)}%</small></li>)}</ul>}
+              {annotations.length === 0 ? <p className="lt-dim">No annotations on this shot.</p> : <ul className="lt-vr-notes">{annotations.map((item) => <li key={item.id}><strong>{item.id}</strong><span>{item.note}</span>{media === "image" && <small>{(item.x / 10).toFixed(1)}%, {(item.y / 10).toFixed(1)}%</small>}</li>)}</ul>}
             </section>
             <section className="lt-vr-panel">
               <h2>Critic record</h2>

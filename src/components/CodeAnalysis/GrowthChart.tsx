@@ -2,7 +2,7 @@ import { useMemo, useState, type PointerEvent } from "react";
 import { scaleLinear } from "d3-scale";
 import { area as areaShape, curveMonotoneX, line as lineShape, stack } from "d3-shape";
 import { TooltipRows, formatCompact, formatInteger, hideTooltip } from "../Viz";
-import { areaOf, signed, type AreaInfo, type CodePoint } from "./model";
+import { areaOf, dataRuleChanges, sameDataRule, signed, type AreaInfo, type CodePoint } from "./model";
 import { tipHandlers } from "./tip";
 
 interface GrowthChartProps {
@@ -39,6 +39,7 @@ export function GrowthChart({ width, height, points, areas, index, focusArea, on
     return { rows, totals, series };
   }, [points, areas]);
 
+  const ruleChanges = dataRuleChanges(points);
   const last = Math.max(points.length - 1, 0);
   const plotBottom = height - MARGIN.bottom;
   const x = scaleLinear([0, Math.max(last, 1)], [MARGIN.left, width - MARGIN.right]);
@@ -64,7 +65,9 @@ export function GrowthChart({ width, height, points, areas, index, focusArea, on
 
   const point = points[index];
   const total = model.totals[index] ?? 0;
-  const delta = index > 0 ? total - (model.totals[index - 1] ?? 0) : null;
+  const before = points[index - 1];
+  const comparable = point !== undefined && before !== undefined && sameDataRule(before.snapshot.totals, point.snapshot.totals);
+  const delta = comparable ? total - (model.totals[index - 1] ?? 0) : null;
   const cursorX = x(index);
   const calloutLeft = cursorX > width - 190;
   const labelStep = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor((width - MARGIN.left) / 56))));
@@ -111,6 +114,14 @@ export function GrowthChart({ width, height, points, areas, index, focusArea, on
       <text className="lt-ca-strip-label" x={MARGIN.left} y={height - 22 - STRIP - 8}>
         Automated tests
       </text>
+      {ruleChanges.map((position) => (
+        <g key={position} className="lt-ca-rule">
+          <line x1={x(position - 0.5)} x2={x(position - 0.5)} y1={MARGIN.top} y2={plotBottom} />
+          <text x={x(position - 0.5) + (position > last * 0.7 ? -6 : 6)} y={MARGIN.top + 10} textAnchor={position > last * 0.7 ? "end" : "start"}>
+            The rule for data files changed
+          </text>
+        </g>
+      ))}
       <rect className="lt-ca-hit" x={MARGIN.left} y={MARGIN.top} width={Math.max(width - MARGIN.left - MARGIN.right, 0)} height={Math.max(plotBottom - MARGIN.top, 0)} onPointerDown={pick} />
       {/* Above the hit area: the pointer on a layer gives the area, a click moves the time. */}
       {model.series.map((layer, position) => {

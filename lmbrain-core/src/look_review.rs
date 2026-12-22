@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     frontmatter::atomic_write,
-    lite::{read_roadmap, LiteError},
+    lite::{read_roadmap, LiteError, TaskKind},
     mutation_lock::WorkspaceLock,
     path::PathGuard,
 };
@@ -35,6 +35,8 @@ pub struct LookReviewInput {
     pub milestone_id: String,
     pub task_id: String,
     pub shots: Vec<LookShot>,
+    /// Optional for an audio task only (#114).
+    #[serde(default)]
     pub references: Vec<String>,
     /// A result for each checklist class: defects or `no defect found`.
     pub checklist: BTreeMap<String, String>,
@@ -90,24 +92,41 @@ pub struct VisualReviewData {
     pub milestones: Vec<crate::lite::MilestoneSummary>,
     /// Approved capture paths by milestone and shot id.
     pub approved: BTreeMap<String, BTreeMap<String, String>>,
+    /// The review files that cannot be read.
+    pub unreadable: Vec<String>,
+}
+
+/// The review records, and the paths of the files that cannot be read. One
+/// bad file, for example after a merge conflict, must not hide the others.
+pub(crate) fn read_review_files(root: &Path) -> (Vec<LookReview>, Vec<String>) {
+    let mut reviews = Vec::new();
+    let mut unreadable = Vec::new();
+    let Ok(entries) = fs::read_dir(root.join(LOOK_REVIEWS_DIR)) else {
+        return (reviews, unreadable);
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        match fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<LookReview>(&text).ok())
+        {
+            Some(review) => reviews.push(review),
+            None => unreadable.push(format!(
+                "{LOOK_REVIEWS_DIR}/{}",
+                entry.file_name().to_string_lossy()
+            )),
+        }
+    }
+    unreadable.sort();
+    (reviews, unreadable)
 }
 
 pub fn list_visual_reviews(root: impl AsRef<Path>) -> Result<VisualReviewData, LiteError> {
     let root = root.as_ref();
-    let directory = root.join(LOOK_REVIEWS_DIR);
-    let mut reviews = Vec::new();
-    if directory.is_dir() {
-        for entry in fs::read_dir(directory)? {
-            let path = entry?.path();
-            if path.extension().and_then(|value| value.to_str()) == Some("json") {
-                reviews.push(
-                    serde_json::from_str::<LookReview>(&fs::read_to_string(path)?).map_err(
-                        |error| LiteError::Invalid(format!("invalid look review: {error}")),
-                    )?,
-                );
-            }
-        }
-    }
+    let (mut reviews, unreadable) = read_review_files(root);
     reviews.sort_by(|left, right| right.created.cmp(&left.created));
     let roadmap = read_roadmap(root);
     let mut approved: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -140,6 +159,7 @@ pub fn list_visual_reviews(root: impl AsRef<Path>) -> Result<VisualReviewData, L
             .map(crate::lite::MilestoneSummary::from)
             .collect(),
         approved,
+        unreadable,
     })
 }
 
@@ -209,14 +229,17 @@ pub fn request_look_changes(
                 .find(|shot| shot.id == annotation.shot_id)
                 .map(|shot| shot.path.as_str())
                 .unwrap_or("unknown shot");
-            let note = format!(
-                "{} {} at {:.1}%, {:.1}%: {}",
-                annotation.id,
-                path,
-                f64::from(annotation.x) / 10.0,
-                f64::from(annotation.y) / 10.0,
-                annotation.note
-            );
+            // A place on the picture has no meaning for a sound or a video.
+            let place = if crate::look_board::is_image(Path::new(path)) {
+                format!(
+                    " at {:.1}%, {:.1}%",
+                    f64::from(annotation.x) / 10.0,
+                    f64::from(annotation.y) / 10.0
+                )
+            } else {
+                String::new()
+            };
+            let note = format!("{} {path}{place}: {}", annotation.id, annotation.note);
             pending.push((review.review_id.clone(), index, note));
         }
     }
@@ -308,15 +331,22 @@ pub fn look_review(
         .iter()
         .find(|task| task.id == input.task_id)
         .ok_or_else(|| LiteError::NotFound(format!("task {}", input.task_id)))?;
-    if task.kind.is_none() {
+    let Some(kind) = task.kind else {
         return Err(LiteError::Invalid(
             "a review needs a task of kind look, feel or audio".into(),
         ));
-    }
-    if input.shots.is_empty() || input.references.is_empty() || input.checklist.is_empty() {
+    };
+    if input.shots.is_empty() || input.checklist.is_empty() {
         return Err(LiteError::Invalid(
-            "shots, references and checklist must not be empty".into(),
+            "shots and checklist must not be empty".into(),
         ));
+    }
+    // A new sound can have no earlier sound to compare with (#114).
+    if input.references.is_empty() && kind != TaskKind::Audio {
+        return Err(LiteError::Invalid(format!(
+            "references must not be empty for a {} task",
+            kind.as_str()
+        )));
     }
     let mut shot_ids = std::collections::BTreeSet::new();
     for shot in &input.shots {
@@ -334,6 +364,18 @@ pub fn look_review(
     }
     for reference in &mut input.references {
         *reference = validate_file(&guard, reference, "reference path")?;
+    }
+    if let Some(path) = input
+        .shots
+        .iter()
+        .flat_map(|shot| std::iter::once(&shot.path).chain(&shot.reference))
+        .chain(&input.references)
+        .find(|path| !crate::look_board::is_look_media(Path::new(path)))
+    {
+        return Err(LiteError::Invalid(format!(
+            "the Visual review page cannot show {path}; use one of these formats: {}",
+            crate::look_board::LOOK_MEDIA_EXTENSIONS.join(", ")
+        )));
     }
     let obsolete = crate::look_board::obsolete_reference_paths(root);
     let normalize = |path: &str| path.trim().replace('\\', "/");
@@ -433,21 +475,18 @@ pub(crate) fn approved_capture_name(review_id: &str, shot_id: &str, file_name: &
 
 /// Preserve the captures of a milestone when the operator accepts its review.
 pub(crate) fn approve_captures(root: &Path, milestone_id: &str) -> Result<Vec<String>, LiteError> {
-    let reviews_path = root.join(LOOK_REVIEWS_DIR);
-    let mut reviews = Vec::new();
-    if reviews_path.is_dir() {
-        for entry in fs::read_dir(&reviews_path)? {
-            let path = entry?.path();
-            if path.extension().and_then(|value| value.to_str()) != Some("json") {
-                continue;
-            }
-            let review: LookReview = serde_json::from_str(&fs::read_to_string(path)?)
-                .map_err(|error| LiteError::Invalid(format!("invalid look review: {error}")))?;
-            if review.milestone_id == milestone_id {
-                reviews.push(review);
-            }
-        }
+    let (mut reviews, unreadable) = read_review_files(root);
+    // Do not lose the captures of this milestone without a word. A record of
+    // a different milestone does not stop the verdict.
+    if let Some(path) = unreadable.iter().find(|path| {
+        fs::read_to_string(root.join(path))
+            .map_or(true, |text| text.contains(&format!("\"{milestone_id}\"")))
+    }) {
+        return Err(LiteError::Invalid(format!(
+            "{path} is a review of {milestone_id} that cannot be read: correct the file first"
+        )));
     }
+    reviews.retain(|review| review.milestone_id == milestone_id);
     reviews.sort_by(|a, b| a.review_id.cmp(&b.review_id));
     let mut latest_by_task = BTreeMap::new();
     for review in reviews {
@@ -577,6 +616,116 @@ mod tests {
         assert!(stored.contains("\"milestone_id\": \"M-01\""));
         let log = fs::read_to_string(dir.path().join(".lmbrain-lite/LOG.md")).unwrap();
         assert!(log.contains("look-review"));
+    }
+
+    /// #114: a sound is evidence without a picture and without a reference.
+    #[test]
+    fn an_audio_review_needs_no_picture_and_no_reference() {
+        for (kind, accepted) in [
+            (TaskKind::Audio, true),
+            (TaskKind::Look, false),
+            (TaskKind::Feel, false),
+        ] {
+            let dir = workspace();
+            task_add_with_kind(dir.path(), "M-01", "Waves", Some(kind), "lead").unwrap();
+            fs::write(
+                dir.path()
+                    .join(".lmbrain-lite/look/captures/M-01/waves.wav"),
+                "sound",
+            )
+            .unwrap();
+            let input: LookReviewInput = serde_json::from_value(serde_json::json!({
+                "milestone_id": "M-01", "task_id": "T-01",
+                "shots": [{"id": "waves", "path": "look/captures/M-01/waves.wav"}],
+                "checklist": {"Level and clipping": "no defect found"}, "defects": [],
+                "motion": "operator must judge", "not_verified": ["The critic cannot hear"],
+                "critic_verdict": "The level is correct."
+            }))
+            .unwrap();
+            let result = look_review(dir.path(), input);
+            if !accepted {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains("references must not be empty"), "{error}");
+                continue;
+            }
+            let review = result.unwrap();
+            assert!(review.references.is_empty());
+
+            // A note on a sound has no coordinates in its task.
+            add_look_annotation(
+                dir.path(),
+                &review.review_id,
+                "waves",
+                500,
+                500,
+                "Too loud at the loop",
+            )
+            .unwrap();
+            task_set_with_review(
+                dir.path(),
+                "M-01",
+                "T-01",
+                TaskState::Done,
+                None,
+                "lead",
+                Some(&review.review_id),
+            )
+            .unwrap();
+            crate::lite::milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+            let milestone = request_look_changes(dir.path(), "M-01").unwrap();
+            let title = &milestone.tasks.last().unwrap().title;
+            assert!(
+                title.ends_with("waves.wav: Too loud at the loop"),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_review_refuses_a_format_that_the_page_cannot_show() {
+        let dir = workspace();
+        task_add_with_kind(dir.path(), "M-01", "Roof", Some(TaskKind::Look), "lead").unwrap();
+        let captures = dir.path().join(".lmbrain-lite/look/captures/M-01");
+        fs::write(captures.join("pan.mov"), "video").unwrap();
+        fs::write(captures.join("pan.MP4"), "video").unwrap();
+        let mut input = input();
+        input.shots[0].path = "look/captures/M-01/pan.mov".into();
+        let error = look_review(dir.path(), input).unwrap_err().to_string();
+        assert!(
+            error.contains("pan.mov") && error.contains("webm"),
+            "{error}"
+        );
+        let mut input = self::input();
+        input.shots[0].path = "look/captures/M-01/pan.MP4".into();
+        look_review(dir.path(), input).unwrap();
+    }
+
+    /// A merge conflict in one record must not hide the other records, and
+    /// must not stop the verdict of a different milestone.
+    #[test]
+    fn one_unreadable_record_does_not_hide_the_others() {
+        let dir = workspace();
+        task_add_with_kind(dir.path(), "M-01", "Roof", Some(TaskKind::Look), "lead").unwrap();
+        let review = look_review(dir.path(), input()).unwrap();
+        let bad = dir.path().join(".lmbrain-lite/look/reviews/VR-bad.json");
+        fs::write(&bad, "<<<<<<< HEAD\n{\"milestone_id\": \"M-02\"").unwrap();
+        let data = super::list_visual_reviews(dir.path()).unwrap();
+        assert_eq!(data.reviews.len(), 1);
+        assert_eq!(
+            data.unreadable,
+            vec![".lmbrain-lite/look/reviews/VR-bad.json"]
+        );
+        assert!(crate::diagnostics::build_diagnostics(dir.path())
+            .iter()
+            .any(|entry| entry.code == "look-review-unreadable"));
+
+        let copies = super::approve_captures(dir.path(), "M-01").unwrap();
+        assert!(copies[0].contains(&review.review_id));
+        fs::write(&bad, "<<<<<<< HEAD\n{\"milestone_id\": \"M-01\"").unwrap();
+        let error = super::approve_captures(dir.path(), "M-01")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("VR-bad.json"), "{error}");
     }
 
     #[test]

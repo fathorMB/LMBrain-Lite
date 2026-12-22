@@ -1,5 +1,5 @@
 import { scaleLinear } from "d3-scale";
-import type { CodeFile, CodeNote, CodeSnapshot } from "../../types";
+import type { CodeFile, CodeNote, CodeSnapshot, CodeTotals } from "../../types";
 import { seriesColor } from "../Viz";
 
 // The data model of the Code analysis page (#36): pure functions on the
@@ -186,6 +186,23 @@ export function hotFiles(snapshot: CodeSnapshot): CodeFile[] {
 
 export function riskScore(file: CodeFile): number {
   return (file.commits ?? 0) * (file.max_cognitive ?? 0);
+}
+
+/**
+ * True when two snapshots count the data files in the same way. Before 1.4.1
+ * the data files were code (#112): the difference of the two rules is not a
+ * change of the project.
+ */
+export function sameDataRule(previous: CodeTotals, current: CodeTotals): boolean {
+  return (previous.data_lines === undefined) === (current.data_lines === undefined);
+}
+
+/** The positions of the first snapshots with a different rule for data files: the line of the code is not comparable there. */
+export function dataRuleChanges(points: CodePoint[]): number[] {
+  return points.flatMap((point, index) => {
+    const before = points[index - 1];
+    return before && !sameDataRule(before.snapshot.totals, point.snapshot.totals) ? [index] : [];
+  });
 }
 
 export interface AreaDelta {

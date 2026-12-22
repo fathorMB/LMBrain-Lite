@@ -89,10 +89,15 @@ pub fn build_workspace_card(root: &Path, today: NaiveDate) -> WorkspaceCard {
         let before = history
             .len()
             .checked_sub(2)
-            .and_then(|index| history.get(index))
-            .map(|head| head.totals.prod_code as i32)
-            .unwrap_or(0);
-        card.code_lines_added = Some(last.totals.prod_code as i32 - before);
+            .and_then(|index| history.get(index));
+        // Before 1.4.1 the data files were code (#112). The difference of two
+        // rules is not a change of the project.
+        let same_rule = before.map_or(true, |head| {
+            head.totals.data_lines.is_some() == last.totals.data_lines.is_some()
+        });
+        card.code_lines_added = same_rule.then(|| {
+            last.totals.prod_code as i32 - before.map_or(0, |head| head.totals.prod_code as i32)
+        });
         card.code = Some(last.clone());
     }
     card
@@ -180,6 +185,30 @@ mod tests {
         assert!(card.code_lines_added.is_none());
         assert_eq!(card.profile.as_deref(), Some("standard"));
         assert!(card.engine.is_none());
+    }
+
+    #[test]
+    fn the_card_compares_only_snapshots_with_the_same_rule_for_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = dir.path().join(crate::codebase::SNAPSHOTS_DIR);
+        fs::create_dir_all(&snapshots).unwrap();
+        fs::create_dir_all(dir.path().join(KIT_DIR)).unwrap();
+        let put = |id: &str, totals: &str| {
+            fs::write(
+                snapshots.join(format!("{id}.json")),
+                format!(r#"{{"milestone":"{id}","totals":{totals}}}"#),
+            )
+            .unwrap();
+        };
+        let added = || build_workspace_card(dir.path(), day("2026-09-04")).code_lines_added;
+        put("M-01", r#"{"prod_code":100}"#);
+        assert_eq!(added(), Some(100));
+        put("M-02", r#"{"prod_code":130}"#);
+        assert_eq!(added(), Some(30));
+        put("M-03", r#"{"prod_code":60,"data_lines":90}"#);
+        assert_eq!(added(), None);
+        put("M-04", r#"{"prod_code":75,"data_lines":90}"#);
+        assert_eq!(added(), Some(15));
     }
 
     #[test]

@@ -62,7 +62,7 @@ In a gamedev project, the digest also gives two pointers:
 | --- | --- |
 | `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. The `peering` section gives the view of origin, the open alerts, your claims and the peers. |
 | `lite_roadmap` | All milestones with all their tasks by default. Use `brief: true` for id, title, status, order, and open and total task counts without task lists. `status` accepts one status or a list. |
-| `lite_log_read` | The newest log lines, each with its number `seq`. |
+| `lite_log_read` | The newest log lines, each with its stable `key`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
 | `lite_memory_remember` | Make or update a record, with evidence, about an examined external Git repository. Only for the lead. |
 | `lite_memory_archive` | Archive a record and keep its history. Only for the lead. |
@@ -109,15 +109,16 @@ Set a task to `dropped` if the plan does not need it. Give the reason in `reason
 
 ### Corrections of the log
 
-`LOG.md` is append-only. Each line has a number, `seq`, from 1. `lite_log` returns it, and `lite_log_read` and the digest show it.
+`LOG.md` is append-only. Each line has a stable `key`. `lite_log` returns it, and `lite_log_read` and the digest show it.
 
-To correct the text of a line, call `lite_log` with `corrects: <seq>` and the full new text in `message`. The tool appends a `correction` line, `#<key> <new text>`, with the target of the corrected line.
+To correct the text of a line, call `lite_log` with `corrects: <key>` and the full new text in `message`. The tool appends a `correction` line, `#<key> <new text>`, with the target of the corrected line.
 
 The key has five parts: the time, the actor, the target, the kind and a short hash of the first text. An example is `2026-12-21T10:22~lead@studio~M-03/T-02~task~1a2b3c4d`. A merge from a second computer changes the numbers of the lines, but not the key. A correction line from before 1.4.0 has the form `#<seq> <new text>`, and it stays valid. The readers show the new text in place of the old one, and keep the first text in `original`. The correction line does not show as an entry.
 
 - A correction keeps the kind and the target of the line. Do not set `kind` or `target` with `corrects`.
 - The correction of a `commit` line must keep its commit hash.
-- To correct a line again, give the `seq` of the first line, not of the correction.
+- To correct a line again, give the same key. A correction does not change the key.
+- Do not give the number `seq` in `corrects`. A merge can give this number to a different line. The tool then writes nothing, and the error shows the key and the text of the line that has the number now. Make sure that it is the correct line before you use the key.
 
 ### Performance and assets of a game
 
@@ -149,7 +150,7 @@ The sidecar runs `tokensave sync` before it makes a milestone snapshot. If the s
 
 A snapshot counts the files that git tracks and the new files that git does not ignore. It has these parts:
 
-- **Lines.** The code, comment and blank lines for each language, from the `tokei` counter. Each file has one category: `prod`, `test`, `spike`, `tooling` or `docs`. The inline test modules of a Rust file count as test code.
+- **Lines.** The code, comment and blank lines for each language, from the `tokei` counter. Each file has one category: `prod`, `test`, `spike`, `tooling`, `docs` or `data`. Data files, for example JSON, are not code: `data_lines` gives their lines, and they are not in the files or the areas. The inline test modules of a Rust file count as test code.
 - **Tests.** The number of test cases, from patterns for Rust, TypeScript and JavaScript, Python, C#, Go and Java.
 - **Git.** The commits for each file, the first and the last commit, and the file pairs that change in the same commits.
 - **Quality.** The complexity of the functions, the health, the dead code and the references between areas. The sidecar reads them from the tokensave index. Without an index, the snapshot has no quality section and `quality_missing` gives the reason. The fields `db_modified` and `tree_modified` give the available times. The field `quality_stale` gives the reason why the quality data can be old.
@@ -163,7 +164,7 @@ The keys of `areas.json`:
 | Key | Function |
 | --- | --- |
 | `areas` | The product areas. Each area has `id`, `name`, `description` and `patterns`. The first area with a pattern that matches gets the file. |
-| `categories` | Patterns for `prod`, `spike`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
+| `categories` | Patterns for `prod`, `spike`, `data`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
 | `test_patterns` | More patterns for test files. |
 | `test_counters` | More test counters. Each counter has a `glob` and a regular expression `pattern` for one line. |
 | `exclude` | The files that the snapshot does not count. |
@@ -175,10 +176,12 @@ The snapshot applies exclusions before it assigns a category. The first matching
 
 1. An explicit `prod` pattern.
 2. An explicit `spike` pattern.
-3. A `docs` pattern, document language or document directory.
-4. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
-5. A test pattern or test path.
-6. `prod` by default.
+3. An explicit `data` pattern.
+4. A `docs` pattern, document language or document directory.
+5. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
+6. A data language: JSON (also `.uproject` and `.uplugin`), YAML, TOML, INI, XML, RESX, RON, EDN or PO.
+7. A test pattern or test path.
+8. `prod` by default.
 
 The first matching area pattern gives the area, independently of the category. This map counts game scripts as production. The separate `scripts/` directory keeps its default tooling classification.
 

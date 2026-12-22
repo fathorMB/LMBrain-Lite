@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: asset: lmbrain-look: http://lmbrain-look.localhost lmbrain-asset: http://lmbrain-asset.localhost; connect-src 'self' ipc: lmbrain-design: http://lmbrain-design.localhost; script-src 'self'; frame-src 'self' blob: asset: lmbrain-design: http://lmbrain-design.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: asset: lmbrain-look: http://lmbrain-look.localhost lmbrain-asset: http://lmbrain-asset.localhost; media-src 'self' lmbrain-look: http://lmbrain-look.localhost; connect-src 'self' ipc: lmbrain-design: http://lmbrain-design.localhost; script-src 'self'; frame-src 'self' blob: asset: lmbrain-design: http://lmbrain-design.localhost"
     }
   },
   "plugins": {

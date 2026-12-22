@@ -292,6 +292,10 @@ pub fn list_scenes(root: impl AsRef<Path>) -> Result<ScenesData, LiteError> {
                     .filter(|shot| shot_ids.contains(shot.id.as_str()))
                 {
                     changed.insert(review.milestone_id.clone());
+                    // The page shows pictures only (#114).
+                    if !crate::look_board::is_image(std::path::Path::new(&shot.path)) {
+                        continue;
+                    }
                     captures.push(SceneCapture {
                         path: shot.path.clone(),
                         shot_id: shot.id.clone(),

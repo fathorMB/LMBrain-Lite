@@ -4,6 +4,8 @@ import * as commands from "../lib/commands";
 import { RoadmapView } from "../components/Roadmap/RoadmapView";
 import { burnDown, journeyOrder, moveId, statusCounts, taskChanges, taskEventState, taskFlow } from "../components/Roadmap/model";
 import { setRoadmapTarget, takeRoadmapTarget } from "../components/Roadmap/target";
+import { takeVisualReviewTarget } from "../components/VisualReview/target";
+import { visualReviewFixture } from "../dev/visualReviewFixture";
 import { renderWithWorkspace } from "../test/testUtils";
 import type { LogEntry, Milestone, Roadmap, TaskState } from "../types";
 
@@ -15,6 +17,7 @@ vi.mock("../lib/commands", () => ({
   getCodeSnapshot: vi.fn().mockResolvedValue(null),
   approveLook: vi.fn(),
   requestMilestoneChanges: vi.fn(),
+  getVisualReviews: vi.fn(),
 }));
 
 const mocked = vi.mocked(commands);
@@ -95,6 +98,68 @@ describe("Roadmap (#40)", () => {
     await waitFor(() => expect(mocked.requestMilestoneChanges).toHaveBeenCalledWith("M-06", ["Clarify the failure state"]));
     expect(context.refreshWorkspaceData).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  describe("the verdict in a gamedev project (#113)", () => {
+    const missing = "A look, feel or audio task has no recorded review.";
+    const renderGame = (review: Milestone) =>
+      renderWithWorkspace(<RoadmapView />, {
+        state: { roadmap: { ...ROADMAP, milestones: [M02, review] }, currentWorkspace: { path: "/game", name: "game", profile: "gamedev" } as never },
+      });
+
+    beforeEach(() => {
+      mocked.getVisualReviews.mockResolvedValue(visualReviewFixture());
+    });
+
+    it("accepts a milestone without sensory tasks, or returns it with notes", async () => {
+      renderGame(milestone("M-06", "review", 6, [["T-01", "done"]]));
+      fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+      await waitFor(() => expect(mocked.approveLook).toHaveBeenCalledWith("M-06"));
+      expect(screen.queryByText(missing)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Open Visual review" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+      const dialog = screen.getByRole("dialog", { name: "Request changes for M-06" });
+      fireEvent.change(within(dialog).getByLabelText("Change notes"), { target: { value: "Save on exit" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Request changes" }));
+      await waitFor(() => expect(mocked.requestMilestoneChanges).toHaveBeenCalledWith("M-06", ["Save on exit"]));
+    });
+
+    it("opens the visual review of a milestone that has one", async () => {
+      const { context } = renderGame(milestone("M-07", "review", 7, [["T-01", "done"]]));
+      expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "Open Visual review" }));
+      expect(context.navigateTo).toHaveBeenCalledWith("visual-review");
+      expect(takeVisualReviewTarget()).toBe("M-07");
+      expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    });
+
+    it("tells that a sensory task has no review, and keeps the actions", async () => {
+      const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+      review.tasks[0]!.kind = "look";
+      renderGame(review);
+      expect(await screen.findByText(missing)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Request changes" })).toBeVisible();
+    });
+
+    it("keeps the actions when the reviews cannot be read", async () => {
+      mocked.getVisualReviews.mockRejectedValue(new Error("no access"));
+      const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+      review.tasks[0]!.kind = "look";
+      renderGame(review);
+      expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
+      expect(screen.getByText("The review records cannot be read: no access")).toBeVisible();
+      expect(screen.queryByText(missing)).toBeNull();
+    });
+
+    it("names an unreadable record in place of a missing review", async () => {
+      mocked.getVisualReviews.mockResolvedValue({ ...visualReviewFixture(true), unreadable: ["look/reviews/VR-bad.json"] });
+      const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+      review.tasks[0]!.kind = "look";
+      renderGame(review);
+      expect(await screen.findByText("A review record cannot be read: look/reviews/VR-bad.json")).toBeVisible();
+      expect(screen.queryByText(missing)).toBeNull();
+    });
   });
 
   it("shows and filters waiting milestones with their reason", () => {

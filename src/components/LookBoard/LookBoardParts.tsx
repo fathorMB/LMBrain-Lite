@@ -365,7 +365,7 @@ export function ChecklistPart({ checklist }: { checklist: LookChecklist | null }
         title="No defect checklist yet"
         hint={
           <>
-            Add <FileHint path=".lmbrain-lite/look/checklist.md" /> with a <code>## </code> heading for each group and one list item for each defect class. Write the source after a learned class, for example <code>Source: M-12.</code>
+            Add <FileHint path=".lmbrain-lite/look/checklist.md" /> with a <code>## </code> heading for each group and one list item for each defect class. Write the kind and the source after a learned class, for example <code>(look). Source: M-12.</code>
           </>
         }
       />

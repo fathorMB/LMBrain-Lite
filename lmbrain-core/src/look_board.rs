@@ -180,7 +180,20 @@ pub(crate) fn read_reviews(root: &Path) -> Vec<LookReview> {
     reviews
 }
 
-fn is_image(path: &Path) -> bool {
+/// The files that the Visual review page can show: pictures, sounds, videos.
+/// The `lmbrain-look` protocol of the app has a type for each one (#114).
+pub const LOOK_MEDIA_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "wav", "mp3", "ogg", "oga", "opus", "flac", "m4a",
+    "mp4", "m4v", "webm",
+];
+
+pub(crate) fn is_look_media(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| LOOK_MEDIA_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
+}
+
+pub(crate) fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
         .map(|value| IMAGE_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
@@ -608,7 +621,12 @@ fn approved_shots(root: &Path, reviews: &[LookReview]) -> Vec<ApprovedShot> {
     // Reviews are newest first: the newest review of a milestone owns its shot.
     let mut seen = BTreeSet::new();
     for review in reviews {
-        for shot in &review.shots {
+        // The board compares pictures. Visual review plays a sound or a video.
+        for shot in review
+            .shots
+            .iter()
+            .filter(|shot| is_image(Path::new(&shot.path)))
+        {
             let file_name = Path::new(&shot.path)
                 .file_name()
                 .and_then(|name| name.to_str())

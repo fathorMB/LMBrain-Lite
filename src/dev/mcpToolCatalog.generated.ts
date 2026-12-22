@@ -186,7 +186,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_log_read",
     "category": "Lite",
-    "description": "Read the newest log lines (default 20). Each line has its number `seq`: give it to `lite_log` in `corrects` to correct the text of the line. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
+    "description": "Read the newest log lines (default 20). Each line has its stable `key`: give it to `lite_log` in `corrects` to correct the text of the line. The number `seq` can change after a git merge. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
     "parameters": [
       {
         "name": "limit",
@@ -488,13 +488,13 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_look_review",
     "category": "Lite",
-    "description": "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+    "description": "Record an independent review of a look, feel or audio task. Give the fresh evidence and the references, a result for every checklist class of the kind of the task, defects and triage, motion, items not verified, and the critic verdict. For an audio task, a sound file or a video is evidence, and references are optional. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
     "parameters": [
       {
         "name": "checklist",
         "kind": "object",
         "required": true,
-        "description": "Each class and its defects or no defect found"
+        "description": "Each class for the kind of the task, and its defects or no defect found"
       },
       {
         "name": "critic_verdict",
@@ -527,12 +527,6 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "description": null
       },
       {
-        "name": "references",
-        "kind": "string[]",
-        "required": true,
-        "description": "Paths of reference or approved pictures, from .lmbrain-lite/ or from the project root"
-      },
-      {
         "name": "shots",
         "kind": "object[]",
         "required": true,
@@ -549,6 +543,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "references",
+        "kind": "string[]",
+        "required": false,
+        "description": "Paths of reference or approved files, from .lmbrain-lite/ or from the project root. Required for look and feel tasks."
       }
     ],
     "writes": true
@@ -1081,7 +1081,7 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_log",
     "category": "Lite",
-    "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the number `seq` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
+    "description": "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the stable `key` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
     "parameters": [
       {
         "name": "message",
@@ -1097,9 +1097,9 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
       },
       {
         "name": "corrects",
-        "kind": "integer ≥ 1",
+        "kind": "string",
         "required": false,
-        "description": "The `seq` of the line to correct. Get it from the result of `lite_log` or from `lite_log_read`."
+        "description": "The `key` of the line to correct. Get it from the result of `lite_log`, from `lite_log_read` or from the digest. A line number writes nothing, because a git merge changes the numbers."
       },
       {
         "name": "kind",

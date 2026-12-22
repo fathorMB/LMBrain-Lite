@@ -100,7 +100,11 @@ y: number, note: string, created: string,
  */
 task_id: string | null, };
 
-export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
+export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>,
+/**
+ * Optional for an audio task only (#114).
+ */
+references: Array<string>,
 /**
  * A result for each checklist class: defects or `no defect found`.
  */
@@ -116,7 +120,11 @@ export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<M
 /**
  * Approved capture paths by milestone and shot id.
  */
-approved: { [key in string]?: { [key in string]?: string } }, };
+approved: { [key in string]?: { [key in string]?: string } },
+/**
+ * The review files that cannot be read.
+ */
+unreadable: Array<string>, };
 
 export type LookSection = { title: string,
 /**
@@ -390,8 +398,13 @@ milestones: Array<Milestone>, diagnostics: Array<Diagnostic>, };
 
 export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string,
 /**
- * The number of the line in LOG.md, from 1. `lite_log` takes it in
- * `corrects`. The numbers do not change, because the log is append-only.
+ * The stable key of the line (#94). `lite_log` takes it in `corrects`. A
+ * merge does not change it (#109).
+ */
+key?: string,
+/**
+ * The number of the line in LOG.md, from 1. A merge can change it, so it
+ * does not identify a line.
  */
 seq?: number,
 /**
@@ -435,7 +448,11 @@ peering: PeeringDigest, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
-export type CodeCategoryPatterns = { prod?: Array<string>, spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
+export type CodeCategoryPatterns = { prod?: Array<string>,
+/**
+ * Data files that the language does not show (#112).
+ */
+data?: Array<string>, spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
 
 export type CodeTestCounter = { glob: string, pattern: string, };
 
@@ -474,11 +491,16 @@ docs_lines: number,
 /**
  * The production and test files.
  */
-source_files: number, tests: number, };
+source_files: number, tests: number,
+/**
+ * Lines of the data files, without the blank lines. `None` in a snapshot
+ * from before 1.4.1: it counted these files as code (#112).
+ */
+data_lines?: number, };
 
 export type CodeLanguageRow = { language: string,
 /**
- * `prod`, `test`, `spike`, `tooling` or `docs`.
+ * `prod`, `test`, `spike`, `tooling`, `docs` or `data`.
  */
 category: string, files: number, code: number, comments: number, blanks: number, };
 

@@ -7,16 +7,28 @@ kind: verification
 risk: low
 applies_to: ["unity", "godot", "unreal", "custom"]
 commands: []
-updated: 2026-12-18
+updated: 2026-12-22
 tags: ["look", "review"]
 ---
 # Visual review
 
 Use this procedure for each task of kind `look`, `feel` or `audio`. A functional check, a frame rate or a statement that an object exists does not replace a review.
 
+The kind of the task gives the evidence and the section of `look/checklist.md`:
+
+| Kind | Evidence | References | Classes |
+| --- | --- | --- | --- |
+| `look` | Pictures. Add a video for motion. | Required | Look classes |
+| `feel` | A video of the action in the game, with the input and the reaction. | Required | Feel classes |
+| `audio` | A sound file, or a video when the timing with the picture is important. A picture is not necessary. | Optional | Audio classes |
+
+The Visual review page plays `.wav`, `.mp3`, `.ogg`, `.opus`, `.flac`, `.m4a`, `.mp4` and `.webm` files. The files must be in `look/`. `lite_look_review` refuses a different format, for example `.mov`: convert the file first.
+
 ## 1. Capture fresh evidence
 
-After the last change, capture every shot in `look/shots.json`. Do not select only the convenient views. Include a view from above, a view from behind, a close view and the game camera. Include day and night when the game has them. Capture the HUD at two resolutions.
+For a `feel` or `audio` task, record the game after the last change. Do not use only the source file of a sound: the mix and the engine settings change it. If the engine cannot record, copy the source file and write this limit in `not_verified`. Then continue with step 3.
+
+For a `look` task, after the last change, capture every shot in `look/shots.json`. Do not select only the convenient views. Include a view from above, a view from behind, a close view and the game camera. Include day and night when the game has them. Capture the HUD at two resolutions.
 
 Keep the captures in `look/captures/M-NN/`. The paths in this skill start at `.lmbrain-lite/`. `lite_look_review` accepts these paths, and also paths from the project root, for example `.lmbrain-lite/look/captures/M-NN/front.png`.
 
@@ -28,15 +40,17 @@ Make crops at the native resolution. Enlarge the quadrants. Make brighter copies
 
 Start a sub-agent in a clean context. Use the same model level as the lead. This is an exception to the usual delegation rule. Give the critic only:
 
-- the prepared pictures;
+- the prepared pictures, sounds or videos;
 - `look/ART-DIRECTION.md`;
-- `look/checklist.md`.
+- the classes of `look/checklist.md` for the kind of the task.
 
 Do not tell the critic what was implemented. Give this brief:
 
 > This work contains defects. Find them, one class at a time.
 
 For each class, the critic writes the defects or `no defect found`.
+
+Many critics cannot hear a sound or see a video. Then give the critic data that it can read: the waveform, the peak level, the loudness, the length, or the frames of the video. For each class that the critic cannot examine, write `operator must judge`. Write the limit in `not_verified`. Do not write `no defect found` for such a class.
 
 ## 4. Triage the findings
 
@@ -48,16 +62,16 @@ For each new class of defect, search all scenes for the same class. Add the clas
 
 ## 6. Examine motion
 
-Capture frame strips or a video of a pan and a zoom. Examine changes between frames. If you cannot judge the motion, record `motion: operator must judge`. Do not mark the motion as verified.
+Capture frame strips or a video of a pan and a zoom. Examine changes between frames. For an `audio` task, or if you cannot judge the motion, record `motion: operator must judge`. Do not mark the motion as verified.
 
 ## 7. Record the review
 
 Call `lite_look_review`. Give these items:
 
 - the milestone and the task;
-- the shot ids and the capture paths;
-- the references;
-- the result of each checklist class;
+- the shot ids and the paths of the evidence;
+- the references: optional for an `audio` task;
+- the result of each checklist class for the kind of the task;
 - the defects and their triage;
 - the motion result;
 - the items that you did not verify;
