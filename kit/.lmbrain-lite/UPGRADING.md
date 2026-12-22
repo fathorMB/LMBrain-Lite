@@ -35,6 +35,14 @@ The migration to 1.4.0 did not replace `.gitattributes`. Thus a project that you
 - If you changed `.lmbrain-lite/.gitattributes`, the preview shows a local change. Use the migration prompt, and keep the two merge rules.
 - If you work with two computers, commit and push the new file. Then pull it on the other computer.
 
+In a gamedev project, the review checklist now has one section for each kind of task: look, feel and audio. The project owns `look/checklist.md`, thus the migration does not change it. Do these steps by hand:
+
+1. Copy the sections *Feel classes* and *Audio classes* from `profiles/gamedev/overlay/look/checklist.md` into `look/checklist.md`.
+2. Change the title *General classes* to *Look classes*. Copy the first paragraph of the new file also.
+3. Keep your project classes. Write the kind after each one.
+
+Without these sections, the lead continues to use the old classes for a sound.
+
 The code analysis now counts data files, for example JSON, YAML and TOML, separately from the code. The production code, the test code and the source files can thus decrease in the next snapshot.
 
 - If you excluded data files in `codebase/areas.json` only to correct the code figures, you can remove these patterns.

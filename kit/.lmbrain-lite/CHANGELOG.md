@@ -9,6 +9,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - `lite_log` takes the stable `key` of the line in `corrects`, not the number `seq`. `mcp/README.md` and `WRITING.md` tell this (#109).
 - The code analysis has the category `data`. `mcp/README.md` gives the data languages, the key `categories.data` and the order of the rules (#112).
 - `OPERATOR.md` tells where you accept a milestone in review or request changes (#113).
+- `look/checklist.md` of a new gamedev project has the sections *Look classes*, *Feel classes* and *Audio classes*. The visual review skill tells the evidence and the classes for each kind. References are optional for an audio task (#114).
 
 ## 1.4.0 — 2026-12-21
 

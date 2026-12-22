@@ -33,6 +33,16 @@ export function visualReviewFixture(empty = false): VisualReviewData {
         critic_verdict: "No defect found.", created: "2026-12-17T12:00:00+01:00",
         path: ".lmbrain-lite/look/reviews/VR-20261217-120000.json", annotations: [],
       },
+      {
+        // An audio task: a sound, with no picture and no reference (#114).
+        review_id: "VR-20261216-120000", milestone_id: "M-07", task_id: "T-03",
+        shots: [{ id: "harbor-waves", path: ".lmbrain-lite/look/captures/M-07/harbor-waves.wav", reference: null }],
+        references: [],
+        checklist: { "level and clipping": "no defect found", "loop points": "no defect found" }, defects: [],
+        motion: "operator must judge", not_verified: ["The critic cannot hear the sound"],
+        critic_verdict: "The waveform has no clipping.", created: "2026-12-16T12:00:00+01:00",
+        path: ".lmbrain-lite/look/reviews/VR-20261216-120000.json", annotations: [],
+      },
     ],
   };
 }

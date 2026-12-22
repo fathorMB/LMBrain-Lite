@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { VisualReviewView } from "../components/VisualReview/VisualReviewView";
 import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../lib/commands";
+import { lookMediaType } from "../lib/lookImage";
 import { visualReviewFixture } from "../dev/visualReviewFixture";
 import { setVisualReviewTarget } from "../components/VisualReview/target";
 import { renderWithWorkspace } from "../test/testUtils";
@@ -73,6 +74,26 @@ describe("Visual review", () => {
     renderPage();
     expect(await screen.findByLabelText("Milestone")).toHaveValue("M-07");
     expect(screen.queryByText("No visual reviews yet")).toBeNull();
+  });
+
+  it("plays the sound of an audio review and takes a note without a place (#114)", async () => {
+    renderPage();
+    await screen.findByText("One visual defect needs an operator decision.");
+    fireEvent.change(screen.getByLabelText("Review"), { target: { value: "VR-20261216-120000" } });
+    const player = screen.getByLabelText("Current sound harbor-waves");
+    expect(player.tagName).toBe("AUDIO");
+    expect(player).toHaveAttribute("src", expect.stringContaining("captures/M-07/harbor-waves.wav"));
+    // No picture comparison, and no empty place for a reference that does not exist.
+    expect(screen.queryByRole("button", { name: "Slider" })).toBeNull();
+    expect(screen.queryByText("Reference")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
+    fireEvent.change(screen.getByLabelText("Note on harbor-waves"), { target: { value: "Too loud at 0:01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save annotation" }));
+    await waitFor(() => expect(addLookAnnotation).toHaveBeenCalledWith("VR-20261216-120000", "harbor-waves", 500, 500, "Too loud at 0:01"));
+  });
+
+  it("knows the pictures, the sounds and the videos by their extension", () => {
+    expect(["a.png", "a.svg", "b.WAV", "b.ogg", "c.mp4", "c.webm"].map(lookMediaType)).toEqual(["image", "image", "sound", "sound", "video", "video"]);
   });
 
   it("saves a pin with its note", async () => {

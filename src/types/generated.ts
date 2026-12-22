@@ -100,7 +100,11 @@ y: number, note: string, created: string,
  */
 task_id: string | null, };
 
-export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>, references: Array<string>,
+export type LookReviewInput = { milestone_id: string, task_id: string, shots: Array<LookShot>,
+/**
+ * Optional for an audio task only (#114).
+ */
+references: Array<string>,
 /**
  * A result for each checklist class: defects or `no defect found`.
  */

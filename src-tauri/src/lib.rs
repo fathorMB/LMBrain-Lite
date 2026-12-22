@@ -14,6 +14,7 @@ use commands::harness_approval::{HarnessApprovalStatus, HarnessApprovalStore};
 use commands::harness_materializer::HarnessDriftEntry;
 use commands::harness_planner::HarnessConfigurationPlan;
 use commands::harnesses::HarnessManager;
+use commands::look_media::{self, LookMediaError};
 use commands::mcp_status::{
     register_host_files, McpRegistrationStore, McpStatus, RegistrationRecord,
 };
@@ -1141,6 +1142,8 @@ fn design_preview_protocol<R: Runtime>(
     }
 }
 
+/// The evidence of the visual reviews: pictures, sounds and videos. A player
+/// asks for parts of a file, thus the answer can be a range (#114).
 fn look_image_protocol<R: Runtime>(
     app: &AppHandle<R>,
     request: http::Request<Vec<u8>>,
@@ -1154,49 +1157,39 @@ fn look_image_protocol<R: Runtime>(
     let Some(root) = state.path_guard.get_root() else {
         return text_response(http::StatusCode::SERVICE_UNAVAILABLE, "No workspace open");
     };
-    let result = (|| -> Result<(Vec<u8>, &'static str), String> {
-        let decoded = percent_encoding::percent_decode_str(request.uri().path())
-            .decode_utf8()
-            .map_err(|error| error.to_string())?;
-        let path = decoded.trim_start_matches('/');
-        if !path.starts_with(".lmbrain-lite/look/") || path.split('/').any(|part| part == "..") {
-            return Err("The image must be under .lmbrain-lite/look/".into());
+    let range = request
+        .headers()
+        .get(http::header::RANGE)
+        .and_then(|value| value.to_str().ok());
+    let media = match look_media::read_look_media(&root, request.uri().path(), range) {
+        Ok(media) => media,
+        Err(LookMediaError::Refused(error)) => {
+            return text_response(http::StatusCode::FORBIDDEN, &error)
         }
-        let resolved = root
-            .join(path)
-            .canonicalize()
-            .map_err(|error| error.to_string())?;
-        if !resolved.starts_with(root.join(".lmbrain-lite/look")) || !resolved.is_file() {
-            return Err("The image is outside the look directory".into());
+        Err(LookMediaError::Range(size)) => {
+            return http::Response::builder()
+                .status(http::StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(http::header::CONTENT_RANGE, format!("bytes */{size}"))
+                .body(Vec::new())
+                .unwrap_or_else(|_| {
+                    text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+                })
         }
-        let mime = match resolved
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or_default()
-        {
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "gif" => "image/gif",
-            "webp" => "image/webp",
-            "svg" => "image/svg+xml",
-            _ => return Err("The look file is not a supported image".into()),
-        };
-        Ok((
-            std::fs::read(resolved).map_err(|error| error.to_string())?,
-            mime,
-        ))
-    })();
-    match result {
-        Ok((content, mime)) => http::Response::builder()
-            .status(http::StatusCode::OK)
-            .header(http::header::CONTENT_TYPE, mime)
-            .header("X-Content-Type-Options", "nosniff")
-            .body(content)
-            .unwrap_or_else(|_| {
-                text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
-            }),
-        Err(error) => text_response(http::StatusCode::FORBIDDEN, &error),
-    }
+    };
+    let mut response = http::Response::builder()
+        .header(http::header::CONTENT_TYPE, media.mime)
+        .header(http::header::ACCEPT_RANGES, "bytes")
+        .header("X-Content-Type-Options", "nosniff");
+    response = match media.range {
+        Some((start, end, size)) => response.status(http::StatusCode::PARTIAL_CONTENT).header(
+            http::header::CONTENT_RANGE,
+            format!("bytes {start}-{end}/{size}"),
+        ),
+        None => response.status(http::StatusCode::OK),
+    };
+    response.body(media.content).unwrap_or_else(|_| {
+        text_response(http::StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+    })
 }
 
 /// A preview picture of the asset manifest. Only a `preview` that the

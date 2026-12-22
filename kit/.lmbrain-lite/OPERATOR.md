@@ -53,7 +53,7 @@ The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card
   - On a different machine, the local paths can be unavailable.
 - **Code analysis**: the size of the code, its areas, its growth through the milestones, and its risk. The lead keeps the data in `codebase/`, and each completed milestone adds one snapshot.
 - **Environment**: the toolchain, the Code Index and the harness manifest. Each tool has a tile: Claude Code, Codex, tokensave, git and the manifest. A tile that is not ready tells what makes it ready.
-- **Visual review**: gamedev captures, references and critic records. Compare pictures, add pins with notes, approve the look or request changes. Pulse shows the milestones that wait for your verdict.
+- **Visual review**: gamedev captures, references and critic records. Compare pictures, play sounds and videos, add notes, approve the look or request changes. Pulse shows the milestones that wait for your verdict.
 
 All the files are Markdown in `.lmbrain-lite/`. Commit them with the repository. Then the status moves with the code.
 

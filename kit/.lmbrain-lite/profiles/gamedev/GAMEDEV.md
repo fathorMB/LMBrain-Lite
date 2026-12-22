@@ -9,7 +9,7 @@ Use this contract when `PROFILE.json` has `profile: gamedev`.
 - `look/references/`: reference pictures that the operator approved. `references.json` in the same folder records each picture.
 - `look/shots.json`: the camera shots for visual checks.
 - `look/approved/`: accepted looks. Never change them without an operator decision.
-- `look/checklist.md`: visual defect classes for this project.
+- `look/checklist.md`: defect classes for this project, with one section for each kind of task: look, feel and audio.
 - `scenes.md`: test scenes, their purpose and their launch commands.
 - `scene-marker.json`: the scene that shows the state of the art. Set it only with `lite_scene_mark`.
 - `budgets.json`: the reference machine, the performance limits and the history of each budget change.
@@ -40,13 +40,13 @@ Do not edit a kit skill. To adapt a procedure for the project, make a project sk
 
 Give a task the kind `look`, `feel` or `audio` when its result needs sensory evidence. Write `- [ ] T-03 [look] Roof detail`, or give `kind` to `lite_task_add`. A task title in `lite_milestone_create` can start with `[look]`, `[feel]` or `[audio]`.
 
-For each sensory task, follow `skills/visual-review.md`. Capture fresh evidence after the last change. An independent critic in a clean context examines the pictures one defect class at a time. The lead triages each finding and searches all scenes for each new class. Motion that the agent cannot judge stays unverified.
+For each sensory task, follow `skills/visual-review.md`. Capture fresh evidence after the last change: pictures for `look`, a video for `feel`, and a sound file or a video for `audio`. An independent critic in a clean context examines the evidence one defect class at a time, with the classes for the kind of the task. The lead triages each finding and searches all scenes for each new class. Motion that the agent cannot judge stays unverified.
 
 Call `lite_look_review` to store the complete record in `look/reviews/`. Only the lead can close a sensory task, with the returned `review_id`. Without a valid review of the same milestone and task, `lite_task_set` refuses `done` and does not change the milestone file.
 
 After all tasks and project checks are complete, set the milestone to `review`. A milestone with sensory tasks cannot go directly from `active` to `done`. Only the operator accepts the review or returns the milestone to active with change notes. On acceptance, the captures of its reviews go to `look/approved/M-NN/`.
 
-The Visual review page shows each capture with its reference, previous capture and approved look. The operator can compare pictures, inspect native resolution and add pin annotations. Request changes makes one task for each annotation. The task keeps the picture path and pin coordinates.
+The Visual review page shows each capture with its reference, previous capture and approved look. The operator can compare pictures, inspect native resolution and add pin annotations. The page plays sounds and videos, and the operator can add notes to them. Request changes makes one task for each annotation. The task keeps the path, and the pin coordinates for a picture.
 
 ## Look board
 

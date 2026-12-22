@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     frontmatter::atomic_write,
-    lite::{read_roadmap, LiteError},
+    lite::{read_roadmap, LiteError, TaskKind},
     mutation_lock::WorkspaceLock,
     path::PathGuard,
 };
@@ -35,6 +35,8 @@ pub struct LookReviewInput {
     pub milestone_id: String,
     pub task_id: String,
     pub shots: Vec<LookShot>,
+    /// Optional for an audio task only (#114).
+    #[serde(default)]
     pub references: Vec<String>,
     /// A result for each checklist class: defects or `no defect found`.
     pub checklist: BTreeMap<String, String>,
@@ -209,14 +211,17 @@ pub fn request_look_changes(
                 .find(|shot| shot.id == annotation.shot_id)
                 .map(|shot| shot.path.as_str())
                 .unwrap_or("unknown shot");
-            let note = format!(
-                "{} {} at {:.1}%, {:.1}%: {}",
-                annotation.id,
-                path,
-                f64::from(annotation.x) / 10.0,
-                f64::from(annotation.y) / 10.0,
-                annotation.note
-            );
+            // A place on the picture has no meaning for a sound or a video.
+            let place = if crate::look_board::is_image(Path::new(path)) {
+                format!(
+                    " at {:.1}%, {:.1}%",
+                    f64::from(annotation.x) / 10.0,
+                    f64::from(annotation.y) / 10.0
+                )
+            } else {
+                String::new()
+            };
+            let note = format!("{} {path}{place}: {}", annotation.id, annotation.note);
             pending.push((review.review_id.clone(), index, note));
         }
     }
@@ -308,15 +313,22 @@ pub fn look_review(
         .iter()
         .find(|task| task.id == input.task_id)
         .ok_or_else(|| LiteError::NotFound(format!("task {}", input.task_id)))?;
-    if task.kind.is_none() {
+    let Some(kind) = task.kind else {
         return Err(LiteError::Invalid(
             "a review needs a task of kind look, feel or audio".into(),
         ));
-    }
-    if input.shots.is_empty() || input.references.is_empty() || input.checklist.is_empty() {
+    };
+    if input.shots.is_empty() || input.checklist.is_empty() {
         return Err(LiteError::Invalid(
-            "shots, references and checklist must not be empty".into(),
+            "shots and checklist must not be empty".into(),
         ));
+    }
+    // A new sound can have no earlier sound to compare with (#114).
+    if input.references.is_empty() && kind != TaskKind::Audio {
+        return Err(LiteError::Invalid(format!(
+            "references must not be empty for a {} task",
+            kind.as_str()
+        )));
     }
     let mut shot_ids = std::collections::BTreeSet::new();
     for shot in &input.shots {
@@ -577,6 +589,69 @@ mod tests {
         assert!(stored.contains("\"milestone_id\": \"M-01\""));
         let log = fs::read_to_string(dir.path().join(".lmbrain-lite/LOG.md")).unwrap();
         assert!(log.contains("look-review"));
+    }
+
+    /// #114: a sound is evidence without a picture and without a reference.
+    #[test]
+    fn an_audio_review_needs_no_picture_and_no_reference() {
+        for (kind, accepted) in [
+            (TaskKind::Audio, true),
+            (TaskKind::Look, false),
+            (TaskKind::Feel, false),
+        ] {
+            let dir = workspace();
+            task_add_with_kind(dir.path(), "M-01", "Waves", Some(kind), "lead").unwrap();
+            fs::write(
+                dir.path()
+                    .join(".lmbrain-lite/look/captures/M-01/waves.wav"),
+                "sound",
+            )
+            .unwrap();
+            let input: LookReviewInput = serde_json::from_value(serde_json::json!({
+                "milestone_id": "M-01", "task_id": "T-01",
+                "shots": [{"id": "waves", "path": "look/captures/M-01/waves.wav"}],
+                "checklist": {"Level and clipping": "no defect found"}, "defects": [],
+                "motion": "operator must judge", "not_verified": ["The critic cannot hear"],
+                "critic_verdict": "The level is correct."
+            }))
+            .unwrap();
+            let result = look_review(dir.path(), input);
+            if !accepted {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains("references must not be empty"), "{error}");
+                continue;
+            }
+            let review = result.unwrap();
+            assert!(review.references.is_empty());
+
+            // A note on a sound has no coordinates in its task.
+            add_look_annotation(
+                dir.path(),
+                &review.review_id,
+                "waves",
+                500,
+                500,
+                "Too loud at the loop",
+            )
+            .unwrap();
+            task_set_with_review(
+                dir.path(),
+                "M-01",
+                "T-01",
+                TaskState::Done,
+                None,
+                "lead",
+                Some(&review.review_id),
+            )
+            .unwrap();
+            crate::lite::milestone_set_status(dir.path(), "M-01", "review", "lead", None).unwrap();
+            let milestone = request_look_changes(dir.path(), "M-01").unwrap();
+            let title = &milestone.tasks.last().unwrap().title;
+            assert!(
+                title.ends_with("waves.wav: Too loud at the loop"),
+                "{title}"
+            );
+        }
     }
 
     #[test]

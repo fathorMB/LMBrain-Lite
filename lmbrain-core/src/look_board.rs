@@ -180,7 +180,7 @@ pub(crate) fn read_reviews(root: &Path) -> Vec<LookReview> {
     reviews
 }
 
-fn is_image(path: &Path) -> bool {
+pub(crate) fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
         .map(|value| IMAGE_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
@@ -608,7 +608,12 @@ fn approved_shots(root: &Path, reviews: &[LookReview]) -> Vec<ApprovedShot> {
     // Reviews are newest first: the newest review of a milestone owns its shot.
     let mut seen = BTreeSet::new();
     for review in reviews {
-        for shot in &review.shots {
+        // The board compares pictures. Visual review plays a sound or a video.
+        for shot in review
+            .shots
+            .iter()
+            .filter(|shot| is_image(Path::new(&shot.path)))
+        {
             let file_name = Path::new(&shot.path)
                 .file_name()
                 .and_then(|name| name.to_str())

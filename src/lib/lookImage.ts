@@ -5,6 +5,15 @@ declare global {
   }
 }
 
+export type LookMediaType = "image" | "sound" | "video";
+
+/** How a page shows a file of `look/`: the evidence of an audio or feel task can be a sound or a video (#114). */
+export function lookMediaType(path: string): LookMediaType {
+  if (/\.(wav|mp3|ogg|oga|opus|flac|m4a)$/i.test(path)) return "sound";
+  if (/\.(mp4|m4v|webm)$/i.test(path)) return "video";
+  return "image";
+}
+
 export function lookImageUrl(path: string, userAgent: string = navigator.userAgent): string {
   const normalized = path.replace(/\\/g, "/").replace(/^\/+/, "");
   const encoded = normalized.split("/").map(encodeURIComponent).join("/");

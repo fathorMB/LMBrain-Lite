@@ -72,6 +72,12 @@
   position: relative;
   line-height: 0;
 }
+.lt-vr-stage--sound { min-height: 0; }
+.lt-vr-sound {
+  display: block;
+  width: 100%;
+}
+.lt-vr-add-note { margin-top: 10px; }
 .lt-vr-pin-target {
   display: block;
   width: 100%;

@@ -524,16 +524,16 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_look_review",
         category: "Lite",
-        description: "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+        description: "Record an independent review of a look, feel or audio task. Give the fresh evidence and the references, a result for every checklist class of the kind of the task, defects and triage, motion, items not verified, and the critic verdict. For an audio task, a sound file or a video is evidence, and references are optional. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
         schema_fn: || json!({
             "type":"object",
-            "required":["milestone_id","task_id","shots","references","checklist","defects","motion","not_verified","critic_verdict"],
+            "required":["milestone_id","task_id","shots","checklist","defects","motion","not_verified","critic_verdict"],
             "properties":{
                 "milestone_id":{"type":"string","description":"M-NN"},
                 "task_id":{"type":"string","description":"T-NN"},
-                "shots":{"type":"array","minItems":1,"items":{"type":"object","required":["id","path"],"properties":{"id":{"type":"string"},"path":{"type":"string","description":"Path of a fresh capture: from .lmbrain-lite/ (look/captures/M-NN/...) or from the project root (.lmbrain-lite/look/captures/M-NN/...). The record keeps the path from the project root."}},"additionalProperties":false}},
-                "references":{"type":"array","minItems":1,"items":{"type":"string"},"description":"Paths of reference or approved pictures, from .lmbrain-lite/ or from the project root"},
-                "checklist":{"type":"object","minProperties":1,"additionalProperties":{"type":"string"},"description":"Each class and its defects or no defect found"},
+                "shots":{"type":"array","minItems":1,"items":{"type":"object","required":["id","path"],"properties":{"id":{"type":"string"},"path":{"type":"string","description":"Path of a fresh picture, sound or video: from .lmbrain-lite/ (look/captures/M-NN/...) or from the project root (.lmbrain-lite/look/captures/M-NN/...). The record keeps the path from the project root."},"reference":{"type":"string","description":"The reference that belongs to this shot, in the same two forms"}},"additionalProperties":false}},
+                "references":{"type":"array","items":{"type":"string"},"description":"Paths of reference or approved files, from .lmbrain-lite/ or from the project root. Required for look and feel tasks."},
+                "checklist":{"type":"object","minProperties":1,"additionalProperties":{"type":"string"},"description":"Each class for the kind of the task, and its defects or no defect found"},
                 "defects":{"type":"array","items":{"type":"object","required":["description","triage"],"properties":{"description":{"type":"string"},"triage":{"type":"string","description":"Fix, new task, or acceptance reason"}},"additionalProperties":false}},
                 "motion":{"type":"string","description":"Verified motion evidence, or operator must judge"},
                 "not_verified":{"type":"array","items":{"type":"string"}},

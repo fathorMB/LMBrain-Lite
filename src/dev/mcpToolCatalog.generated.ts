@@ -488,13 +488,13 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
   {
     "name": "lite_look_review",
     "category": "Lite",
-    "description": "Record an independent review of a look, feel or audio task. Give the fresh captures and references, a result for every checklist class, defects and triage, motion, items not verified, and the critic verdict. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
+    "description": "Record an independent review of a look, feel or audio task. Give the fresh evidence and the references, a result for every checklist class of the kind of the task, defects and triage, motion, items not verified, and the critic verdict. For an audio task, a sound file or a video is evidence, and references are optional. The record stays in look/reviews/. Use its review_id to close the task as the lead.",
     "parameters": [
       {
         "name": "checklist",
         "kind": "object",
         "required": true,
-        "description": "Each class and its defects or no defect found"
+        "description": "Each class for the kind of the task, and its defects or no defect found"
       },
       {
         "name": "critic_verdict",
@@ -527,12 +527,6 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "description": null
       },
       {
-        "name": "references",
-        "kind": "string[]",
-        "required": true,
-        "description": "Paths of reference or approved pictures, from .lmbrain-lite/ or from the project root"
-      },
-      {
         "name": "shots",
         "kind": "object[]",
         "required": true,
@@ -549,6 +543,12 @@ export const MOCK_MCP_TOOL_CATALOG: McpToolEntry[] = [
         "kind": "string",
         "required": false,
         "description": "Who acts: `lead` (default), `sub:<name>` for a sub-agent, or `operator`."
+      },
+      {
+        "name": "references",
+        "kind": "string[]",
+        "required": false,
+        "description": "Paths of reference or approved files, from .lmbrain-lite/ or from the project root. Required for look and feel tasks."
       }
     ],
     "writes": true
