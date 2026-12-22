@@ -858,6 +858,15 @@ fn print_the_snapshot_of_a_real_workspace() {
         "dependencies {}",
         serde_json::to_string(&snapshot.dependencies).unwrap()
     );
+    if let Some(matrix) = snapshot
+        .quality
+        .as_ref()
+        .and_then(|quality| quality.area_matrix.as_ref())
+    {
+        for (area, counts) in matrix.areas.iter().zip(&matrix.counts) {
+            println!("matrix,{area},{counts:?}");
+        }
+    }
     for row in snapshot.quality.iter().flat_map(|quality| &quality.dead) {
         println!("dead,{},{},{}", row.name, row.file, row.line);
     }

@@ -733,6 +733,237 @@ fn cpp_definition_scope(signature: &str, name: &str) -> Option<Vec<String>> {
     (!scope.is_empty()).then_some(scope)
 }
 
+/// The classes and namespaces of the index.
+struct CppScopes(HashMap<String, CppScope>);
+
+struct CppScope {
+    name: String,
+    parent: Option<String>,
+    class: bool,
+}
+
+impl CppScopes {
+    fn load(connection: &Connection) -> Result<Self, String> {
+        let mut statement = sql(connection.prepare(
+            "SELECT id, name, parent_id, kind FROM nodes \
+             WHERE kind IN ('class','struct','union','namespace')",
+        ))?;
+        let rows = sql(statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                CppScope {
+                    name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    parent: row.get(2)?,
+                    class: row.get::<_, String>(3)? != "namespace",
+                },
+            ))
+        }))?;
+        Ok(Self(sql(rows.collect())?))
+    }
+
+    fn is_class(&self, id: &str) -> bool {
+        self.0.get(id).is_some_and(|scope| scope.class)
+    }
+
+    /// The names from the outer namespace to the node `parent`.
+    fn of(&self, parent: Option<&str>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut next = parent;
+        // The limit stops a loop in a damaged index.
+        for _ in 0..32 {
+            let Some(scope) = next.and_then(|id| self.0.get(id)) else {
+                break;
+            };
+            out.extend(scope.name.rsplit("::").map(str::to_string));
+            next = scope.parent.as_deref();
+        }
+        out.reverse();
+        out
+    }
+}
+
+/// True when two scopes can be the same one. A definition can omit the outer
+/// scope after `using namespace`, but it always gives its class.
+fn same_cpp_scope(a: &[String], b: &[String]) -> bool {
+    a == b || (!a.is_empty() && !b.is_empty() && (a.ends_with(b) || b.ends_with(a)))
+}
+
+/// What each C++ file can see through its `#include` lines (#111).
+///
+/// tokensave joins some calls by the name only: a call to `TArray::Num` of
+/// the engine, which is not in the index, goes to any `Num` of the project.
+/// A true call needs a declaration that the source file can see.
+struct CppIncludes {
+    ids: HashMap<String, usize>,
+    /// The files that each file includes directly.
+    direct: Vec<Vec<usize>>,
+    /// The name and the scope of each node.
+    nodes: HashMap<String, (String, Vec<String>)>,
+    /// The nodes with each name: the file and the scope.
+    declared: HashMap<String, Vec<(usize, Vec<String>)>>,
+    /// The last source file, and the files that it can see.
+    seen: Option<(usize, HashSet<usize>)>,
+}
+
+impl CppIncludes {
+    /// `None` when the index has no `#include` of a C or C++ file. Then there
+    /// is no information to refuse a call.
+    fn load(connection: &Connection) -> Result<Option<Self>, String> {
+        let mut statement =
+            sql(connection.prepare("SELECT file_path, name FROM nodes WHERE kind = 'include'"))?;
+        let rows = sql(statement.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            ))
+        }))?;
+        let mut includes: Vec<(String, String)> = sql(rows.collect())?;
+        includes.retain(|(file, _)| is_cpp(file));
+        if includes.is_empty() {
+            return Ok(None);
+        }
+
+        let mut statement = sql(connection.prepare("SELECT path FROM files"))?;
+        let paths = sql(statement.query_map([], |row| row.get::<_, String>(0)))?;
+        let mut files: Vec<String> = sql(paths.collect())?;
+        files.retain(|path| is_cpp(path));
+        let ids: HashMap<String, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(id, path)| (path.clone(), id))
+            .collect();
+        let file_name = |path: &str| {
+            path.rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+        };
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (id, path) in files.iter().enumerate() {
+            by_name.entry(file_name(path)).or_default().push(id);
+        }
+
+        let mut direct = vec![Vec::new(); files.len()];
+        for (file, include) in &includes {
+            let Some(&from) = ids.get(file) else {
+                continue;
+            };
+            let include = include
+                .trim_matches(|c: char| matches!(c, '"' | '<' | '>') || c.is_whitespace())
+                .replace('\\', "/");
+            if let Some(&to) = ids.get(&relative_to(file, &include)) {
+                direct[from].push(to);
+                continue;
+            }
+            // The include folders are not known: accept each file whose path
+            // ends with the path of the line.
+            let tail = format!(
+                "/{}",
+                include
+                    .split('/')
+                    .filter(|part| !matches!(*part, "" | "." | ".."))
+                    .collect::<Vec<_>>()
+                    .join("/")
+                    .to_ascii_lowercase()
+            );
+            direct[from].extend(
+                by_name
+                    .get(&file_name(&include))
+                    .into_iter()
+                    .flatten()
+                    .filter(|&&id| format!("/{}", files[id].to_ascii_lowercase()).ends_with(&tail)),
+            );
+        }
+
+        let scopes = CppScopes::load(connection)?;
+        let mut nodes = HashMap::new();
+        let mut declared: HashMap<String, Vec<(usize, Vec<String>)>> = HashMap::new();
+        let mut statement = sql(connection.prepare(
+            "SELECT id, name, file_path, parent_id, signature FROM nodes \
+             WHERE kind NOT IN ('file','include')",
+        ))?;
+        let mut rows = sql(statement.query([]))?;
+        while let Some(row) = sql(rows.next())? {
+            let file: String = sql(row.get::<_, Option<String>>(2))?.unwrap_or_default();
+            let Some(&file) = ids.get(&file) else {
+                continue;
+            };
+            let name: String = sql(row.get::<_, Option<String>>(1))?.unwrap_or_default();
+            let parent: Option<String> = sql(row.get(3))?;
+            let signature: Option<String> = sql(row.get(4))?;
+            let mut scope = scopes.of(parent.as_deref());
+            scope.extend(
+                signature
+                    .and_then(|text| cpp_definition_scope(&text, &name))
+                    .unwrap_or_default(),
+            );
+            declared
+                .entry(name.clone())
+                .or_default()
+                .push((file, scope.clone()));
+            nodes.insert(sql(row.get(0))?, (name, scope));
+        }
+        Ok(Some(Self {
+            ids,
+            direct,
+            nodes,
+            declared,
+            seen: None,
+        }))
+    }
+
+    /// True when the source file can see the target: it includes the file of
+    /// the target or a file that declares it, directly or through other files.
+    fn sees(&mut self, source: &str, target: &str, node: &str) -> bool {
+        let (Some(&from), Some(&to)) = (self.ids.get(source), self.ids.get(target)) else {
+            return true;
+        };
+        // The edges come in the order of the source file.
+        if self.seen.as_ref().map(|(file, _)| *file) != Some(from) {
+            let mut seen = HashSet::from([from]);
+            let mut stack = vec![from];
+            while let Some(file) = stack.pop() {
+                for &next in &self.direct[file] {
+                    if seen.insert(next) {
+                        stack.push(next);
+                    }
+                }
+            }
+            self.seen = Some((from, seen));
+        }
+        let Some((_, seen)) = &self.seen else {
+            return true;
+        };
+        if seen.contains(&to) {
+            return true;
+        }
+        let Some((name, scope)) = self.nodes.get(node) else {
+            return false;
+        };
+        self.declared
+            .get(name)
+            .into_iter()
+            .flatten()
+            .any(|(file, declared)| seen.contains(file) && same_cpp_scope(scope, declared))
+    }
+}
+
+/// The path of an `#include` line from the folder of its file.
+fn relative_to(file: &str, include: &str) -> String {
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for part in include.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
 /// The index has two nodes for a C++ member function that has its body out of
 /// the class: the declaration and the definition. The calls go to the
 /// definition only. Join the two (#110):
@@ -766,36 +997,7 @@ fn join_cpp_declarations(
         return Ok(());
     }
 
-    // The classes and namespaces: id, name, parent and kind.
-    let mut statement = sql(connection.prepare(
-        "SELECT id, name, parent_id, kind FROM nodes \
-         WHERE kind IN ('class','struct','union','namespace')",
-    ))?;
-    let rows = sql(statement.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            (
-                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, String>(3)?,
-            ),
-        ))
-    }))?;
-    let scopes: HashMap<String, (String, Option<String>, String)> = sql(rows.collect())?;
-    let scope_of = |parent: Option<&str>| {
-        let mut out: Vec<String> = Vec::new();
-        let mut next = parent;
-        // The limit stops a loop in a damaged index.
-        for _ in 0..32 {
-            let Some((name, parent, _)) = next.and_then(|id| scopes.get(id)) else {
-                break;
-            };
-            out.extend(name.rsplit("::").map(str::to_string));
-            next = parent.as_deref();
-        }
-        out.reverse();
-        out
-    };
+    let scopes = CppScopes::load(connection)?;
 
     let mut definitions: HashMap<String, Vec<Definition>> = HashMap::new();
     let mut statement = sql(connection.prepare(
@@ -815,7 +1017,7 @@ fn join_cpp_declarations(
             continue;
         };
         let parent: Option<String> = sql(row.get(4))?;
-        let mut scope = scope_of(parent.as_deref());
+        let mut scope = scopes.of(parent.as_deref());
         scope.extend(qualifier);
         definitions.entry(name).or_default().push(Definition {
             id: sql(row.get(0))?,
@@ -844,13 +1046,12 @@ fn join_cpp_declarations(
         let in_class = row
             .parent_id
             .as_ref()
-            .and_then(|parent| scopes.get(parent))
-            .is_some_and(|(_, _, kind)| kind != "namespace");
+            .is_some_and(|parent| scopes.is_class(parent));
         if !is_cpp(&row.file) {
             kept.push(row);
             continue;
         }
-        let scope = scope_of(row.parent_id.as_deref());
+        let scope = scopes.of(row.parent_id.as_deref());
         if !in_class {
             let others = sql(
                 same_name.query_map([&row.file, &row.name, &row.id], |other| {
@@ -868,7 +1069,7 @@ fn join_cpp_declarations(
                 let member = signature
                     .as_deref()
                     .is_some_and(|text| cpp_definition_scope(text, &row.name).is_some());
-                if member || scope_of(parent.as_deref()) != scope {
+                if member || scopes.of(parent.as_deref()) != scope {
                     continue;
                 }
                 // The definition comes after its prototype: show only that one.
@@ -880,14 +1081,12 @@ fn join_cpp_declarations(
             }
             continue;
         }
-        // A definition can omit the outer scope after `using namespace`.
         let found: Vec<&Definition> = definitions
             .get(&row.name)
             .into_iter()
             .flatten()
             .filter(|definition| {
-                definition.id != row.id
-                    && (scope.ends_with(&definition.scope) || definition.scope.ends_with(&scope))
+                definition.id != row.id && same_cpp_scope(&scope, &definition.scope)
             })
             .collect();
         let mut live = false;
@@ -1155,12 +1354,13 @@ pub(super) fn analyze_database(
     let mut graph = FileGraph {
         out: vec![Vec::new(); index.len()],
     };
+    let mut includes = CppIncludes::load(&connection)?;
     let mut matrix = vec![vec![0u32; areas.len()]; areas.len()];
     let mut statement = sql(connection.prepare(
-        "SELECT n1.file_path, n2.file_path, n1.start_line, n2.start_line, COUNT(*) FROM edges e \
+        "SELECT n1.file_path, n2.file_path, n1.start_line, n2.start_line, COUNT(*), n2.id FROM edges e \
          JOIN nodes n1 ON e.source = n1.id JOIN nodes n2 ON e.target = n2.id \
          WHERE e.kind IN ('calls','uses') AND n1.file_path != n2.file_path \
-         GROUP BY n1.file_path, n2.file_path, n1.start_line, n2.start_line \
+         GROUP BY n1.file_path, n2.file_path, n1.start_line, n2.start_line, n2.id \
          ORDER BY n1.file_path, n2.file_path",
     ))?;
     let rows = sql(statement.query_map([], |row| {
@@ -1170,10 +1370,11 @@ pub(super) fn analyze_database(
             count(row.get(2)?),
             count(row.get(3)?),
             count(row.get(4)?),
+            row.get::<_, String>(5)?,
         ))
     }))?;
     for row in rows {
-        let (source, target, source_line, target_line, edges) = sql(row)?;
+        let (source, target, source_line, target_line, edges, node) = sql(row)?;
         let (Some(&from), Some(&to)) = (index.get(&source), index.get(&target)) else {
             continue;
         };
@@ -1184,6 +1385,11 @@ pub(super) fn analyze_database(
             || in_test_lines(target_file, target_line)
         {
             continue;
+        }
+        if let Some(includes) = &mut includes {
+            if is_cpp(&source) && is_cpp(&target) && !includes.sees(&source, &target, &node) {
+                continue;
+            }
         }
         if graph.out[from].last() != Some(&to) {
             graph.out[from].push(to);
@@ -1872,6 +2078,102 @@ mod tests {
             ]
         );
         assert_eq!(quality.dead_functions, 7);
+    }
+
+    #[test]
+    fn an_include_path_starts_at_the_folder_of_its_file() {
+        assert_eq!(relative_to("a/b/c.cpp", "d.h"), "a/b/d.h");
+        assert_eq!(relative_to("a/b/c.cpp", "../x/./d.h"), "a/x/d.h");
+        assert_eq!(relative_to("c.cpp", "d.h"), "d.h");
+    }
+
+    /// #111: a call counts only when the source file can see a declaration
+    /// of its target.
+    #[test]
+    fn a_cpp_call_needs_an_include_of_its_target() {
+        const MAP: &str = "Source/Map/Private/Map.cpp";
+        const MAP_H: &str = "Source/Map/Public/Map.h";
+        const ROAD: &str = "Source/Road/Private/RoadDesign.cpp";
+        const ROAD_H: &str = "Source/Road/Public/Road.h";
+        let dir = tempfile::tempdir().unwrap();
+        let connection = index(dir.path());
+        let paths = [MAP, MAP_H, ROAD, ROAD_H];
+        for path in paths {
+            connection
+                .execute("INSERT INTO files VALUES (?1)", [path])
+                .unwrap();
+        }
+        let mut line = 0;
+        let mut node = |id: &str, kind: &str, name: &str, path: &str, parent: &str, text: &str| {
+            line += 1;
+            function(&connection, id, path, line, line, "public", 0, 0);
+            connection
+                .execute(
+                    "UPDATE nodes SET kind = ?1, name = ?2, parent_id = NULLIF(?3, ''), \
+                     signature = ?4 WHERE id = ?5",
+                    [kind, name, parent, text, id],
+                )
+                .unwrap();
+        };
+        node("caller", "function", "Make", MAP, "", "void Make()");
+        // `Draw` is in a file with a different name from its header.
+        node("FRoad", "class", "FRoad", ROAD_H, "", "");
+        node("draw", "method", "Draw", ROAD_H, "FRoad", "void Draw()");
+        node(
+            "draw_body",
+            "function",
+            "Draw",
+            ROAD,
+            "",
+            "void FRoad::Draw()",
+        );
+        // `Num` is only in the source file. The call is for the engine.
+        node("FHeap", "class", "FHeap", ROAD, "", "");
+        node("num", "method", "Num", ROAD, "FHeap", "int32 Num() const");
+        // A class that Map.h declares has the same function name.
+        node("FMap", "class", "FMap", MAP_H, "", "");
+        node(
+            "map_num",
+            "method",
+            "Num",
+            MAP_H,
+            "FMap",
+            "int32 Num() const",
+        );
+        edge(&connection, "calls", "caller", "draw_body");
+        edge(&connection, "calls", "caller", "num");
+
+        let measure = |language: &str| {
+            let mut files: HashMap<String, QualityFile> = paths
+                .iter()
+                .map(|path| ((*path).to_string(), quality_file(true, language)))
+                .collect();
+            for path in [ROAD, ROAD_H] {
+                files.get_mut(path).unwrap().area = Some(1);
+            }
+            let areas = ["map".to_string(), "road".to_string()];
+            let quality = analyze(dir.path(), None, &files, &areas).unwrap().quality;
+            quality.area_matrix.unwrap().counts[0][1]
+        };
+        assert_eq!(measure("C++"), 2, "an index with no include has no filter");
+
+        let mut include = |id: &str, path: &str, name: &str| {
+            node(id, "include", name, path, "", "");
+        };
+        include("engine", MAP, "CoreMinimal.h");
+        assert_eq!(measure("C++"), 0, "Map.cpp does not include the road");
+        include("own", MAP, "Map.h");
+        include("indirect", MAP_H, "../../Road/Public/Road.h");
+        assert_eq!(measure("C++"), 1, "an indirect include shows Draw, not Num");
+        connection
+            .execute("DELETE FROM nodes WHERE id IN ('own', 'indirect')", [])
+            .unwrap();
+        node("direct", "include", "Public/Road.h", MAP, "", "");
+        assert_eq!(
+            measure("C++"),
+            1,
+            "a direct include, from an include folder"
+        );
     }
 
     #[test]
