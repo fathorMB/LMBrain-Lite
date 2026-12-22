@@ -197,6 +197,14 @@ export function sameDataRule(previous: CodeTotals, current: CodeTotals): boolean
   return (previous.data_lines === undefined) === (current.data_lines === undefined);
 }
 
+/** The positions of the first snapshots with a different rule for data files: the line of the code is not comparable there. */
+export function dataRuleChanges(points: CodePoint[]): number[] {
+  return points.flatMap((point, index) => {
+    const before = points[index - 1];
+    return before && !sameDataRule(before.snapshot.totals, point.snapshot.totals) ? [index] : [];
+  });
+}
+
 export interface AreaDelta {
   id: string;
   name: string;

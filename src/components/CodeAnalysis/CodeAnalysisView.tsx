@@ -194,6 +194,8 @@ function Explorer({ points }: { points: CodePoint[] }) {
   // The lines of two snapshots with a different rule for data files are not comparable.
   const ruleChanged = before !== undefined && !sameDataRule(before, totals);
   const lines = ruleChanged ? undefined : before;
+  // A sparkline has no place for a mark: it shows only the snapshots with the same rule.
+  const trend = points.filter((item) => sameDataRule(item.snapshot.totals, totals));
   const dataLines = totals.data_lines ?? 0;
   const since = previous ? `since ${previous.label}` : undefined;
   const quality = detail?.quality ?? null;
@@ -225,8 +227,8 @@ function Explorer({ points }: { points: CodePoint[] }) {
   return (
     <div className="lt-ca">
       <div className="lt-ca-kpis">
-        <KpiTile label="Production code" value={totals.prod_code} format={formatInteger} delta={lines ? totals.prod_code - lines.prod_code : undefined} deltaLabel={since} deltaGood="none" spark={points.map((item) => item.snapshot.totals.prod_code)} hint="lines" />
-        <KpiTile label="Test code" value={totals.test_code} format={formatInteger} delta={lines ? totals.test_code - lines.test_code : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" spark={points.map((item) => item.snapshot.totals.test_code)} hint="lines" />
+        <KpiTile label="Production code" value={totals.prod_code} format={formatInteger} delta={lines ? totals.prod_code - lines.prod_code : undefined} deltaLabel={since} deltaGood="none" spark={trend.map((item) => item.snapshot.totals.prod_code)} hint="lines" />
+        <KpiTile label="Test code" value={totals.test_code} format={formatInteger} delta={lines ? totals.test_code - lines.test_code : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" spark={trend.map((item) => item.snapshot.totals.test_code)} hint="lines" />
         <KpiTile label="Automated tests" value={totals.tests} format={formatInteger} delta={before ? totals.tests - before.tests : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" hint="tests" />
         <KpiTile label="Source files" value={totals.source_files} format={formatInteger} delta={lines ? totals.source_files - lines.source_files : undefined} deltaLabel={since} deltaGood="none" color="var(--violet)" hint="files" />
         {quality && <KpiTile label="Functions" value={quality.functions} format={formatInteger} now={detailLabel} color="var(--violet)" hint={`${formatInteger(quality.cognitive_over_30)} with high complexity`} />}

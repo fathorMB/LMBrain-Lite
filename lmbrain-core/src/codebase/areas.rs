@@ -249,6 +249,9 @@ const DATA_LANGUAGES: &[&str] = &[
     "Rusty Object Notation",
     "Edn",
     "PO File",
+    // JSON files with a different extension.
+    "Unreal Project",
+    "Unreal Plugin",
 ];
 
 /// The compiled configuration.
@@ -617,6 +620,8 @@ mod tests {
             ("package.json", "JSON"),
             ("engine/Cargo.toml", "TOML"),
             ("Config/DefaultEngine.ini", "INI"),
+            ("Game.uproject", "Unreal Project"),
+            ("Plugins/Sea/Sea.uplugin", "Unreal Plugin"),
         ] {
             assert_eq!(default.category(path, language), Category::Data, "{path}");
         }
