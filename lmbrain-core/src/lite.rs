@@ -3666,6 +3666,39 @@ mod tests {
         assert!(after.contains("T-01"));
     }
 
+    /// #113: a gamedev milestone without sensory tasks has no visual review,
+    /// and the operator can still accept it or return it.
+    #[test]
+    fn the_operator_gives_a_verdict_on_a_game_milestone_without_a_review() {
+        let dir = workspace();
+        fs::write(
+            dir.path().join(KIT_DIR).join("PROFILE.json"),
+            r#"{"profile":"gamedev","engine":"custom","focus":[]}"#,
+        )
+        .unwrap();
+        create(&dir, "Save system", &["Save file"]);
+        let set = |status: &str, by: &str| {
+            milestone_set_status(dir.path(), "M-01", status, by, None).unwrap()
+        };
+        set("approved", "operator");
+        set("active", "lead");
+        task_set(dir.path(), "M-01", "T-01", TaskState::Done, None, "lead").unwrap();
+        set("review", "lead");
+        let returned = milestone_set_status_with_notes(
+            dir.path(),
+            "M-01",
+            "active",
+            "operator",
+            None,
+            &["Save on exit".to_string()],
+        )
+        .unwrap();
+        assert_eq!(returned.tasks.last().unwrap().title, "Save on exit");
+        task_set(dir.path(), "M-01", "T-02", TaskState::Done, None, "lead").unwrap();
+        set("review", "lead");
+        assert_eq!(set("done", "operator").status, "done");
+    }
+
     #[test]
     fn log_lines_have_stable_numbers() {
         let dir = workspace();

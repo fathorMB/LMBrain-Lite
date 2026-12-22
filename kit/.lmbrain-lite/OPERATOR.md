@@ -18,6 +18,7 @@ LMBrain Lite is for projects with **one lead agent**. The lead can give the simp
 2. The agent makes a milestone with tasks (status `proposed`) and tells you the ID.
 3. Approve it on the **Roadmap** page. You can also change the priorities there.
 4. The agent does the work. Monitor **Pulse**: the progress bar, the blocked tasks, the last log lines, and the agent note.
+5. When the work is complete, the agent sets the milestone to `review`. Accept it or request changes on the **Roadmap** page. In a gamedev project, a milestone that has a visual review gets your verdict on the **Visual review** page.
 
 To change a task, a priority, or the scope, tell the agent. The app does not edit tasks. When only one actor changes the files, there are no conflicts.
 
@@ -44,7 +45,7 @@ The leads then see each other in `lite_digest`, and Pulse shows a **Peers** card
 ## How to read the status
 
 - **Pulse**: the active milestone, the progress, the blocked tasks, the last log lines, the agent note, and the diagnostics.
-- **Roadmap**: all milestones with their tasks. Approve and change the order here.
+- **Roadmap**: all milestones with their tasks. Approve, change the order, and accept or return a milestone in review here.
 - **Wiki**: `knowledge/`, the milestone files, the skills, and the root documents.
 - **Project Memory**: read-only records about other repositories that the lead examined.
   - Say "remember this repository" to record one.

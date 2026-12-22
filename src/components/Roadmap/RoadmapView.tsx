@@ -7,6 +7,8 @@ import { Icon } from "../Shared/Icon";
 import { Modal } from "../Shared/Modal";
 import { setCodeAnalysisTarget } from "../CodeAnalysis/target";
 import { useCodeHistory } from "../CodeAnalysis/useCodeAnalysis";
+import { setVisualReviewTarget } from "../VisualReview/target";
+import { useMilestoneReviews } from "../VisualReview/useMilestoneReviews";
 import { JourneyLane, MilestoneCard } from "./RoadmapParts";
 import { ROADMAP_STATUSES, journeyOrder, moveId, statusCounts } from "./model";
 import { takeRoadmapTarget } from "./target";
@@ -22,7 +24,10 @@ export function RoadmapView() {
   const codeHeads = useCodeHistory();
   const roadmap = state.roadmap;
   const history = useRoadmapHistory(roadmap);
-  // A link from Pulse opens a milestone and shows one of its tasks.
+  const gamedev = state.currentWorkspace?.profile === "gamedev";
+  const inReview = gamedev ? (roadmap?.milestones ?? []).filter((m) => m.status === "review").map((m) => m.id) : [];
+  const lookReviews = useMilestoneReviews(inReview, roadmap);
+  // A link from Pulse opens a milestone, and can show one of its tasks.
   const [target] = useState(() => takeRoadmapTarget());
   const [open, setOpen] = useState<Set<string>>(() => new Set(target ? [target.milestone] : []));
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,6 +54,14 @@ export function RoadmapView() {
     }, 2400);
     return () => window.clearTimeout(timer);
   }, [focusTask, roadmap]);
+
+  // A link without a task shows the card of the milestone, one time.
+  const focusCard = useRef(target && !target.task ? target.milestone : null);
+  useEffect(() => {
+    if (!focusCard.current || !roadmap) return;
+    document.getElementById(`milestone-${focusCard.current}`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    focusCard.current = null;
+  }, [roadmap]);
 
   useEffect(() => {
     if (!glow) return;
@@ -210,6 +223,11 @@ export function RoadmapView() {
           <div ref={listRef} className="lt-roadmap-list">
             {shown.map((m) => {
               const index = milestones.indexOf(m);
+              // In a gamedev project, the verdict waits for the review records:
+              // the operator examines the captures of a visual review first.
+              const records = lookReviews?.get(m.id);
+              const reviewed = (records?.length ?? 0) > 0;
+              const verdict = m.status === "review" && !reviewed && (!gamedev || records !== undefined);
               return (
                 <MilestoneCard
                   key={m.id}
@@ -235,8 +253,17 @@ export function RoadmapView() {
                     setCodeAnalysisTarget(milestone);
                     navigateTo("code-analysis");
                   }}
-                  onApproveLook={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => void reviewVerdict(m.id, true) : undefined}
-                  onRequestLookChanges={m.status === "review" && state.currentWorkspace?.profile !== "gamedev" ? () => setReviewChanges(m.id) : undefined}
+                  onApproveLook={verdict ? () => void reviewVerdict(m.id, true) : undefined}
+                  onRequestLookChanges={verdict ? () => setReviewChanges(m.id) : undefined}
+                  onOpenLookReview={
+                    m.status === "review" && reviewed
+                      ? () => {
+                          setVisualReviewTarget(m.id);
+                          navigateTo("visual-review");
+                        }
+                      : undefined
+                  }
+                  missingLookReview={gamedev && verdict && m.tasks.some((task) => task.kind && task.state !== "dropped")}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", m.id);

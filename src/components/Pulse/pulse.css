@@ -670,3 +670,22 @@ button.lt-pulse-chip:focus-visible {
   margin: 10px 0 0;
   font-size: 12px;
 }
+
+/* The milestones that wait for the verdict of the operator, one row each (#113). */
+.lt-pulse-review {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-pulse-review li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.lt-pulse-review small {
+  display: block;
+}

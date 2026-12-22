@@ -3,6 +3,8 @@ import { fireEvent, screen } from "@testing-library/react";
 import { VisualReviewCard } from "../components/Pulse/VisualReviewCard";
 import { getVisualReviews } from "../lib/commands";
 import { visualReviewFixture } from "../dev/visualReviewFixture";
+import { takeRoadmapTarget } from "../components/Roadmap/target";
+import { takeVisualReviewTarget } from "../components/VisualReview/target";
 import { renderWithWorkspace } from "../test/testUtils";
 import type { Milestone } from "../types";
 
@@ -40,8 +42,18 @@ describe("Pulse visual review card", () => {
     const { context } = renderCard("gamedev");
     expect(screen.getByText("Waiting for your review")).toBeVisible();
     expect(await screen.findByText(/1 open defect recorded\./)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Open Visual review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Visual review for M-07" }));
     expect(context.navigateTo).toHaveBeenCalledWith("visual-review");
+    expect(takeVisualReviewTarget()).toBe("M-07");
+  });
+
+  it("sends a milestone without a visual review to the Roadmap (#113)", async () => {
+    vi.mocked(getVisualReviews).mockResolvedValue(visualReviewFixture(true));
+    const { context } = renderCard("gamedev");
+    fireEvent.click(await screen.findByRole("button", { name: "Open Roadmap for M-07" }));
+    expect(context.navigateTo).toHaveBeenCalledWith("roadmap");
+    expect(takeRoadmapTarget()).toEqual({ milestone: "M-07", task: null });
+    expect(screen.queryByText(/open defect/)).toBeNull();
   });
 
   it("is absent for standard", () => {

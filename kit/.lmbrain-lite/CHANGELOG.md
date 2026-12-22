@@ -8,6 +8,7 @@ The kit version in `VERSION` always matches the LMBrain Lite app that bundles it
 - The migration replaces `.gitattributes`, and the manual procedure in `UPGRADING.md` lists it. A project on 1.4.0 can be without the merge rules for `LOG.md` and `ROADMAP.md` (#108).
 - `lite_log` takes the stable `key` of the line in `corrects`, not the number `seq`. `mcp/README.md` and `WRITING.md` tell this (#109).
 - The code analysis has the category `data`. `mcp/README.md` gives the data languages, the key `categories.data` and the order of the rules (#112).
+- `OPERATOR.md` tells where you accept a milestone in review or request changes (#113).
 
 ## 1.4.0 — 2026-12-21
 

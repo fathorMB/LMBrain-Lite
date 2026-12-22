@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { VisualReviewView } from "../components/VisualReview/VisualReviewView";
 import { addLookAnnotation, approveLook, getVisualReviews, requestLookChanges } from "../lib/commands";
 import { visualReviewFixture } from "../dev/visualReviewFixture";
+import { setVisualReviewTarget } from "../components/VisualReview/target";
 import { renderWithWorkspace } from "../test/testUtils";
 
 vi.mock("../lib/commands", () => ({
@@ -53,6 +54,25 @@ describe("Visual review", () => {
     expect(screen.getByRole("slider", { name: "Capture and reference split" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Native loupe" }));
     expect(screen.getByAltText("Native resolution capture harbor-front")).toBeVisible();
+  });
+
+  it("opens at the milestone that another page asks for (#113)", async () => {
+    const data = visualReviewFixture();
+    data.reviews.push({ ...data.reviews[0]!, review_id: "VR-20261216-120000", milestone_id: "M-06", critic_verdict: "The structure is correct." });
+    vi.mocked(getVisualReviews).mockResolvedValue(data);
+    setVisualReviewTarget("M-06");
+    renderPage();
+    expect(await screen.findByText("The structure is correct.")).toBeVisible();
+    expect(screen.getByLabelText("Milestone")).toHaveValue("M-06");
+  });
+
+  it("does not open at a milestone in review that has no record (#113)", async () => {
+    const data = visualReviewFixture();
+    data.milestones.unshift({ ...data.milestones[0]!, id: "M-01", title: "Save system" });
+    vi.mocked(getVisualReviews).mockResolvedValue(data);
+    renderPage();
+    expect(await screen.findByLabelText("Milestone")).toHaveValue("M-07");
+    expect(screen.queryByText("No visual reviews yet")).toBeNull();
   });
 
   it("saves a pin with its note", async () => {

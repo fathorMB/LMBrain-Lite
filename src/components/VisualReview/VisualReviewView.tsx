@@ -5,6 +5,7 @@ import type { LookReview, VisualReviewData } from "../../types";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import { ChipFilter, EmptyState, Skeleton } from "../Viz";
 import { Icon } from "../Shared/Icon";
+import { takeVisualReviewTarget } from "./target";
 import "./visualReview.css";
 
 type CompareMode = "side" | "slider" | "loupe";
@@ -29,12 +30,18 @@ function previousApprovedPath(data: VisualReviewData, milestoneId: string, shotI
   return candidate?.[1]?.[shotId] ?? null;
 }
 
+/** The milestone that the page opens first: one in review that has a record, then the newest record (#113). */
+function firstMilestone(data: VisualReviewData): string {
+  const recorded = new Set(data.reviews.map((review) => review.milestone_id));
+  return data.milestones.find((item) => item.status === "review" && recorded.has(item.id))?.id ?? data.reviews[0]?.milestone_id ?? "";
+}
+
 export function VisualReviewView() {
   const { state, showToast, refreshWorkspaceData } = useWorkspace();
   const [reviews, setReviews] = useState<LookReview[] | null>(null);
   const [milestones, setMilestones] = useState<VisualReviewData["milestones"]>([]);
   const [approved, setApproved] = useState<VisualReviewData["approved"]>({});
-  const [milestoneId, setMilestoneId] = useState("");
+  const [milestoneId, setMilestoneId] = useState(() => takeVisualReviewTarget() ?? "");
   const [reviewId, setReviewId] = useState("");
   const [shotId, setShotId] = useState("");
   const [mode, setMode] = useState<CompareMode>("side");
@@ -53,7 +60,7 @@ export function VisualReviewView() {
       setMilestones(data.milestones);
       setApproved(data.approved);
       setError(null);
-      setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+      setMilestoneId((current) => current || firstMilestone(data));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setReviews([]);
@@ -70,7 +77,7 @@ export function VisualReviewView() {
         setMilestones(data.milestones);
         setApproved(data.approved);
         setError(null);
-        setMilestoneId((current) => current || data.milestones.find((item) => item.status === "review")?.id || data.reviews[0]?.milestone_id || "");
+        setMilestoneId((current) => current || firstMilestone(data));
       })
       .catch((reason: unknown) => {
         if (!alive) return;
@@ -179,7 +186,7 @@ export function VisualReviewView() {
       </div>
 
       {error ? <div className="lt-critbox" role="alert">{error}</div> : reviews === null ? <Skeleton variant="block" height={340} label="Loading visual reviews" /> : !review || !shot ? (
-        <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here." />
+        <EmptyState illustration={<Icon name="visibility" size={30} />} title="No visual reviews yet" hint="The lead records a review with lite_look_review. Its captures, references and critic record appear here. Give the verdict of a milestone without a visual review on the Roadmap." />
       ) : (
         <>
           <section className="lt-vr-stage" aria-label={`Capture ${shot.id}`}>
