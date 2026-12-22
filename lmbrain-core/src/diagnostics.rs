@@ -140,6 +140,17 @@ pub fn build_diagnostics(root: &Path) -> Vec<Diagnostic> {
             DiagnosticFixability::GovernedMutation,
         ));
     }
+    for path in crate::look_review::read_review_files(root).1 {
+        out.push(diagnostic(
+            "look-review-unreadable",
+            DiagnosticSeverity::Warning,
+            None,
+            Some(path.clone()),
+            format!("The visual review {path} cannot be read. The app does not show it."),
+            "Correct the JSON of the file, for example after a merge conflict, or restore it from git.",
+            DiagnosticFixability::Manual,
+        ));
+    }
     if lite::roadmap_is_stale(root) {
         out.push(diagnostic(
             "roadmap-stale",

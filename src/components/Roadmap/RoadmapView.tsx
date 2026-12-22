@@ -225,7 +225,7 @@ export function RoadmapView() {
               const index = milestones.indexOf(m);
               // In a gamedev project, the verdict waits for the review records:
               // the operator examines the captures of a visual review first.
-              const records = lookReviews?.get(m.id);
+              const records = lookReviews?.byMilestone.get(m.id);
               const reviewed = (records?.length ?? 0) > 0;
               const verdict = m.status === "review" && !reviewed && (!gamedev || records !== undefined);
               return (
@@ -263,7 +263,11 @@ export function RoadmapView() {
                         }
                       : undefined
                   }
-                  missingLookReview={gamedev && verdict && m.tasks.some((task) => task.kind && task.state !== "dropped")}
+                  lookReviewNote={
+                    gamedev && verdict && m.tasks.some((task) => task.kind && task.state !== "dropped")
+                      ? (lookReviews?.problem ?? "A look, feel or audio task has no recorded review.")
+                      : undefined
+                  }
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", m.id);

@@ -55,7 +55,7 @@ The Look board page shows the visual source of truth of the project. It has four
 - `look/ART-DIRECTION.md`: write one `## ` heading for each part. Under `## Palette`, write each colour as `#rrggbb` on its own line, for example `- Roof clay #c27658: roof tiles`. The page shows a swatch for each colour.
 - `look/references/references.json`: record each reference picture. Use the format in the next example.
 - `look/approved/M-NN/`: the page shows the approved versions of each shot in order. The operator can compare two versions.
-- `look/checklist.md`: write one list item for each defect class. Under `## Project classes`, write the source after each new class, for example `- Thin tree crowns. Source: M-12.`
+- `look/checklist.md`: write one list item for each defect class. Under `## Project classes`, write the kind and the source after each new class, for example `- Thin tree crowns (look). Source: M-12.`
 
 ```json
 {

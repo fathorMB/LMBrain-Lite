@@ -35,7 +35,9 @@ The migration to 1.4.0 did not replace `.gitattributes`. Thus a project that you
 - If you changed `.lmbrain-lite/.gitattributes`, the preview shows a local change. Use the migration prompt, and keep the two merge rules.
 - If you work with two computers, commit and push the new file. Then pull it on the other computer.
 
-In a gamedev project, the review checklist now has one section for each kind of task: look, feel and audio. The project owns `look/checklist.md`, thus the migration does not change it. Do these steps by hand:
+`lite_log` now takes the `key` of a line in `corrects`, not the number `seq`. A number writes nothing, and the error gives the key. If a project skill or a note tells to use `seq`, change it.
+
+In a gamedev project, the review checklist now has one section for each kind of task: look, feel and audio. The project owns `look/checklist.md`, thus the migration does not change it. Do these steps by hand. The paths start at `.lmbrain-lite/`:
 
 1. Copy the sections *Feel classes* and *Audio classes* from `profiles/gamedev/overlay/look/checklist.md` into `look/checklist.md`.
 2. Change the title *General classes* to *Look classes*. Copy the first paragraph of the new file also.
@@ -48,6 +50,8 @@ The code analysis now counts data files, for example JSON, YAML and TOML, separa
 - If you excluded data files in `codebase/areas.json` only to correct the code figures, you can remove these patterns.
 - If a data file is a part of the product code, add its pattern to `categories.prod`.
 - The app does not compare the lines of an old snapshot with the lines of a new one. A snapshot that has only lines gets the new rule with `rebuild_history: true`.
+
+In a project with C or C++ code, the next snapshot can also show a different health score. The list of dead functions and the references between areas can change too. A declaration and its definition are now one function, and a call counts only when the source file includes a declaration of its target.
 
 ## Upgrade to 1.4.0
 

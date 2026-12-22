@@ -180,6 +180,19 @@ pub(crate) fn read_reviews(root: &Path) -> Vec<LookReview> {
     reviews
 }
 
+/// The files that the Visual review page can show: pictures, sounds, videos.
+/// The `lmbrain-look` protocol of the app has a type for each one (#114).
+pub const LOOK_MEDIA_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "wav", "mp3", "ogg", "oga", "opus", "flac", "m4a",
+    "mp4", "m4v", "webm",
+];
+
+pub(crate) fn is_look_media(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| LOOK_MEDIA_EXTENSIONS.contains(&value.to_ascii_lowercase().as_str()))
+}
+
 pub(crate) fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())

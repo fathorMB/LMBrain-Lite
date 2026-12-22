@@ -92,6 +92,31 @@ describe("Visual review", () => {
     await waitFor(() => expect(addLookAnnotation).toHaveBeenCalledWith("VR-20261216-120000", "harbor-waves", 500, 500, "Too loud at 0:01"));
   });
 
+  it("plays a video, and shows an earlier picture of the same shot as a picture", async () => {
+    const data = visualReviewFixture();
+    const video = data.reviews.find((review) => review.task_id === "T-04")!;
+    data.reviews.push({ ...video, review_id: "VR-20261214-120000", created: "2026-12-14T12:00:00+01:00", shots: [{ ...video.shots[0]!, path: ".lmbrain-lite/look/captures/M-07/boat.png" }] });
+    vi.mocked(getVisualReviews).mockResolvedValue(data);
+    renderPage();
+    await screen.findByText("One visual defect needs an operator decision.");
+    const select = (id: string) => fireEvent.change(screen.getByLabelText("Review"), { target: { value: id } });
+    select("VR-20261215-120000");
+    expect(screen.getByLabelText("Current video harbor-boat").tagName).toBe("VIDEO");
+    expect(screen.getByRole("button", { name: "Add a note" })).toBeVisible();
+    expect(screen.getByAltText("Previous capture harbor-boat").tagName).toBe("IMG");
+    expect(screen.getByAltText("Reference for harbor-boat").tagName).toBe("IMG");
+  });
+
+  it("shows an earlier video beside a picture, and names a file that it cannot show", async () => {
+    const data = visualReviewFixture();
+    data.reviews[1]!.shots[0]!.path = ".lmbrain-lite/look/captures/M-07/harbor.mp4";
+    vi.mocked(getVisualReviews).mockResolvedValue(data);
+    renderPage();
+    expect((await screen.findByLabelText("Previous video harbor-front")).tagName).toBe("VIDEO");
+    fireEvent.error(screen.getByAltText("Reference for harbor-front"));
+    expect(screen.getByText("The app cannot show .lmbrain-lite/look/references/harbor-reference.svg.")).toBeVisible();
+  });
+
   it("knows the pictures, the sounds and the videos by their extension", () => {
     expect(["a.png", "a.svg", "b.WAV", "b.ogg", "c.mp4", "c.webm"].map(lookMediaType)).toEqual(["image", "image", "sound", "sound", "video", "video"]);
   });

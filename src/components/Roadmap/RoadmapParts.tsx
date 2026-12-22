@@ -109,8 +109,8 @@ export interface MilestoneCardProps {
   onRequestLookChanges?: () => void;
   /** Gamedev: the milestone has a visual review, and that page takes the verdict. */
   onOpenLookReview?: () => void;
-  /** Gamedev: the milestone has look, feel or audio tasks, but no review record. */
-  missingLookReview?: boolean;
+  /** Gamedev: why a milestone with look, feel or audio tasks shows no visual review. */
+  lookReviewNote?: string;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
@@ -164,7 +164,7 @@ export function MilestoneCard(props: MilestoneCardProps) {
         </button>
         <Pill kind={m.status}>{m.status}</Pill>
         {m.status === "waiting" && m.waiting_reason && <span className="lt-flow-reason">{m.waiting_reason}</span>}
-        {props.missingLookReview && <span className="lt-flow-reason">A look, feel or audio task has no recorded review.</span>}
+        {props.lookReviewNote && <span className="lt-flow-reason">{props.lookReviewNote}</span>}
         {m.malformed && <Pill kind="crit">malformed</Pill>}
 
         <div className="lt-mscard-progress">

@@ -2,6 +2,7 @@ import type { VisualReviewData } from "../types";
 
 export function visualReviewFixture(empty = false): VisualReviewData {
   return {
+    unreadable: [],
     milestones: empty ? [] : [
       { id: "M-07", title: "Harbor look", status: "review", priority: 7, total: 2, done: 2, blocked: 0, progress: 1 },
       { id: "M-06", title: "Harbor structure", status: "done", priority: 6, total: 1, done: 1, blocked: 0, progress: 1 },
@@ -42,6 +43,16 @@ export function visualReviewFixture(empty = false): VisualReviewData {
         motion: "operator must judge", not_verified: ["The critic cannot hear the sound"],
         critic_verdict: "The waveform has no clipping.", created: "2026-12-16T12:00:00+01:00",
         path: ".lmbrain-lite/look/reviews/VR-20261216-120000.json", annotations: [],
+      },
+      {
+        // A feel task: a video, with a picture as its reference (#114).
+        review_id: "VR-20261215-120000", milestone_id: "M-07", task_id: "T-04",
+        shots: [{ id: "harbor-boat", path: ".lmbrain-lite/look/captures/M-07/harbor-boat.webm", reference: ".lmbrain-lite/look/references/harbor-reference.svg" }],
+        references: [".lmbrain-lite/look/references/harbor-reference.svg"],
+        checklist: { "delay between the input and the reaction": "operator must judge" }, defects: [],
+        motion: "operator must judge", not_verified: ["The delay of the rudder"],
+        critic_verdict: "The boat stops in the frames.", created: "2026-12-15T12:00:00+01:00",
+        path: ".lmbrain-lite/look/reviews/VR-20261215-120000.json", annotations: [],
       },
     ],
   };

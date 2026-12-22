@@ -20,7 +20,7 @@ Read `.lmbrain-lite/AGENT.md`, `.lmbrain-lite/WRITING.md` and `.lmbrain-lite/pro
 10. Read the labs and test scenes. Record their purpose and launch commands in `.lmbrain-lite/scenes.md`.
 11. Read the performance values in custom metrics and tasks. Record their source and limits in `.lmbrain-lite/budgets.json`.
 12. Read the private agent memory of this project if the host exposes it. Do not read the memory of another project.
-13. Convert game rules from that memory into project skills and classes in `.lmbrain-lite/look/checklist.md`.
+13. Convert game rules from that memory into project skills and classes in `.lmbrain-lite/look/checklist.md`. Write the kind after each class: look, feel or audio.
 14. Keep the source of each rule. Do not invent a rule when no source supports it.
 15. Do not create a milestone or task without a source. Ask the operator before you propose new work.
 16. Give the operator a report of converted material, missing material and material that you did not convert.

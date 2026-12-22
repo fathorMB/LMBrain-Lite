@@ -120,7 +120,11 @@ export type VisualReviewData = { reviews: Array<LookReview>, milestones: Array<M
 /**
  * Approved capture paths by milestone and shot id.
  */
-approved: { [key in string]?: { [key in string]?: string } }, };
+approved: { [key in string]?: { [key in string]?: string } },
+/**
+ * The review files that cannot be read.
+ */
+unreadable: Array<string>, };
 
 export type LookSection = { title: string,
 /**

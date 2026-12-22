@@ -179,7 +179,7 @@ The snapshot applies exclusions before it assigns a category. The first matching
 3. An explicit `data` pattern.
 4. A `docs` pattern, document language or document directory.
 5. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
-6. A data language: JSON, YAML, TOML, INI, XML, RESX, RON, EDN or PO.
+6. A data language: JSON (also `.uproject` and `.uplugin`), YAML, TOML, INI, XML, RESX, RON, EDN or PO.
 7. A test pattern or test path.
 8. `prod` by default.
 

@@ -143,9 +143,22 @@ describe("Roadmap (#40)", () => {
     });
 
     it("keeps the actions when the reviews cannot be read", async () => {
-      mocked.getVisualReviews.mockRejectedValue(new Error("invalid look review"));
-      renderGame(milestone("M-06", "review", 6, [["T-01", "done"]]));
+      mocked.getVisualReviews.mockRejectedValue(new Error("no access"));
+      const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+      review.tasks[0]!.kind = "look";
+      renderGame(review);
       expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
+      expect(screen.getByText("The review records cannot be read: no access")).toBeVisible();
+      expect(screen.queryByText(missing)).toBeNull();
+    });
+
+    it("names an unreadable record in place of a missing review", async () => {
+      mocked.getVisualReviews.mockResolvedValue({ ...visualReviewFixture(true), unreadable: ["look/reviews/VR-bad.json"] });
+      const review = milestone("M-06", "review", 6, [["T-01", "done"]]);
+      review.tasks[0]!.kind = "look";
+      renderGame(review);
+      expect(await screen.findByText("A review record cannot be read: look/reviews/VR-bad.json")).toBeVisible();
+      expect(screen.queryByText(missing)).toBeNull();
     });
   });
 

@@ -22,7 +22,7 @@ export function VisualReviewCard() {
       <Eyebrow>Waiting for your review</Eyebrow>
       <ul className="lt-pulse-review">
         {waiting.map((milestone) => {
-          const records = reviews?.get(milestone.id) ?? [];
+          const records = reviews?.byMilestone.get(milestone.id) ?? [];
           const defects = records.reduce((sum, review) => sum + review.defects.length, 0);
           return (
             <li key={milestone.id}>

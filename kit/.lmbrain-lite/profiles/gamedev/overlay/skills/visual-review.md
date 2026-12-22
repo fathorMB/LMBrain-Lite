@@ -22,7 +22,7 @@ The kind of the task gives the evidence and the section of `look/checklist.md`:
 | `feel` | A video of the action in the game, with the input and the reaction. | Required | Feel classes |
 | `audio` | A sound file, or a video when the timing with the picture is important. A picture is not necessary. | Optional | Audio classes |
 
-The Visual review page plays `.wav`, `.mp3`, `.ogg`, `.opus`, `.flac`, `.m4a`, `.mp4` and `.webm` files. The files must be in `look/`.
+The Visual review page plays `.wav`, `.mp3`, `.ogg`, `.opus`, `.flac`, `.m4a`, `.mp4` and `.webm` files. The files must be in `look/`. `lite_look_review` refuses a different format, for example `.mov`: convert the file first.
 
 ## 1. Capture fresh evidence
 

@@ -177,6 +177,15 @@ mod tests {
         }
     }
 
+    /// `lite_look_review` accepts these formats, so the app must serve them.
+    #[test]
+    fn each_accepted_format_has_a_type() {
+        for extension in lmbrain_core::look_board::LOOK_MEDIA_EXTENSIONS {
+            let path = format!("file.{extension}");
+            assert!(mime_type(Path::new(&path)).is_some(), "{extension}");
+        }
+    }
+
     #[test]
     fn a_long_part_has_a_limit() {
         assert_eq!(

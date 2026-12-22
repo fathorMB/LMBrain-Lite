@@ -73,6 +73,15 @@
   line-height: 0;
 }
 .lt-vr-stage--sound { min-height: 0; }
+/* A file beside a caption or a note button: a full height would push them out. */
+.lt-vr-grid figure > .lt-vr-image { height: auto; }
+.lt-vr-missing {
+  display: block;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .lt-vr-sound {
   display: block;
   width: 100%;

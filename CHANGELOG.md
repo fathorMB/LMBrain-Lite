@@ -12,6 +12,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 - **Data files.** The code analysis counts JSON, YAML, TOML, INI, XML and other data files as data, not as production or test code. The page shows their lines apart from the code. It does not compare the lines of two snapshots when only one of them has the new rule (#112).
 - **Verdict in a gamedev project.** The Roadmap shows **Accept** and **Request changes** for a milestone in review that has no visual review. A milestone with a visual review has **Open Visual review**, which opens that milestone. Pulse gives the correct link for each milestone that waits for you (#113).
 - **Audio and feel reviews.** `lite_look_review` accepts an audio task with a sound file or a video, without a picture and without a reference. The Visual review page plays sounds and videos, and takes notes about them. The gamedev checklist has classes for look, feel and audio (#114).
+- **Review records.** One review file that cannot be read no longer hides the other reviews. A diagnostic names the file.
 - **Low windows.** The page list of the sidebar scrolls when the window is too low for it. Before, a gamedev project cut the bottom of each page.
 
 ## 1.4.0 — 2026-12-21

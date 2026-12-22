@@ -11,7 +11,10 @@ import "./visualReview.css";
 type CompareMode = "side" | "slider" | "loupe";
 
 function Picture({ path, alt, className = "" }: { path: string; alt: string; className?: string }) {
-  return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} />;
+  const [failed, setFailed] = useState<string | null>(null);
+  // An old record can name a file that is gone, in a different folder or in a different format.
+  if (failed === path) return <span className="lt-vr-missing">The app cannot show {path}.</span>;
+  return <img className={`lt-vr-image ${className}`} src={lookImageUrl(path)} alt={alt} draggable={false} onError={() => setFailed(path)} />;
 }
 
 /** A picture, or a player for a sound or a video (#114). The files have no captions: the critic record is their text. */
@@ -28,7 +31,14 @@ function Evidence({ path, alt }: { path: string; alt: string }) {
   );
 }
 
-function previousApprovedPath(data: VisualReviewData, milestoneId: string, shotId: string): string | null {
+const CAPTION_NOUN = { image: "capture", sound: "sound", video: "video" } as const;
+
+/** The word for a file in its caption. One shot can change from a video to a picture. */
+function noun(path: string): string {
+  return CAPTION_NOUN[lookMediaType(path)];
+}
+
+function previousApprovedPath(data: Pick<VisualReviewData, "milestones" | "approved">, milestoneId: string, shotId: string): string | null {
   const current = data.milestones.find((item) => item.id === milestoneId);
   if (!current) return null;
   const candidate = Object.entries(data.approved)
@@ -111,7 +121,7 @@ export function VisualReviewView() {
   const previous = review && shot
     ? (reviews ?? []).find((item) => item.milestone_id === review.milestone_id && item.created < review.created && item.shots.some((candidate) => candidate.id === shot.id))?.shots.find((candidate) => candidate.id === shot.id)?.path ?? null
     : null;
-  const approvedPath = milestoneId && shot ? previousApprovedPath({ reviews: reviews ?? [], milestones, approved }, milestoneId, shot.id) : null;
+  const approvedPath = milestoneId && shot ? previousApprovedPath({ milestones, approved }, milestoneId, shot.id) : null;
   const media = shot ? lookMediaType(shot.path) : "image";
   // The slider lays one picture on the other: a reference of a different type cannot be there.
   const referencePicture = reference && lookMediaType(reference) === "image" ? reference : null;
@@ -217,15 +227,15 @@ export function VisualReviewView() {
                   </button>
                 </figure>
                 {reference && <figure><figcaption>Reference</figcaption><Evidence path={reference} alt={`Reference for ${shot.id}`} /></figure>}
-                {previous && <figure><figcaption>Previous {media}</figcaption><Evidence path={previous} alt={`Previous ${media} ${shot.id}`} /></figure>}
-                {approvedPath && <figure><figcaption>Approved {media}</figcaption><Evidence path={approvedPath} alt={`Approved ${media} ${shot.id}`} /></figure>}
+                {previous && <figure><figcaption>Previous {noun(previous)}</figcaption><Evidence path={previous} alt={`Previous ${noun(previous)} ${shot.id}`} /></figure>}
+                {approvedPath && <figure><figcaption>Approved {noun(approvedPath)}</figcaption><Evidence path={approvedPath} alt={`Approved ${noun(approvedPath)} ${shot.id}`} /></figure>}
               </div>
             ) : mode === "side" ? (
               <div className="lt-vr-grid">
                 <figure><figcaption>Current capture</figcaption><CaptureWithPins path={shot.path} alt={`Current capture ${shot.id}`} annotations={annotations} onPin={pin} draft={draft} /></figure>
                 <figure><figcaption>Reference</figcaption>{reference ? <Evidence path={reference} alt={`Reference for ${shot.id}`} /> : <span>No reference</span>}</figure>
-                <figure><figcaption>Previous capture</figcaption>{previous ? <Picture path={previous} alt={`Previous capture ${shot.id}`} /> : <span>No previous capture</span>}</figure>
-                <figure><figcaption>Approved look</figcaption>{approvedPath ? <Picture path={approvedPath} alt={`Approved look ${shot.id}`} /> : <span>No approved capture</span>}</figure>
+                <figure><figcaption>Previous {previous ? noun(previous) : "capture"}</figcaption>{previous ? <Evidence path={previous} alt={`Previous ${noun(previous)} ${shot.id}`} /> : <span>No previous capture</span>}</figure>
+                <figure><figcaption>Approved look</figcaption>{approvedPath ? <Evidence path={approvedPath} alt={`Approved look ${shot.id}`} /> : <span>No approved capture</span>}</figure>
               </div>
             ) : mode === "slider" ? (
               <div className="lt-vr-slider">
