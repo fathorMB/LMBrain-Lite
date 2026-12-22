@@ -213,6 +213,37 @@ fn production_override_counts_game_scripts_and_respects_exclusions() {
         .any(|row| row.category == "tooling" && row.files == 1 && row.code == 1));
 }
 
+/// #112: reference data in a test folder is not test code.
+#[test]
+fn a_data_file_adds_no_code_to_a_snapshot() {
+    let dir = workspace();
+    let root = dir.path();
+    code_snapshot(root, None, "lead").unwrap();
+    let before = read_code_snapshot(root, None).unwrap().unwrap().totals;
+    put(
+        root,
+        "engine/Tests/city.json",
+        "{\n  \"a\": 1,\n\n  \"b\": 2\n}\n",
+    );
+    code_snapshot(root, None, "lead").unwrap();
+    let after = read_code_snapshot(root, None).unwrap().unwrap();
+    assert_eq!(
+        after.totals,
+        CodeTotals {
+            data_lines: before.data_lines.map(|lines| lines + 4),
+            ..before
+        }
+    );
+    assert!(after
+        .languages
+        .iter()
+        .any(|row| row.language == "JSON" && row.category == "data" && row.files == 2));
+
+    // A snapshot from before 1.4.1 has no data total.
+    let old: CodeTotals = serde_json::from_str(r#"{"prod_code":5}"#).unwrap();
+    assert_eq!(old.data_lines, None);
+}
+
 #[test]
 fn an_unreal_snapshot_says_that_it_does_not_read_blueprint_assets() {
     let dir = workspace();
@@ -248,11 +279,8 @@ fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
 
     let outcome = code_snapshot(root, None, "lead").unwrap();
     assert_eq!(outcome.paths, vec![CURRENT_SNAPSHOT_PATH.to_string()]);
-    assert_eq!(
-        outcome.unmapped,
-        vec!["app/src/main.ts".to_string(), "package.json".to_string()]
-    );
-    assert_eq!(outcome.unmapped_count, 2);
+    assert_eq!(outcome.unmapped, vec!["app/src/main.ts".to_string()]);
+    assert_eq!(outcome.unmapped_count, 1);
     assert!(outcome.quality_missing.is_some());
 
     let snapshot = read_code_snapshot(root, None).unwrap().unwrap();
@@ -261,13 +289,18 @@ fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
     assert!(snapshot.quality.is_none());
     assert!(snapshot.git.is_none() && snapshot.commit.is_none());
     let totals = &snapshot.totals;
-    assert_eq!(totals.prod_code, 3 + 2 + 1);
+    assert_eq!(totals.prod_code, 3 + 2);
     assert_eq!(totals.test_code, 8 + 4);
     assert_eq!(totals.tests, 1 + 2);
-    assert_eq!(totals.source_files, 4);
+    assert_eq!(totals.source_files, 3);
     assert_eq!(totals.comment_lines, 1);
     assert_eq!(totals.tooling_code, 1);
     assert_eq!(totals.docs_lines, 2);
+    assert_eq!(totals.data_lines, Some(1), "package.json");
+    assert!(snapshot
+        .files
+        .iter()
+        .all(|file| file.path != "package.json"));
 
     let ids: Vec<&str> = snapshot.areas.iter().map(|area| area.id.as_str()).collect();
     assert_eq!(ids, vec!["engine", "tools", UNMAPPED_AREA]);
@@ -302,7 +335,7 @@ fn a_snapshot_counts_lines_tests_areas_and_dependencies() {
         .all(|file| !file.path.starts_with(".lmbrain-lite/")));
     let log = fs::read_to_string(root.join(".lmbrain-lite/LOG.md")).unwrap();
     assert!(
-        log.contains("| code-snapshot | Code snapshot: 6 production lines"),
+        log.contains("| code-snapshot | Code snapshot: 5 production lines"),
         "{log}"
     );
 }
@@ -503,8 +536,10 @@ fn the_history_comes_from_the_commit_lines_of_the_log() {
     let old = read_code_snapshot(root, Some(&first)).unwrap().unwrap();
     let new = read_code_snapshot(root, Some(&second)).unwrap().unwrap();
     assert_eq!(old.detail, DETAIL_LINES);
-    assert_eq!(old.totals.prod_code, 6);
-    assert_eq!(new.totals.prod_code, 8);
+    // `package.json` is a data file (#112).
+    assert_eq!(old.totals.prod_code, 5);
+    assert_eq!(new.totals.prod_code, 7);
+    assert_eq!(old.totals.data_lines, Some(1));
     assert_eq!(new.commit.as_deref(), Some(two.as_str()));
     assert!(old.git.is_none() && old.dependencies.is_empty());
     assert_eq!(old.totals.tests, 3);
@@ -513,13 +548,13 @@ fn the_history_comes_from_the_commit_lines_of_the_log() {
     code_snapshot(root, Some(&third), "lead").unwrap();
     let full = read_code_snapshot(root, Some(&third)).unwrap().unwrap();
     assert!(full.git.as_ref().is_some_and(|git| git.commits == 2));
-    assert_eq!(full.unmapped_count, 2);
+    assert_eq!(full.unmapped_count, 1);
     put(
         root,
         AREAS_PATH,
         &AREAS.replace(
             r#""patterns": ["pkg/**"]"#,
-            r#""patterns": ["pkg/**", "app/**", "package.json"]"#,
+            r#""patterns": ["pkg/**", "app/**"]"#,
         ),
     );
     let codes: Vec<String> = codebase_diagnostics(root)

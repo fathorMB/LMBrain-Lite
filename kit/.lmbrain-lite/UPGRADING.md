@@ -35,6 +35,12 @@ The migration to 1.4.0 did not replace `.gitattributes`. Thus a project that you
 - If you changed `.lmbrain-lite/.gitattributes`, the preview shows a local change. Use the migration prompt, and keep the two merge rules.
 - If you work with two computers, commit and push the new file. Then pull it on the other computer.
 
+The code analysis now counts data files, for example JSON, YAML and TOML, separately from the code. The production code, the test code and the source files can thus decrease in the next snapshot.
+
+- If you excluded data files in `codebase/areas.json` only to correct the code figures, you can remove these patterns.
+- If a data file is a part of the product code, add its pattern to `categories.prod`.
+- The app does not compare the lines of an old snapshot with the lines of a new one. A snapshot that has only lines gets the new rule with `rebuild_history: true`.
+
 ## Upgrade to 1.4.0
 
 The migration replaces `AGENT.md`, `mcp/README.md`, `.gitattributes` and the unchanged kit skills. Nothing in the project state changes.

@@ -150,7 +150,7 @@ The sidecar runs `tokensave sync` before it makes a milestone snapshot. If the s
 
 A snapshot counts the files that git tracks and the new files that git does not ignore. It has these parts:
 
-- **Lines.** The code, comment and blank lines for each language, from the `tokei` counter. Each file has one category: `prod`, `test`, `spike`, `tooling` or `docs`. The inline test modules of a Rust file count as test code.
+- **Lines.** The code, comment and blank lines for each language, from the `tokei` counter. Each file has one category: `prod`, `test`, `spike`, `tooling`, `docs` or `data`. Data files, for example JSON, are not code: `data_lines` gives their lines, and they are not in the files or the areas. The inline test modules of a Rust file count as test code.
 - **Tests.** The number of test cases, from patterns for Rust, TypeScript and JavaScript, Python, C#, Go and Java.
 - **Git.** The commits for each file, the first and the last commit, and the file pairs that change in the same commits.
 - **Quality.** The complexity of the functions, the health, the dead code and the references between areas. The sidecar reads them from the tokensave index. Without an index, the snapshot has no quality section and `quality_missing` gives the reason. The fields `db_modified` and `tree_modified` give the available times. The field `quality_stale` gives the reason why the quality data can be old.
@@ -164,7 +164,7 @@ The keys of `areas.json`:
 | Key | Function |
 | --- | --- |
 | `areas` | The product areas. Each area has `id`, `name`, `description` and `patterns`. The first area with a pattern that matches gets the file. |
-| `categories` | Patterns for `prod`, `spike`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
+| `categories` | Patterns for `prod`, `spike`, `data`, `tooling` and `docs`. `prod` overrides category rules; the others add to them. |
 | `test_patterns` | More patterns for test files. |
 | `test_counters` | More test counters. Each counter has a `glob` and a regular expression `pattern` for one line. |
 | `exclude` | The files that the snapshot does not count. |
@@ -176,10 +176,12 @@ The snapshot applies exclusions before it assigns a category. The first matching
 
 1. An explicit `prod` pattern.
 2. An explicit `spike` pattern.
-3. A `docs` pattern, document language or document directory.
-4. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
-5. A test pattern or test path.
-6. `prod` by default.
+3. An explicit `data` pattern.
+4. A `docs` pattern, document language or document directory.
+5. A `tooling` pattern, automation language or tooling directory such as `scripts` or `tools`.
+6. A data language: JSON, YAML, TOML, INI, XML, RESX, RON, EDN or PO.
+7. A test pattern or test path.
+8. `prod` by default.
 
 The first matching area pattern gives the area, independently of the category. This map counts game scripts as production. The separate `scripts/` directory keeps its default tooling classification.
 

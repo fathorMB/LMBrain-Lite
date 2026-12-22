@@ -440,7 +440,11 @@ peering: PeeringDigest, };
 
 export type CodeAreaDef = { id: string, name: string, description: string, patterns: Array<string>, };
 
-export type CodeCategoryPatterns = { prod?: Array<string>, spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
+export type CodeCategoryPatterns = { prod?: Array<string>,
+/**
+ * Data files that the language does not show (#112).
+ */
+data?: Array<string>, spike: Array<string>, tooling: Array<string>, docs: Array<string>, };
 
 export type CodeTestCounter = { glob: string, pattern: string, };
 
@@ -479,11 +483,16 @@ docs_lines: number,
 /**
  * The production and test files.
  */
-source_files: number, tests: number, };
+source_files: number, tests: number,
+/**
+ * Lines of the data files, without the blank lines. `None` in a snapshot
+ * from before 1.4.1: it counted these files as code (#112).
+ */
+data_lines?: number, };
 
 export type CodeLanguageRow = { language: string,
 /**
- * `prod`, `test`, `spike`, `tooling` or `docs`.
+ * `prod`, `test`, `spike`, `tooling`, `docs` or `data`.
  */
 category: string, files: number, code: number, comments: number, blanks: number, };
 

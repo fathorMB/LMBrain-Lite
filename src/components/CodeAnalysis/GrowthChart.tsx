@@ -2,7 +2,7 @@ import { useMemo, useState, type PointerEvent } from "react";
 import { scaleLinear } from "d3-scale";
 import { area as areaShape, curveMonotoneX, line as lineShape, stack } from "d3-shape";
 import { TooltipRows, formatCompact, formatInteger, hideTooltip } from "../Viz";
-import { areaOf, signed, type AreaInfo, type CodePoint } from "./model";
+import { areaOf, sameDataRule, signed, type AreaInfo, type CodePoint } from "./model";
 import { tipHandlers } from "./tip";
 
 interface GrowthChartProps {
@@ -64,7 +64,9 @@ export function GrowthChart({ width, height, points, areas, index, focusArea, on
 
   const point = points[index];
   const total = model.totals[index] ?? 0;
-  const delta = index > 0 ? total - (model.totals[index - 1] ?? 0) : null;
+  const before = points[index - 1];
+  const comparable = point !== undefined && before !== undefined && sameDataRule(before.snapshot.totals, point.snapshot.totals);
+  const delta = comparable ? total - (model.totals[index - 1] ?? 0) : null;
   const cursorX = x(index);
   const calloutLeft = cursorX > width - 190;
   const labelStep = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor((width - MARGIN.left) / 56))));

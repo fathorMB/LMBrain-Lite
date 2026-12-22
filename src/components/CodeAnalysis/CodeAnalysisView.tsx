@@ -22,6 +22,7 @@ import {
   TESTS_RAMP,
   areaList,
   areaOf,
+  sameDataRule,
   churnColor,
   complexityColor,
   detailSnapshot,
@@ -190,6 +191,10 @@ function Explorer({ points }: { points: CodePoint[] }) {
   const height = stageSize.height || 520;
   const totals = point.snapshot.totals;
   const before = previous?.snapshot.totals;
+  // The lines of two snapshots with a different rule for data files are not comparable.
+  const ruleChanged = before !== undefined && !sameDataRule(before, totals);
+  const lines = ruleChanged ? undefined : before;
+  const dataLines = totals.data_lines ?? 0;
   const since = previous ? `since ${previous.label}` : undefined;
   const quality = detail?.quality ?? null;
   const qualityStale = quality ? detail?.quality_stale : point.snapshot.quality_stale;
@@ -220,10 +225,10 @@ function Explorer({ points }: { points: CodePoint[] }) {
   return (
     <div className="lt-ca">
       <div className="lt-ca-kpis">
-        <KpiTile label="Production code" value={totals.prod_code} format={formatInteger} delta={before ? totals.prod_code - before.prod_code : undefined} deltaLabel={since} deltaGood="none" spark={points.map((item) => item.snapshot.totals.prod_code)} hint="lines" />
-        <KpiTile label="Test code" value={totals.test_code} format={formatInteger} delta={before ? totals.test_code - before.test_code : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" spark={points.map((item) => item.snapshot.totals.test_code)} hint="lines" />
+        <KpiTile label="Production code" value={totals.prod_code} format={formatInteger} delta={lines ? totals.prod_code - lines.prod_code : undefined} deltaLabel={since} deltaGood="none" spark={points.map((item) => item.snapshot.totals.prod_code)} hint="lines" />
+        <KpiTile label="Test code" value={totals.test_code} format={formatInteger} delta={lines ? totals.test_code - lines.test_code : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" spark={points.map((item) => item.snapshot.totals.test_code)} hint="lines" />
         <KpiTile label="Automated tests" value={totals.tests} format={formatInteger} delta={before ? totals.tests - before.tests : undefined} deltaLabel={since} deltaGood="up" color="var(--good)" hint="tests" />
-        <KpiTile label="Source files" value={totals.source_files} format={formatInteger} delta={before ? totals.source_files - before.source_files : undefined} deltaLabel={since} deltaGood="none" color="var(--violet)" hint="files" />
+        <KpiTile label="Source files" value={totals.source_files} format={formatInteger} delta={lines ? totals.source_files - lines.source_files : undefined} deltaLabel={since} deltaGood="none" color="var(--violet)" hint="files" />
         {quality && <KpiTile label="Functions" value={quality.functions} format={formatInteger} now={detailLabel} color="var(--violet)" hint={`${formatInteger(quality.cognitive_over_30)} with high complexity`} />}
         {quality && quality.median_maintainability !== null && (
           <KpiTile label="Median maintainability" value={quality.median_maintainability} format={(value) => value.toFixed(0)} now={detailLabel} color="var(--warn)" hint="0 = poor · 100 = good" />
@@ -234,13 +239,24 @@ function Explorer({ points }: { points: CodePoint[] }) {
           <strong>The quality data can be old.</strong> {qualityStale}
         </p>
       )}
+      {ruleChanged && previous && (
+        <p className="lt-ca-not-analyzed" role="note">
+          <strong>The rule for data files changed.</strong> One of these two snapshots counts data files, such as JSON, as code. Thus the page does not show the change of the lines since {previous.label}.
+        </p>
+      )}
       {detail?.not_analyzed?.map((note) => (
         <p key={note} className="lt-ca-not-analyzed" role="note">
           <strong>Not analysed.</strong> {note}
         </p>
       ))}
-      {point.snapshot.metrics.length > 0 && (
+      {(point.snapshot.metrics.length > 0 || dataLines > 0) && (
         <div className="lt-ca-metrics" aria-label="Project metrics">
+          {dataLines > 0 && (
+            <span className="lt-chip" title="JSON, YAML, TOML and other data files. They are not in the code figures.">
+              Data files
+              <strong>{formatInteger(dataLines)} lines</strong>
+            </span>
+          )}
           {point.snapshot.metrics.map((metric) => (
             <span key={metric.key} className="lt-chip" title={`Set by ${metric.by} on ${metric.updated}`}>
               {metric.label}

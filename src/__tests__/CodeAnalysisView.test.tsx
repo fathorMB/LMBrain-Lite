@@ -89,6 +89,27 @@ describe("Code analysis page", () => {
     expect(screen.getByText("Not analysed.")).toBeVisible();
   });
 
+  it("shows the data files apart from the code, and does not compare two rules (#112)", async () => {
+    const { slider } = await renderPage();
+    expect(screen.getByText("Data files")).toBeVisible();
+    expect(screen.queryByText("The rule for data files changed.")).toBeNull();
+    const kpi = (label: string) => screen.getByText(label).closest(".lt-kpi")!;
+    expect(kpi("Production code").querySelector(".lt-kpi-delta")).not.toBeNull();
+
+    // M-03 is the first snapshot of the fixture with a data total.
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(screen.queryByText("Data files")).toBeNull();
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(screen.getByText("The rule for data files changed.")).toBeVisible();
+    for (const label of ["Production code", "Test code", "Source files"]) {
+      expect(kpi(label).querySelector(".lt-kpi-delta")).toBeNull();
+    }
+    expect(kpi("Automated tests").querySelector(".lt-kpi-delta")).not.toBeNull();
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(screen.queryByText("The rule for data files changed.")).toBeNull();
+  });
+
   it("shows the sync failure when the snapshot has no quality data", async () => {
     const reason = "The sidecar could not find tokensave.";
     mocked.getCodeHistory.mockResolvedValue([]);
@@ -220,6 +241,9 @@ describe("Code analysis links", () => {
     expect(link).toHaveTextContent(`${signed(added)} lines`);
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledWith("M-02");
+    // The rule for data files changes between the second and the third snapshot (#112).
+    rerender(<MilestoneCodeLine milestone={heads[2]!.milestone!} heads={heads} onOpen={onOpen} />);
+    expect(await screen.findByRole("button", { name: /Code:/ })).toHaveTextContent(`${heads[2]!.totals.prod_code.toLocaleString("en-US")} lines in total`);
     rerender(<MilestoneCodeLine milestone="M-99" heads={heads} onOpen={onOpen} />);
     expect(container.querySelector(".lt-code-link")).toBeNull();
   });

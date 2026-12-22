@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import * as commands from "../../lib/commands";
 import type { CodeSnapshot, CodeSnapshotHead } from "../../types";
 import { Icon } from "../Shared/Icon";
-import { areaDeltas, hotFiles, signed } from "./model";
+import { formatInteger } from "../Viz";
+import { areaDeltas, hotFiles, sameDataRule, signed } from "./model";
 import { useCodeHistory } from "./useCodeAnalysis";
 
 interface Loaded {
@@ -30,10 +31,18 @@ function useSnapshotPair(milestone: string | null, before: string | null): Loade
   return loaded && loaded.key === key ? loaded : null;
 }
 
-function linesAdded(heads: CodeSnapshotHead[], index: number): number {
+/** False when the snapshot before this one has a different rule for data files. */
+function comparable(heads: CodeSnapshotHead[], index: number): boolean {
+  const now = heads[index];
+  const before = heads[index - 1];
+  return !now || !before || sameDataRule(before.totals, now.totals);
+}
+
+/** The lines that a milestone added, or all its lines when the snapshot before it is not comparable. */
+function linesText(heads: CodeSnapshotHead[], index: number): string {
   const now = heads[index]?.totals.prod_code ?? 0;
-  const before = index > 0 ? (heads[index - 1]?.totals.prod_code ?? 0) : 0;
-  return now - before;
+  if (!comparable(heads, index)) return `${formatInteger(now)} lines in total`;
+  return `${signed(now - (heads[index - 1]?.totals.prod_code ?? 0))} lines`;
 }
 
 /** Pulse: the result of the last milestone that has a code snapshot, with a link to the Code analysis page. */
@@ -48,7 +57,7 @@ export function CodePulseCard({ onOpen }: { onOpen: (milestone: string) => void 
     <button type="button" className="lt-code-link" onClick={() => onOpen(milestone)}>
       <Icon name="code_analysis" size={15} />
       <span>
-        <strong>{milestone}</strong> analysed: {signed(linesAdded(heads, index))} lines
+        <strong>{milestone}</strong> analysed: {linesText(heads, index)}
         {hot !== null ? `, ${hot} hot ${hot === 1 ? "file" : "files"}` : ""}
       </span>
       <span className="lt-code-link-go">
@@ -72,12 +81,12 @@ export function MilestoneCodeLine({ milestone, heads, onOpen }: MilestoneCodeLin
   const before = index > 0 ? (heads[index - 1]?.milestone ?? null) : null;
   const pair = useSnapshotPair(index >= 0 ? milestone : null, before);
   if (index < 0) return null;
-  const areas = pair?.current ? areaDeltas(pair.previous, pair.current).slice(0, 3) : [];
+  const areas = pair?.current && comparable(heads, index) ? areaDeltas(pair.previous, pair.current).slice(0, 3) : [];
   return (
     <button type="button" className="lt-code-link lt-code-link--line" onClick={() => onOpen(milestone)}>
       <Icon name="code_analysis" size={14} />
       <span>
-        Code: <strong>{signed(linesAdded(heads, index))} lines</strong>
+        Code: <strong>{linesText(heads, index)}</strong>
         {areas.length > 0 ? ` · ${areas.map((area) => `${area.name} ${signed(area.delta)}`).join(", ")}` : ""}
       </span>
       <span className="lt-code-link-go">
