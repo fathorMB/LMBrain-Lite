@@ -101,7 +101,7 @@ Detection (all phases):
 Today the `seq` of a log line is the line number. After a `union` merge, the lines of the other computer come between the local lines. A correction `#<seq>` can then point to a different line.
 
 - A correction refers to the line by a key: the timestamp, the `by` value and the target, for example `#2026-12-21T10:22|lead@studio|M-03/T-02`.
-- The sidecar continues to accept `corrects: <seq>`. It converts the number into the key before it writes the correction.
+- `corrects` takes the key. In 1.4.0 the sidecar accepted `corrects: <seq>` and converted the number into the key, but a number from before a merge can be the number of a different line. Since 1.4.1 a number writes nothing, and the error gives the key and the text of the line (#109).
 - A correction whose key matches no line, or more than one line, is shown as a diagnostic. It is not applied.
 
 ## 6. Phase 1 — dependencies and the brain on `origin`

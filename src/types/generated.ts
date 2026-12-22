@@ -390,8 +390,13 @@ milestones: Array<Milestone>, diagnostics: Array<Diagnostic>, };
 
 export type LogEntry = { timestamp: string, by: string, target: string | null, kind: string, message: string,
 /**
- * The number of the line in LOG.md, from 1. `lite_log` takes it in
- * `corrects`. The numbers do not change, because the log is append-only.
+ * The stable key of the line (#94). `lite_log` takes it in `corrects`. A
+ * merge does not change it (#109).
+ */
+key?: string,
+/**
+ * The number of the line in LOG.md, from 1. A merge can change it, so it
+ * does not identify a line.
  */
 seq?: number,
 /**

@@ -62,7 +62,7 @@ In a gamedev project, the digest also gives two pointers:
 | --- | --- |
 | `lite_digest` | Read this first. It gives the milestones, the active milestone and the task lists. It also gives the last log lines, the note, the diagnostics and the writing rules. The `peering` section gives the view of origin, the open alerts, your claims and the peers. |
 | `lite_roadmap` | All milestones with all their tasks by default. Use `brief: true` for id, title, status, order, and open and total task counts without task lists. `status` accepts one status or a list. |
-| `lite_log_read` | The newest log lines, each with its number `seq`. |
+| `lite_log_read` | The newest log lines, each with its stable `key`. |
 | `lite_memory_list` / `_get` | Read the summaries of Project Memory, or one full record. |
 | `lite_memory_remember` | Make or update a record, with evidence, about an examined external Git repository. Only for the lead. |
 | `lite_memory_archive` | Archive a record and keep its history. Only for the lead. |
@@ -109,15 +109,16 @@ Set a task to `dropped` if the plan does not need it. Give the reason in `reason
 
 ### Corrections of the log
 
-`LOG.md` is append-only. Each line has a number, `seq`, from 1. `lite_log` returns it, and `lite_log_read` and the digest show it.
+`LOG.md` is append-only. Each line has a stable `key`. `lite_log` returns it, and `lite_log_read` and the digest show it.
 
-To correct the text of a line, call `lite_log` with `corrects: <seq>` and the full new text in `message`. The tool appends a `correction` line, `#<key> <new text>`, with the target of the corrected line.
+To correct the text of a line, call `lite_log` with `corrects: <key>` and the full new text in `message`. The tool appends a `correction` line, `#<key> <new text>`, with the target of the corrected line.
 
 The key has five parts: the time, the actor, the target, the kind and a short hash of the first text. An example is `2026-12-21T10:22~lead@studio~M-03/T-02~task~1a2b3c4d`. A merge from a second computer changes the numbers of the lines, but not the key. A correction line from before 1.4.0 has the form `#<seq> <new text>`, and it stays valid. The readers show the new text in place of the old one, and keep the first text in `original`. The correction line does not show as an entry.
 
 - A correction keeps the kind and the target of the line. Do not set `kind` or `target` with `corrects`.
 - The correction of a `commit` line must keep its commit hash.
-- To correct a line again, give the `seq` of the first line, not of the correction.
+- To correct a line again, give the same key. A correction does not change the key.
+- Do not give the number `seq` in `corrects`. A merge can give this number to a different line. The tool then writes nothing, and the error shows the key and the text of the line that has the number now. Make sure that it is the correct line before you use the key.
 
 ### Performance and assets of a game
 

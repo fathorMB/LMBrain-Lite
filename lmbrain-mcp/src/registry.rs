@@ -207,7 +207,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_log_read",
         category: "Lite",
-        description: "Read the newest log lines (default 20). Each line has its number `seq`: give it to `lite_log` in `corrects` to correct the text of the line. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
+        description: "Read the newest log lines (default 20). Each line has its stable `key`: give it to `lite_log` in `corrects` to correct the text of the line. The number `seq` can change after a git merge. A corrected line shows the newest text in `message` and the first text in `original`. Read-only.",
         schema_fn: || json!({
             "type":"object",
             "properties":{"limit":{"type":"integer","minimum":1,"maximum":500,"default":20}},
@@ -883,7 +883,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "lite_log",
         category: "Lite",
-        description: "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the number `seq` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
+        description: "Append one free line to LOG.md: what was done, a decision, a finding. Keep it to one sentence. The result has the stable `key` of the line. With `corrects`, the tool corrects the text of an earlier line: LOG.md stays append-only, and every reader shows the new text in place of the old one. Use it to correct a line after `writing_warnings`, also a line that `lite_milestone_status` or `lite_task_set` wrote. A correction keeps the kind and the target of the line. The correction of a `commit` line must keep its commit hash.",
         schema_fn: || json!({
             "type":"object",
             "required":["message"],
@@ -891,21 +891,23 @@ pub static TOOLS: &[ToolSpec] = &[
                 "message":{"type":"string","description":"The text of the line. With `corrects`, the full new text of the corrected line."},
                 "target":{"type":"string","description":"Optional M-NN or M-NN/T-NN the line is about. Do not use it with `corrects`."},
                 "kind":{"type":"string","description":"note (default), decision, finding, commit, test, ... Do not use it with `corrects`.","default":"note"},
-                "corrects":{"type":"integer","minimum":1,"description":"The `seq` of the line to correct. Get it from the result of `lite_log` or from `lite_log_read`."},
+                "corrects":{"type":"string","description":"The `key` of the line to correct. Get it from the result of `lite_log`, from `lite_log_read` or from the digest. A line number writes nothing, because a git merge changes the numbers."},
                 "by": by_property()
             },
             "additionalProperties":false
         }),
         handler: |root, args| {
             if let Some(corrects) = args.get("corrects").filter(|value| !value.is_null()) {
-                let seq = corrects
-                    .as_u64()
-                    .filter(|seq| (1..=u64::from(u32::MAX)).contains(seq))
-                    .ok_or("corrects must be a line number from 1")?;
+                // A number gets the error that names the key of its line.
+                let key = match corrects {
+                    Value::String(key) => key.clone(),
+                    Value::Number(number) => number.to_string(),
+                    _ => return Err("corrects must be the key of a log line".into()),
+                };
                 if opt_str(args, "kind").is_some() || opt_str(args, "target").is_some() {
                     return Err("a correction keeps the kind and the target of the line; do not set kind or target with corrects".into());
                 }
-                return log_correct(root, by(args), seq as u32, req_str(args, "message")?)
+                return log_correct(root, by(args), &key, req_str(args, "message")?)
                     .map(|entry| text(json!(entry)))
                     .map_err(|error| error.to_string());
             }
@@ -2039,27 +2041,40 @@ mod tests {
             &call_tool(
                 dir.path(),
                 "lite_log",
-                json!({"message":"A short decision.","corrects":1}),
+                json!({"message":"A short decision.","corrects":first["key"]}),
             )
             .unwrap(),
         );
-        assert_eq!(corrected["seq"], 1);
+        assert_eq!(corrected["key"], first["key"]);
         assert_eq!(corrected["kind"], "decision");
         assert_eq!(corrected["message"], "A short decision.");
         assert_eq!(corrected["original"], "A decision with a long sentence");
         let log = payload(&call_tool(dir.path(), "lite_log_read", json!({})).unwrap());
         assert_eq!(log.as_array().unwrap().len(), 1);
         assert_eq!(log[0]["message"], "A short decision.");
+        assert_eq!(log[0]["key"], first["key"]);
 
         for args in [
             json!({"message":"Text.","corrects":0}),
-            json!({"message":"Text.","corrects":"1"}),
-            json!({"message":"Text.","corrects":1,"kind":"note"}),
-            json!({"message":"Text.","corrects":1,"target":"M-02"}),
-            json!({"message":"Text.","corrects":5}),
+            json!({"message":"Text.","corrects":true}),
+            json!({"message":"Text.","corrects":"no key"}),
+            json!({"message":"Text.","corrects":first["key"],"kind":"note"}),
+            json!({"message":"Text.","corrects":first["key"],"target":"M-02"}),
         ] {
             assert!(call_tool(dir.path(), "lite_log", args).is_err());
         }
+        // #109: a number writes nothing, and the error gives the key.
+        for number in [json!(1), json!("1")] {
+            let error = call_tool(
+                dir.path(),
+                "lite_log",
+                json!({"message":"Text.","corrects":number}),
+            )
+            .unwrap_err();
+            assert!(error.contains(first["key"].as_str().unwrap()), "{error}");
+        }
+        let after = payload(&call_tool(dir.path(), "lite_log_read", json!({})).unwrap());
+        assert_eq!(after, log);
     }
 
     #[test]

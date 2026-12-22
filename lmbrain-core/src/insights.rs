@@ -715,6 +715,7 @@ mod tests {
             target: target.map(str::to_string),
             kind: kind.into(),
             message: message.into(),
+            key: String::new(),
             seq: 0,
             original: None,
         }
