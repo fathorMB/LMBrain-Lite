@@ -2,6 +2,10 @@
 
 The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one version. Kit-only changes are also listed in `kit/.lmbrain-lite/CHANGELOG.md`.
 
+## 1.4.1 — 2026-12-22
+
+- The app, the sidecar, and the kit use version 1.4.1.
+
 ## 1.4.0 — 2026-12-21
 
 - The app, the sidecar, and the kit use version 1.4.0.

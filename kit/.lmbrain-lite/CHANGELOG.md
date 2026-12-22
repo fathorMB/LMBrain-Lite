@@ -2,6 +2,10 @@
 
 The kit version in `VERSION` always matches the LMBrain Lite app that bundles it.
 
+## 1.4.1 — 2026-12-22
+
+- The kit version matches LMBrain Lite 1.4.1.
+
 ## 1.4.0 — 2026-12-21
 
 - The kit version matches LMBrain Lite 1.4.0.
