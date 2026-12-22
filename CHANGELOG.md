@@ -10,6 +10,7 @@ The desktop app, the `lmbrain-lite-mcp` sidecar, and the bundled kit share one v
 - **Dead functions in C++.** The code analysis joins the declaration of a member function to its definition. A private function that has a call is no longer in the list, and a dead one shows the place of its definition (#110).
 - **Area matrix in C++.** A call between two C or C++ files counts only when the source file includes a file that declares its target, directly or through other files. Calls to engine functions no longer show as calls to a project function with the same name. The file graph uses the same rule, thus the health score of a C++ project can change (#111).
 - **Data files.** The code analysis counts JSON, YAML, TOML, INI, XML and other data files as data, not as production or test code. The page shows their lines apart from the code. It does not compare the lines of two snapshots when only one of them has the new rule (#112).
+- **Low windows.** The page list of the sidebar scrolls when the window is too low for it. Before, a gamedev project cut the bottom of each page.
 
 ## 1.4.0 — 2026-12-21
 
